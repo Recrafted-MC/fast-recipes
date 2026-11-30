@@ -5,11 +5,14 @@ import argparse
 import hashlib
 from itertools import chain, combinations_with_replacement, islice
 import json
+import os
 from pathlib import Path
 import shutil
 import struct
 import subprocess
 import sys
+import threading
+import time
 from uuid import uuid4
 
 HERE = Path(__file__).resolve().parent
@@ -18,7 +21,8 @@ sys.path[:0] = [str(TOOLING / "mc-testkit"), str(TOOLING / "mc-lab")]
 
 from mc_lab import __version__ as lab_version
 from mc_lab.cpu import ServerThread
-from mc_lab.host import snapshot_host
+from mc_lab.host import (cpu_busy_percent, cpu_thread_siblings, read_cpu_counters, snapshot_host,
+                         wait_for_quiet_cpu_core, wait_for_quiet_host)
 from mc_lab.profile import LabConfig, apply_gamerules
 from mc_testkit.bot import Bot
 from mc_testkit.protocol import PacketIds, Writer
@@ -239,7 +243,122 @@ def verify_dense_misses(player: InventoryClient) -> int:
     return 0
 
 
+def measure_lookup_probe(server, lab: LabConfig, output: Path, args) -> None:
+    if args.dataset != "vanilla" and "file/fast-recipes-heavy" not in server.rcon("datapack list enabled"):
+        raise RuntimeError("The heavy recipe pack is not enabled")
+    thread = ServerThread.of(server.pid)
+    repeats = 1024 if args.dataset == "vanilla" else 128
+    with output.open("x", encoding="utf-8", buffering=1) as stream:
+        for index in range(-args.warmup, args.trials):
+            start_epoch_ns = time.time_ns()
+            with thread.window(lab.max_wait_fraction()) as window:
+                result = server.rcon_json(f"fastrecipes_lookup_probe {repeats}")
+            end_epoch_ns = time.time_ns()
+            if result["lookups"] != 13 * repeats or result["cpu_ns"] <= 0 or result["allocated_bytes"] < 0:
+                raise RuntimeError(f"Invalid lookup probe result: {result}")
+            stream.write(json.dumps({"batch": index, **window.result,
+                                     "command_cpu_ns": window.result["cpu_ns"],
+                                     "start_epoch_ns": start_epoch_ns, "end_epoch_ns": end_epoch_ns, **result}) + "\n")
+            # Give the normal tick loop a turn between RCON commands. A series
+            # of long commands can otherwise occupy one tick until the watchdog fires.
+            time.sleep(0.1)
+
+
+def measure_paired_lookup_probe(server, lab: LabConfig, output: Path, args) -> None:
+    if args.dataset != "vanilla" and "file/fast-recipes-heavy" not in server.rcon("datapack list enabled"):
+        raise RuntimeError("The heavy recipe pack is not enabled")
+    thread = ServerThread.of(server.pid)
+    repeats = 1024 if args.dataset == "vanilla" else 128
+    siblings = cpu_thread_siblings(args.server_thread_cpu)
+    sibling_cpus = tuple(cpu for cpu in siblings if cpu != args.server_thread_cpu)
+    with output.open("x", encoding="utf-8", buffering=1) as stream:
+        for index in range(-args.warmup, args.trials):
+            candidate_first = (index % 2 == 0) == args.paired_candidate_first
+            start_epoch_ns = time.time_ns()
+            sibling_before = read_cpu_counters(sibling_cpus) if sibling_cpus else {}
+            with thread.window(args.paired_max_wait_fraction) as window:
+                result = server.rcon_json(
+                    f"fastrecipes_lookup_pair {args.paired_lookup_mode} {repeats} {str(candidate_first).lower()}")
+            sibling_after = read_cpu_counters(sibling_cpus) if sibling_cpus else {}
+            end_epoch_ns = time.time_ns()
+            sibling_busy = cpu_busy_percent(sibling_before, sibling_after) if sibling_cpus else {}
+            max_sibling_busy = max(sibling_busy.values(), default=0.0)
+            window.result["smt_sibling_cpu_busy_percent"] = max_sibling_busy
+            window.result["quality_pass"] = (window.result["quality_pass"]
+                                              and max_sibling_busy <= args.smt_sibling_max_busy_percent)
+            expected = 13 * repeats
+            if (result["lookups_per_arm"] != expected or result["baseline_cpu_ns"] <= 0
+                    or result["candidate_cpu_ns"] <= 0 or result["baseline_allocated_bytes"] < 0
+                    or result["candidate_allocated_bytes"] < 0
+                    or result["candidate_first"] is not candidate_first):
+                raise RuntimeError(f"Invalid paired lookup probe result: {result}")
+            stream.write(json.dumps({"batch": index, **window.result,
+                                     "command_cpu_ns": window.result["cpu_ns"],
+                                     "start_epoch_ns": start_epoch_ns, "end_epoch_ns": end_epoch_ns,
+                                     "smt_sibling_cpu_busy_percent": max_sibling_busy,
+                                     "smt_sibling_cpus": list(sibling_cpus),
+                                     "lookups_per_arm": expected, "candidate_first": candidate_first,
+                                     **result}) + "\n")
+            time.sleep(0.1)
+
+
+def profile_lookup_probe(server, lab: LabConfig, report: Path, args) -> None:
+    thread = ServerThread.of(server.pid)
+    task_stat = Path(f"/proc/{thread.pid}/task/{thread.tid}/stat")
+    stopped = threading.Event()
+    errors = []
+
+    def sample_frequency():
+        try:
+            with (report / "frequency.jsonl").open("x", encoding="utf-8", buffering=1) as output:
+                while not stopped.is_set():
+                    cpu = int(task_stat.read_text().rsplit(")", 1)[1].split()[36])
+                    frequency = Path(f"/sys/devices/system/cpu/cpu{cpu}/cpufreq/scaling_cur_freq")
+                    output.write(json.dumps({"epoch_ns": time.time_ns(), "cpu": cpu,
+                                             "frequency_khz": int(frequency.read_text()) if frequency.is_file() else None}) + "\n")
+                    stopped.wait(0.05)
+        except (OSError, ValueError, IndexError) as error:
+            errors.append(error)
+
+    recording = report / "server.jfr"
+    subprocess.run(["jcmd", str(server.pid), "JFR.start", "name=lookup-probe", "settings=profile",
+                    "jdk.Compilation#threshold=0ms", "dumponexit=true", f"filename={recording}"],
+                   check=True, timeout=30)
+    sampler = threading.Thread(target=sample_frequency)
+    sampler.start()
+    try:
+        measure_lookup_probe(server, lab, report / "windows.jsonl", args)
+    finally:
+        stopped.set()
+        sampler.join()
+        subprocess.run(["jcmd", str(server.pid), "JFR.stop", "name=lookup-probe"], check=True, timeout=60)
+    if errors:
+        raise RuntimeError("Failed to collect CPU frequency samples") from errors[0]
+
+
 def measure(args) -> None:
+    quiet_gate = None
+    if args.require_quiet_host:
+        quiet_gate = wait_for_quiet_host(args.quiet_load, args.quiet_timeout)
+        if not quiet_gate.quiet:
+            raise RuntimeError(
+                f"Quiet-host gate timed out after {quiet_gate.waited_seconds:.1f}s "
+                f"at load {quiet_gate.load_1m:.2f} (limit {quiet_gate.quiet_load:.2f})")
+    quiet_core_gate = None
+    if args.quiet_core_cpu is not None:
+        quiet_core_gate = wait_for_quiet_cpu_core(
+            args.quiet_core_cpu, max_busy_percent=args.quiet_core_busy_percent,
+            max_cpu_pressure_some_avg10=args.quiet_core_pressure,
+            stable_samples=args.quiet_core_stable_samples, timeout_seconds=args.quiet_timeout)
+        if not quiet_core_gate.quiet:
+            raise RuntimeError(
+                f"Quiet-core gate timed out after {quiet_core_gate.waited_seconds:.1f}s; "
+                f"consecutive quiet samples={quiet_core_gate.consecutive_quiet_samples}/"
+                f"{quiet_core_gate.stable_samples_required}; "
+                f"CPU busy={quiet_core_gate.busy_percent}, "
+                f"CPU pressure some avg10={quiet_core_gate.cpu_pressure_some_avg10}, "
+                f"limits busy<={quiet_core_gate.max_busy_percent}% and "
+                f"pressure<={quiet_core_gate.max_cpu_pressure_some_avg10}%")
     session = f"recipe-baseline-{args.dataset}-{uuid4().hex[:10]}"
     install = args.install.resolve()
     mods = install / "test-mods" / session
@@ -268,6 +387,8 @@ def measure(args) -> None:
         craft = "invalid_grid" if dense_misses else "crafting_table" if four_slots else "oak_planks"
         if args.mixed_crafting:
             craft = "mixed_pickup_and_shift_click"
+        if args.lookup_probe:
+            craft = "server_recipe_manager_probe"
         metadata = {"dataset": args.dataset, "craft": craft,
                     "additional_recipes": HEAVY_COUNT if pack_hash else 0,
                     "datapack_sha256": pack_hash, "jar_sha256": hashlib.sha256(args.mod.read_bytes()).hexdigest(),
@@ -277,11 +398,43 @@ def measure(args) -> None:
                     "cache_entries": args.cache_entries,
                     "batch_crafting": args.batch_crafting, "table_menu": args.table_craft,
                     "lab": lab.as_dict(), "heap_diagnostic": args.heap_diagnostic}
+        if quiet_gate is not None:
+            metadata["quiet_host_gate"] = quiet_gate.as_dict()
+        if quiet_core_gate is not None:
+            metadata["quiet_core_gate"] = quiet_core_gate.as_dict()
+        if args.server_thread_cpu is not None:
+            metadata["server_thread_cpu"] = args.server_thread_cpu
+        if args.paired_lookup_mode is not None:
+            metadata["paired_lookup_probe"] = {"candidate_mode": args.paired_lookup_mode,
+                                                 "candidate_first_initially": ((-args.warmup % 2 == 0)
+                                                                                == args.paired_candidate_first),
+                                                 "baseline_mode": "off"}
         (report / "run.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
         server.start()
         server.wait_for_log(r"Loading Minecraft 26\.3 with Fabric Loader 0\.20\.1", 5)
         server.rcon("whitelist off")
         apply_gamerules(server.rcon, lab.gamerules)
+        if args.lookup_probe or args.paired_lookup_mode is not None:
+            if args.server_thread_cpu is not None:
+                thread = ServerThread.of(server.pid)
+                available = os.sched_getaffinity(thread.tid)
+                if args.server_thread_cpu not in available:
+                    raise ValueError(f"CPU {args.server_thread_cpu} is outside the server affinity {sorted(available)}")
+                os.sched_setaffinity(thread.tid, {args.server_thread_cpu})
+                if os.sched_getaffinity(thread.tid) != {args.server_thread_cpu}:
+                    raise RuntimeError("Server thread affinity did not take effect")
+            if args.paired_lookup_mode is not None:
+                measure_paired_lookup_probe(server, lab, report / "windows.jsonl", args)
+            elif args.profile:
+                profile_lookup_probe(server, lab, report, args)
+            else:
+                measure_lookup_probe(server, lab, report / "windows.jsonl", args)
+            if args.lookup != "off":
+                server.wait_for_log(f"Fast Recipes recipe experiment initialized: {args.lookup}", 5)
+            diagnostics = server.suspicious_lines()
+            if diagnostics:
+                raise RuntimeError("Unexpected server diagnostics:\n" + "\n".join(diagnostics))
+            return
         player.connect()
         player.wait_for(lambda _: player.inventory_state is not None, 10, "receive the player inventory")
         if args.mixed_crafting:
@@ -376,6 +529,15 @@ def main() -> None:
                         help="craft tables instead of planks on the built-in or mixed-slot pack")
     parser.add_argument("--table-craft", action="store_true", help="use a 3×3 crafting table menu")
     parser.add_argument("--mixed-crafting", action="store_true", help="alternate ordinary clicks and short shift-click runs")
+    parser.add_argument("--lookup-probe", action="store_true", help="measure direct lookups with the local probe JAR")
+    parser.add_argument("--paired-lookup-mode", choices=("off", "adaptive-cache"),
+                        help="compare two lookup instances in the same server JVM")
+    parser.add_argument("--paired-candidate-first", action="store_true",
+                        help="start the paired window schedule with the candidate first")
+    parser.add_argument("--paired-max-wait-fraction", type=float, default=0.05,
+                        help="maximum server-thread runqueue wait fraction for paired probe windows")
+    parser.add_argument("--smt-sibling-max-busy-percent", type=float, default=10.0,
+                        help="maximum busy percentage for the target core's SMT sibling during a paired window")
     parser.add_argument("--trials", type=int, default=12)
     parser.add_argument("--warmup", type=int, default=4)
     parser.add_argument("--extra-mod", action="append", type=Path, default=[])
@@ -385,8 +547,36 @@ def main() -> None:
     parser.add_argument("--check-remainders", action="store_true")
     parser.add_argument("--heap-diagnostic", action="store_true")
     parser.add_argument("--profile", action="store_true", help="keep a separate JFR diagnostic recording")
+    parser.add_argument("--server-thread-cpu", type=int, help="pin the profiled lookup probe's server thread to this CPU")
+    parser.add_argument("--require-quiet-host", action="store_true",
+                        help="wait for a quiet host before creating or starting the test server")
+    parser.add_argument("--quiet-load", type=float, default=4.0, help="maximum one-minute load for the quiet-host gate")
+    parser.add_argument("--quiet-timeout", type=float, default=600.0,
+                        help="seconds to wait for the quiet-host gate")
+    parser.add_argument("--quiet-core-cpu", type=int,
+                        help="wait for this logical CPU and all SMT siblings to be quiet before server startup")
+    parser.add_argument("--quiet-core-busy-percent", type=float, default=10.0,
+                        help="maximum pre-run busy percentage for every thread on the selected physical core")
+    parser.add_argument("--quiet-core-pressure", type=float, default=5.0,
+                        help="maximum system CPU PSI some avg10 percentage for the quiet-core gate")
+    parser.add_argument("--quiet-core-stable-samples", type=int, default=1,
+                        help="consecutive one-second quiet-core samples required before startup")
     parser.add_argument("--accept-eula", action="store_true")
     args = parser.parse_args()
+    if args.server_thread_cpu is not None and not ((args.lookup_probe and args.profile)
+                                                   or args.paired_lookup_mode is not None):
+        parser.error("--server-thread-cpu requires a profiled or paired lookup probe")
+    if args.paired_lookup_mode is not None and not args.lookup_probe:
+        parser.error("--paired-lookup-mode requires --lookup-probe")
+    if args.quiet_load < 0 or args.quiet_timeout < 0 or args.quiet_core_cpu is not None and args.quiet_core_cpu < 0:
+        parser.error("quiet-host load and timeout and quiet-core CPU must be nonnegative")
+    if (args.paired_max_wait_fraction < 0 or args.paired_max_wait_fraction > 1
+            or args.smt_sibling_max_busy_percent < 0 or args.smt_sibling_max_busy_percent > 100
+            or args.quiet_core_busy_percent < 0 or args.quiet_core_busy_percent > 100
+            or args.quiet_core_pressure < 0 or args.quiet_core_stable_samples < 1):
+        parser.error("paired wait and quiet-core limits are out of range")
+    if args.paired_lookup_mode is not None and args.quiet_core_cpu != args.server_thread_cpu:
+        parser.error("paired lookup requires a quiet-core gate for the server-thread CPU")
     if not args.accept_eula:
         parser.error("--accept-eula is required to start the isolated server")
     if args.trials < 1 or args.warmup < 0:

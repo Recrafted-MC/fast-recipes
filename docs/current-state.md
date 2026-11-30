@@ -80,11 +80,51 @@ lookup on both the built-in and same-slot heavy packs. Both paired
 intervals still include a slowdown, so adaptive lookup remains opt-in.
 [Mixed workload results](research/R-006-decision.md#mixed-crafting-and-recrafted-follow-up)
 
+The next mixed crafting campaign used a +3% CPU allowance for built-in
+recipes and a 5% minimum CPU gain on the heavy pack. Adaptive lookup had
+lower median CPU on both packs. Both release decisions remain unresolved.
+[Adaptive lookup release margins](research/R-006-decision.md#adaptive-lookup-release-margins)
+
+Identical off controls remained too variable for the ±3% calibration
+band. Increasing warmup to 30 windows reduced startup drift, with
+between-server intervals still wider than ±5%.
+[Longer crafting warmup](research/R-006-decision.md#longer-crafting-warmup)
+
+A dedicated-server probe times the recipe manager directly and uses
+`mc-lab` for the paired precision checks. Its identical-control intervals
+still exceed both precision bands.
+[Direct lookup calibration](research/R-006-decision.md#direct-lookup-calibration)
+
+Adding three fixed-core A/A pairs raised the exact interval coverage to
+96.875%, but the combined six-pair interval remains −7.5% to +25.0%, outside
+the ±3% and ±5% calibration bands. Adaptive lookup remains opt-in while the
+baseline variance is unresolved.
+[Six-pair fixed-core follow-up](research/R-006-decision.md#six-pair-fixed-core-aa-follow-up)
+
+A new same-server-thread A/A probe alternates arms every eight repeats and
+balances start order. All 96 measured windows across six JVMs passed the
+SMT-aware quality gates; the exact interval for the per-JVM median difference
+was −0.83% to +0.65%. This calibrates the direct lookup probe, not full-server
+crafting performance. The adaptive-cache comparison has one valid JVM so far
+and is not a release result. A replacement block had only six passing windows
+out of 32 because CPU 0, the monitored SMT sibling, stayed busy. `mc-tooling`
+now supports a sustained pre-start quiet gate; the next campaign requires ten
+consecutive quiet seconds and retains 16 passing windows balanced across start
+order. Its first attempt did time out after 601 seconds without starting a
+server because the selected physical core still exceeded the pre-start limit.
+[Interleaved lookup study](research/R-006-decision.md#smt-aware-interleaved-direct-lookup-study)
+
 The experiment JAR also offers an optional larger crafting cache, smithing
 and stonecutting indexes, and a successful furnace lookup cache.
 Furnace hit and miss caching can run together on eligible cooking types.
 The new switches remain opt-in and the default capacity of a selected
 crafting cache is one. [Compound prototype results](research/R-005-experiments.md#compound-cache-and-station-prototypes)
+
+The six-block furnace study replicated lower CPU for fueled invalid
+inputs on Fabric with built-in and heavy recipes. A separate flat-world
+campaign verified valid smelting on Fabric and Lithium. The CPU intervals
+still allow a slowdown during ordinary smelting, so miss caching is opt-in.
+[Furnace miss-cache replication](research/R-006-decision.md#furnace-miss-cache-replication)
 
 Batching coalesces result recomputations on supported crafting recipe sets.
 On Recrafted, it preserves the intermediate callbacks and coalesces

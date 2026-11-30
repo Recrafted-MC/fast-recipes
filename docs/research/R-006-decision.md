@@ -14,7 +14,7 @@ comparison.
 | Combined index | Retain in the experiment JAR | It helps when a pivot item is present across several slot counts. In the isolated same-slot case it is effectively tied with ingredient indexing alone. |
 | Repeated-input cache | Retain in the experiment JAR | The combined filter and cache compose. Repeated lookups benefit in isolation. Mixed inputs and the cache-only server arm leave a clear unconditional win unestablished. |
 | Crafting-grid update batching | Retain in the experiment JAR | Every dedicated window sent 69 result-slot updates when batching was enabled, compared with 261 in the controls. Its incremental server CPU benefit with caching remains unresolved. |
-| Furnace miss cache | Retain as an independent opt-in switch | The fuelled-invalid pilot reduced CPU on the Fabric control. The incremental benefit above Lithium is unresolved. The reload smoke passed for both stacks. |
+| Furnace miss cache | Retain as an independent opt-in switch | Fabric CPU fell by 31.5% with built-in recipes and 96.5% with the heavy pack for fueled invalid inputs. Ordinary smelting and incremental benefit above Lithium remain unresolved. The reload smoke passed for both stacks. |
 | Ingredient hash tree | Retain as a comparison arm | It wins the targeted cold shared-pivot miss. The simpler index is faster on the sampled mixed workloads. |
 
 The release gate also needs a workload beyond sustained shift-clicks and
@@ -230,3 +230,406 @@ interval of −26.1% to +38.0%. The repeated control changed −6.0% with
 an interval of −17.9% to +7.0%. The packet reduction is reproducible.
 The CPU evidence leaves batching opt-in. Raw data and checkpoints are
 under `results/stable-batching-recrafted.lxdWe7B7/`.
+
+## Furnace cache pilot
+
+The alpha.2 release JAR ran against both stock Fabric and Lithium 0.26.4.
+Each stack used five fresh JVMs: off, a repeated off control, hit caching,
+miss caching, and both caches. The fixture loaded 96 furnaces for each
+window and sprinted 405 ticks. It verified two smelts per furnace on steady
+raw iron and alternating batches of sand and cobblestone. For invalid input,
+it verified that bedrock and coal stayed in place and the output slot stayed
+empty. The console confirmed hits and misses only for their respective
+enabled switches. Startup, reload, and player XP parity are covered by the
+[server verification suite](../verification.md#alpha-artifact).
+
+All 120 measured windows passed the host quality checks. The heavy pack
+added 5,000 smelting recipes for barrier, an input absent from all three
+workloads. Negative values below mean lower server-thread CPU on the
+invalid-input workload relative to the first off control.
+
+| Recipe set and stack | Repeated off | Hit cache | Miss cache | Both caches |
+| --- | ---: | ---: | ---: | ---: |
+| Built-in, Fabric | −12.1% | +4.1% | −31.7% | −31.0% |
+| Built-in, Lithium | +51.8% | +68.1% | +29.3% | +22.4% |
+| Heavy, Fabric | −5.3% | +20.3% | −96.1% | −95.7% |
+| Heavy, Lithium | +11.1% | +24.9% | −15.2% | +2.4% |
+
+The large Fabric result establishes a promising replication target for
+miss caching on heavy recipe packs. Each table row comes from one block
+with two measured windows per instance. The control spread and sample
+size leave the incremental benefit over Lithium unresolved. The valid-input
+workloads establish parity in this fixture, with too much variation for a
+default enablement decision. Keep both furnace switches opt-in.
+
+The [furnace study runner](../benchmarking.md#furnace-cache-study) records
+the plan, checkpoints, and raw windows under
+`results/furnace-study-stock-pilot.3/` and `results/furnace-study-heavy-pilot/`.
+
+## Furnace miss-cache replication
+
+The alpha.2 JAR ran with successful-lookup caching off throughout. Each
+recipe set and stack used six counterbalanced blocks with an off arm,
+a repeated off arm, and a miss-cache arm. Each fresh server verified four
+measured windows per workload after three warmups. The runner also checked
+that only the miss-cache arms logged negative reuse for smelting.
+
+All 864 measured windows across 72 fresh JVMs verified every furnace and
+passed the recorded host quality checks. The table gives median paired
+server-thread CPU changes versus off, with exact 96.875% intervals.
+
+| Recipe set and stack | Steady smelting | Alternating smelting | Fueled invalid inputs |
+| --- | ---: | ---: | ---: |
+| Built-in, Fabric | +11.7% (−10.5%, +49.6%) | +6.6% (−15.4%, +33.2%) | −31.5% (−49.5%, −6.1%) |
+| Built-in, Lithium | −1.5% (−17.0%, +38.0%) | +3.9% (−14.2%, +59.4%) | +18.8% (−6.3%, +34.0%) |
+| Heavy, Fabric | +4.0% (−31.4%, +15.9%) | −3.1% (−33.4%, +11.2%) | −96.5% (−97.8%, −96.1%) |
+| Heavy, Lithium | +5.1% (−39.9%, +18.7%) | +2.1% (−55.0%, +6.8%) | −8.2% (−18.2%, +9.1%) |
+
+The Fabric invalid-input result clears the 5% threshold on both recipe
+sets. The identical Fabric repeat control had a median change of −2.5%
+on built-in invalid inputs and −2.4% on heavy invalid inputs, with both
+intervals spanning zero. Lithium's furnace sleep can skip subsequent
+ticks for an unlit furnace with no cooking progress. The campaign did not
+measure skipped lookups. All steady and alternating intervals include a
+slowdown, and the Lithium comparisons leave the incremental effect
+unresolved. Keep miss caching opt-in.
+
+The pinned plans, raw samples, attempt logs and six-block summaries are
+under `results/furnace-miss-replication.pwvMnJEz/`.
+
+## Ordinary smelting follow-up
+
+The alpha.2 JAR ran on built-in recipes in a flat world with natural mob
+spawning, time advancement, and weather advancement disabled. Six blocks
+per stack compared miss caching with two off controls. Each fresh JVM
+measured four steady and four alternating windows after four warmups
+per workload. All 288 measured windows across 36 JVMs verified every
+furnace and passed the host quality checks. No cache served a recipe result.
+
+| Stack and workload | Repeated off | Miss cache |
+| --- | ---: | ---: |
+| Fabric, steady | +1.6% (−20.4%, +23.6%) | −4.2% (−9.3%, +15.6%) |
+| Fabric, alternating | +14.4% (+5.9%, +28.3%) | +4.5% (−14.7%, +24.8%) |
+| Lithium, steady | −8.7% (−28.5%, +7.1%) | −3.7% (−24.7%, +21.2%) |
+| Lithium, alternating | −12.5% (−31.6%, +10.0%) | −1.1% (−36.2%, +10.9%) |
+
+Values are paired median changes in server-thread CPU versus the first
+off control, with exact 96.875% intervals. All four miss-cache intervals
+span zero. The slower identical control on Fabric's alternating workload
+also shows that these measurements can register a difference with the
+same configuration. Keep miss caching opt-in. The existing Fabric
+invalid-input gains support that use case, while no regression during
+ordinary smelting remains unestablished.
+
+The plan, raw windows, and summary are under
+`results/furnace-ordinary.XOtt8LGs/`.
+
+Applying the later +3% ordinary-workload allowance to these existing
+data leaves the four arms unresolved. Their upper bounds range from
++10.9% to +24.8%. The data allow a slowdown larger than the allowance,
+and their lower bounds also allow a change within it.
+
+## Adaptive lookup release margins
+
+The alpha.2 JAR completed six counterbalanced blocks per recipe set with
+off, repeated off, and adaptive lookup. Each fresh server used six warmup
+and eight measured windows, with eight ordinary pickups and one four-result
+shift-click per window. All 288 measured windows passed host quality and
+verified 3,456 crafts. The heavy pack added 10,000 same-slot recipes.
+
+| Recipe set | Repeated off | Adaptive lookup | Predeclared CPU limit |
+| --- | ---: | ---: | ---: |
+| Built-in | −6.0% (−15.0%, +19.9%) | −7.1% (−12.3%, +21.6%) | +3% |
+| Heavy, same slots | +6.7% (−20.7%, +25.2%) | −8.9% (−22.5%, +10.5%) | −5% |
+
+Changes are paired medians versus the first off arm. Each exact interval
+has 96.875% central coverage and supplies a 98.4375% one-sided upper bound.
+The built-in bound exceeds the +3% allowance, and the heavy bound exceeds
+the required −5% gain. Both intervals also include changes that would meet
+their limits. Keep adaptive lookup opt-in. The repeated controls show
+substantial variation despite the additional windows per JVM.
+
+The saved plan, attempt logs, per-instance checkpoints, and summary are
+under `results/adaptive-release.zBpxMVUH/`.
+
+## Mixed crafting calibration
+
+Six counterbalanced pairs per recipe set ran the alpha.2 JAR with lookup
+off in both arms. Each server ran six warmup windows and 16 measured
+windows. All 384 measured windows across 24 fresh JVMs passed host
+quality checks and verified 4,608 crafts. Three attempts stopped when
+the client timed out waiting for a crafting result. The runner retained
+their logs and restarted those instances from scratch.
+
+| Recipe set | First eight windows, paired change | All 16 windows, paired change | Second vs. first half within each server |
+| --- | ---: | ---: | ---: |
+| Built-in | −2.6% (−19.3%, +25.5%) | −8.4% (−25.6%, +12.9%) | −40.3% |
+| Heavy, same slots | +12.5% (−21.6%, +28.0%) | +9.5% (−32.4%, +24.1%) | −36.4% |
+
+Between-server estimates are paired medians with exact 96.875% central
+intervals. Within-server values are descriptive medians. The 90th
+percentile of absolute odd-versus-even differences was 13.9% on built-in
+recipes and 17.7% on the heavy pack. No between-server interval fit the
+predeclared ±3% band. The large declines from the first half to the
+second show that six warmup windows leave substantial startup drift
+in the measurement. The campaign did not isolate which parts of startup
+caused that drift.
+
+An exploratory comparison using only the last eight windows still put
+the upper bound at +7.1% on built-in recipes and +43.5% on the heavy
+pack. Adding measured windows or trimming the early sample therefore
+gave insufficient precision in this campaign. A further calibration
+needs a validated warmup before sampling and independent fresh-server
+pairs to check the remaining variation. Keep the existing adaptive
+release thresholds and opt-in status.
+
+The plan, attempts, per-server checkpoints and summary are under
+`results/crafting-calibration.w0QqRQ6o/`.
+
+## Longer crafting warmup
+
+The follow-up kept the same recipe sets and six counterbalanced pairs per
+set. It increased warmup from six to 30 windows and retained 16 measured
+windows per server. All 384 measured windows across 24 fresh JVMs passed
+host quality checks and verified 4,608 crafts. An interrupted session
+resumed from the saved per-server checkpoints.
+
+| Recipe set | First eight measured vs. last eight warmup | Second vs. first measured half | Off vs. identical off, all measured windows |
+| --- | ---: | ---: | ---: |
+| Built-in | −7.4% | −2.2% | +11.6% (−0.2%, +36.7%) |
+| Heavy, same slots | −6.5% | −6.5% | −3.2% (−9.0%, +22.2%) |
+
+The within-server columns give descriptive median shifts. The last column
+reports paired medians and exact 96.875% central intervals. The 90th
+percentile of the absolute shifts between measured halves was 8.8% for
+built-in recipes and 14.8% for the heavy pack. Thirty warmup windows
+reduced the drift between measured halves from 40.3% to 2.2% for built-in
+recipes and from 36.4% to 6.5% for the heavy pack. Both recipe sets still
+missed the ±3% median stability screen at the warmup boundary. Neither
+between-server interval fit inside ±3% or ±5%.
+
+Keep the +3% ordinary-workload limit. The ±5% sensitivity check gives
+the same decision, and the acceptable slowdown should come from the
+release budget. A follow-up should reduce noise from mixed crafting
+transactions and fresh JVM starts before repeating the adaptive comparison.
+Plans, logs, checkpoints, and raw sample locations are under
+`results/crafting-warmup.1Vrh1VbX/`.
+
+## Direct lookup calibration
+
+A local companion JAR timed calls to the packaged recipe manager on the
+dedicated server thread. It prepared the inputs and checked recipe IDs
+before timing. Each window replayed a fixed trace of plank and table
+lookups plus an invalid grid. Inventory setup, client packets, and RCON
+round trips were outside the inner CPU measurement. The heavy fixture
+needed shorter commands and a pause between samples so the server tick
+loop could advance. Earlier watchdog failures are retained separately.
+
+Each recipe set completed six off-versus-off pairs after 30 warmup
+windows per server. All 384 measured windows passed the recorded host
+checks and validated the returned-holder checksum for 2,875,392 lookups.
+
+| Recipe set | Paired CPU change, all windows | Second vs. first half within each server |
+| --- | ---: | ---: |
+| Built-in | −1.0% (−17.2%, +19.8%) | −2.0% |
+| Heavy, same slots | −24.1% (−69.4%, +480.5%) | −1.9% |
+
+Between-server values are paired medians with exact 96.875% central
+intervals. Neither interval fit within ±3% or ±5%. The heavy-pack server
+medians ranged from 381 ms to 3,257 ms per 1,664-lookup window, with
+approximately 136 KB allocated per lookup in every arm. CPU recorded by
+the enclosing Linux server-thread counter showed the same large spread.
+This run shows that variation persists after removing client interaction
+from the timed region. It does not isolate the cause of the remaining
+variation. Profiling identical heavy-pack JVMs for compilation, garbage
+collection, and CPU frequency would help localize it. The probe remains
+diagnostic evidence. Default enablement still needs the end-to-end gate.
+
+The pinned plan, attempt logs, and sample paths are under
+`results/lookup-probe-calibration.tFdZjlAA/`.
+
+## Heavy-pack JVM profiles
+
+Three fresh alpha.2 servers ran with adaptive lookup off, the same
+10,000-recipe pack, four pinned CPUs, 30 warmup windows, and 16 measured
+windows per server. The probe verified 79,872 measured lookups across
+48 windows. All windows passed the recorded host checks. Java Flight
+Recorder started before the first lookup window. Linux frequency samples
+were taken every 50 ms from the server thread's last scheduled CPU.
+
+| JVM | Median lookup CPU per window | Median sampled frequency | Server-thread deoptimizations, warmup / measured |
+| --- | ---: | ---: | ---: |
+| 1 | 533 ms | 3.80 GHz | 12 / 0 |
+| 2 | 446 ms | 4.30 GHz | 4 / 0 |
+| 3 | 500 ms | 4.37 GHz | 10 / 0 |
+
+Each JVM recorded six garbage collections during warmup and two during
+measurement. Total observed GC pause overlap in any measured window was
+at most 0.034 ms. Allocation medians were identical at 136,303 bytes per
+lookup. Measured CPU and sampled frequency had a negative correlation
+in all three JVMs (Pearson r from −0.69 to −0.93). The profiles also had
+different top sampled frames in the vanilla matching path. Inlining can
+change sample attribution, and the data do not establish that compiled
+code differences caused the remaining CPU spread.
+
+Frequency variation is a candidate contributor to the measured spread.
+The pauses and recorded deoptimizations do not explain its size during
+these windows. The three-JVM sample does not account for the full range
+of the earlier calibration. A controlled-frequency A/A check with the
+same physical core placement can test how much variance remains before
+another release comparison.
+
+The recording paths, raw CPU and frequency samples, input hashes, and
+per-window analysis are indexed under `results/lookup-jvm-profile.1gJvaBmk/`.
+
+## Fixed-core heavy lookup comparison
+
+Three sequential pairs of identical alpha.2 servers processed the heavy
+pack with adaptive lookup off. The JVM could run on CPUs 12–15 and the
+server thread was pinned to CPU 12. Every recorded frequency sample in
+the 96 measured windows reported CPU 12. All windows passed host checks
+and verified 159,744 lookups. The host frequency policy remained dynamic.
+
+| Pair | First median CPU | Second median CPU | Second vs. first |
+| --- | ---: | ---: | ---: |
+| 1 | 443.6 ms | 479.4 ms | +8.1% |
+| 2 | 459.0 ms | 559.0 ms | +21.8% |
+| 3 | 542.1 ms | 501.4 ms | −7.5% |
+
+The three-pair exact interval has 75% central coverage. Core placement
+alone leaves differences larger than either precision band. For the
+observational frequency check, both arms needed at least four windows
+within the same 100 MHz bin. Only the first pair qualified, in the 4.5
+and 4.6 GHz bins. Its repeat used 13.0% and 11.4% more CPU, respectively.
+These bins use sampled frequency and do not establish equal cycles,
+sibling-thread load, memory stalls, or compiled code across JVMs.
+
+A true frequency-capped comparison requires administrator access to the
+host CPU policy. Hardware cycle and instruction counters were also
+unavailable under the host permissions. The current data leave the
+remaining variance unresolved. Keep adaptive lookup opt-in.
+
+The input manifest, recordings, and matched-bin analysis are indexed in
+`results/lookup-pinned-core.PlRBjqub/`.
+
+## Six-pair fixed-core A/A follow-up
+
+Three more sequential off-versus-off pairs brought the calibration to six
+pairs. Before the run, the 16-CPU host was about 93% idle and CPU pressure was
+low. Each new server used the same 10,000-recipe pack, 30 warmup windows, 16
+measured windows, JVM affinity to CPUs 12–15, and server-thread affinity to
+CPU 12. The host frequency policy remained dynamic. All six added servers
+passed host-quality checks, recorded frequency samples on CPU 12, and verified
+159,744 lookups across their 96 measured windows.
+
+| Pair | First median CPU | Second median CPU | Second vs. first |
+| --- | ---: | ---: | ---: |
+| 4 | 454.0 ms | 511.3 ms | +12.6% |
+| 5 | 408.0 ms | 399.7 ms | −2.0% |
+| 6 | 404.8 ms | 505.8 ms | +25.0% |
+
+Across all six pairs, the second server used a median 10.3% more CPU. The
+exact paired interval has 96.875% central coverage and spans −7.5% to +25.0%.
+That reaches the planned interval coverage but remains far wider than both
+the ±3% and ±5% calibration bands. Precision is still unestablished.
+
+Median sampled frequency was lower on the second server in five of six pairs.
+Two pairs had enough windows in matching 100 MHz bins for an observational
+comparison. In those bins, the second server still used 9.4% to 13.0% more
+CPU. Sampled frequency bins do not control cycles, sibling-thread activity,
+memory stalls, or compiled code, so they cannot isolate the cause. The A/A
+baseline remains too variable for a release comparison, and adaptive lookup
+remains opt-in.
+
+This follow-up always ran the first server before its repeat, so time/order
+effects are confounded with the second-run frequency drop. Its `noisy` host
+flag also only turns on when one-minute load exceeds all 16 CPUs; the follow-up
+did not enforce `mc-lab`'s stricter quiet-host wait. Per-window runqueue and
+cgroup checks passed, but that does not make the run order or clock controlled.
+Treat this as evidence that the current CPU-time baseline is unstable, not as
+a causal explanation for the instability. The release-study runner already
+balances arm positions across blocks, but its treatment intervals remain too
+wide for the release margins.
+
+The combined analysis and follow-up recordings are under
+`results/lookup-pinned-core-followup.20261128/`.
+
+## SMT-aware interleaved direct-lookup study
+
+The previous direct-lookup calibration pinned the server thread to one
+logical CPU but did not monitor its SMT sibling. The new probe runs both arms
+inside each window on the same server thread and alternates baseline and
+candidate every eight repeats. Initial chunk order is balanced across the 16
+measured windows. Six fresh JVMs ran the heavy 10,000-recipe same-slots trace,
+with JVM and server-thread affinity to logical CPU 8 and CPU 0 monitored as its
+SMT sibling. Each JVM had 30 warmup and 16 measured windows. A window passed
+only when runqueue wait was at most 25% and sibling busy time at most 15%; each
+server also had to pass a pre-start gate requiring both logical CPUs under 10%
+busy and CPU pressure below 5% for a single one-second sample.
+
+| JVM block | Off vs. off median | 90th percentile absolute window difference |
+| --- | ---: | ---: |
+| 0 | +0.25% | 2.80% |
+| 1 | −0.83% | 3.22% |
+| 2 | +0.65% | 3.76% |
+| 3 | +0.50% | 3.82% |
+| 4 | +0.46% | 4.00% |
+| 5 | −0.68% | 3.51% |
+
+All 96 measured windows in the accepted six blocks passed the quality checks.
+The median of the six JVM medians was +0.35%. The exact order-statistic
+interval was −0.83% to +0.65%; at six independent JVMs, the 90% target yields
+96.875% central coverage. The interval lies within both the ±3% and ±5%
+screening bands.
+One discarded attempt at block 3 exceeded the sibling cap in one window; the
+replacement block passed all checks. This improves precision for the direct
+lookup probe under this pinned, interleaved protocol. It does not overturn the
+earlier full-server calibration: the probe excludes player transactions,
+inventory updates, and other server work.
+
+The adaptive-cache A/B comparison uses the same probe, trace, affinity, and
+quality limits. Its first accepted JVM measured a median −99.64% paired CPU
+change, with all 16 windows passing. This result is an exploratory per-lookup
+signal for the synthetic 10,000-recipe trace, not a release estimate: it is
+only one independent JVM and must be paired with completed blocks, a real
+workload/end-to-end check, and correctness evidence. Three attempts at the
+next block were rejected because monitored sibling busy time exceeded the
+15% limit in one or more measured windows. During the later attempts, sampled
+CPU busy time ranged from about 30% to 79% across physical cores, despite no
+corresponding processes being visible in the sandbox. No threshold was relaxed
+to admit these attempts.
+
+The fixed-16-window A/B acquisition rule discarded an entire JVM block when
+even one window failed a host check. The replacement rule schedules up to 32
+measured windows per JVM and retains the first 16 quality-passing windows,
+with eight from each initial arm order. It keeps the same 15% sibling and 25%
+runqueue-wait limits; if either order has fewer than eight passing windows,
+that JVM is still rejected. The original fixed-window pilot remains separate
+and is not pooled with the new six-JVM campaign.
+
+The first 32-window attempt then showed that a single quiet pre-start sample
+was too weak: after waiting 301 seconds for that sample, only six of 32
+measured windows passed the quality limits (three per start order). CPU 0,
+the SMT sibling of CPU 8, was over the 15% cap in 26 windows. The block was
+rejected and retained under
+`results/lookup-adaptive-cache-interleaved-qualified.20261128/`. `mc-tooling`
+now allows the gate to require consecutive quiet samples. The next campaign
+uses ten consecutive one-second quiet samples before startup, then applies
+the same 32 scheduled / 16 accepted balanced-window rule. If the sustained
+gate cannot pass while the host is busy, no test server starts.
+
+The A/A plan and accepted outputs are under
+`results/lookup-aa-interleaved.20261128/`. The resumable A/B plan and retained
+attempt logs are under `results/lookup-adaptive-cache-interleaved.20261128/`.
+The 32-window replacement-rule pilot is under
+`results/lookup-adaptive-cache-interleaved-qualified.20261128/`. The sustained
+quiet-gate campaign is under
+`results/lookup-adaptive-cache-stable-interleaved.20261128/`; its first attempt
+timed out after 601 seconds without starting Minecraft because the target
+core finished at 21.2% and 16.3% busy, above the 10% gate. The revised A/B
+study remains incomplete; adaptive lookup stays opt-in. A retry in
+`results/lookup-adaptive-cache-stable-interleaved-v2.20261128/` also timed out
+without starting a server. Its final one-second sample had CPU 0 and CPU 8 at
+0% busy and CPU pressure at 3.86%, but that snapshot does not show whether
+earlier CPU bursts or pressure spikes interrupted the required ten-sample
+streak. The timeout diagnostic now records the achieved quiet-sample streak.

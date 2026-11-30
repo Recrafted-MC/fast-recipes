@@ -1,0 +1,258 @@
+package dev.fastrecipes.benchmark;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.BoolArgumentType;
+import com.sun.management.ThreadMXBean;
+import dev.fastrecipes.experiment.CraftingLookup;
+import dev.fastrecipes.experiment.CraftingLookup.Mode;
+import java.lang.management.ManagementFactory;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeMap;
+import net.minecraft.world.item.crafting.RecipeType;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(Commands.class)
+abstract class LookupProbeMixin {
+    @Unique
+    private static final int fastrecipes$pairedChunkRepeats = 8;
+
+    @Unique
+    private static final Map<RecipeManager, Map<Mode, PairedLookup>> fastrecipes$pairedLookups = new WeakHashMap<>();
+
+    @Shadow
+    public abstract CommandDispatcher<CommandSourceStack> getDispatcher();
+
+    @Inject(method = "<init>", at = @At("RETURN"))
+    private void fastrecipes$registerProbe(CallbackInfo callback) {
+        getDispatcher().register(Commands.literal("fastrecipes_lookup_probe")
+                .requires(source -> source.getEntity() == null)
+                .then(Commands.argument("repeats", IntegerArgumentType.integer(1, 1024))
+                        .executes(context -> fastrecipes$measure(context.getSource(),
+                                IntegerArgumentType.getInteger(context, "repeats")))));
+        getDispatcher().register(Commands.literal("fastrecipes_lookup_pair")
+                .requires(source -> source.getEntity() == null)
+                .then(Commands.argument("mode", com.mojang.brigadier.arguments.StringArgumentType.word())
+                        .then(Commands.argument("repeats", IntegerArgumentType.integer(1, 1024))
+                                .then(Commands.argument("candidateFirst", BoolArgumentType.bool())
+                                        .executes(context -> fastrecipes$measurePair(context.getSource(),
+                                                com.mojang.brigadier.arguments.StringArgumentType.getString(
+                                                        context, "mode"),
+                                                IntegerArgumentType.getInteger(context, "repeats"),
+                                                BoolArgumentType.getBool(context, "candidateFirst")))))));
+    }
+
+    @Unique
+    private static int fastrecipes$measure(CommandSourceStack source, int repeats) {
+        ServerLevel level = source.getServer().overworld();
+        var recipes = source.getServer().getRecipeManager();
+        var inputs = new ArrayList<CraftingInput>();
+        var expected = new ArrayList<String>();
+        for (int count = 8; count > 0; count--) {
+            inputs.add(CraftingInput.of(1, 1, List.of(new ItemStack(Items.OAK_LOG, count))));
+            expected.add("minecraft:oak_planks");
+        }
+        for (int count = 4; count > 0; count--) {
+            inputs.add(CraftingInput.of(2, 2, List.of(new ItemStack(Items.OAK_PLANKS, count),
+                    new ItemStack(Items.OAK_PLANKS, count), new ItemStack(Items.OAK_PLANKS, count),
+                    new ItemStack(Items.OAK_PLANKS, count))));
+            expected.add("minecraft:crafting_table");
+        }
+        inputs.add(CraftingInput.of(2, 2, List.of(new ItemStack(Items.BEDROCK),
+                new ItemStack(Items.OAK_PLANKS), new ItemStack(Items.OAK_PLANKS), new ItemStack(Items.OAK_PLANKS))));
+        expected.add("");
+        CraftingInput[] trace = inputs.toArray(CraftingInput[]::new);
+        int expectedChecksum = 0;
+        for (int index = 0; index < trace.length; index++) {
+            var result = recipes.getRecipeFor(RecipeType.CRAFTING, trace[index], level).orElse(null);
+            String id = result == null ? "" : result.id().identifier().toString();
+            if (!id.equals(expected.get(index))) {
+                throw new IllegalStateException("Lookup " + index + " expected '" + expected.get(index)
+                        + "' but selected '" + id + "'");
+            }
+            expectedChecksum += System.identityHashCode(result);
+        }
+
+        var bean = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+        long thread = Thread.currentThread().threadId();
+        bean.setThreadCpuTimeEnabled(true);
+        bean.setThreadAllocatedMemoryEnabled(true);
+        long allocatedBefore = bean.getThreadAllocatedBytes(thread);
+        long cpuBefore = bean.getCurrentThreadCpuTime();
+        int checksum = 0;
+        for (int repeat = 0; repeat < repeats; repeat++) {
+            for (CraftingInput input : trace) {
+                var result = recipes.getRecipeFor(RecipeType.CRAFTING, input, level).orElse(null);
+                checksum += System.identityHashCode(result);
+            }
+        }
+        long cpu = bean.getCurrentThreadCpuTime() - cpuBefore;
+        long allocated = bean.getThreadAllocatedBytes(thread) - allocatedBefore;
+        if (checksum != expectedChecksum * repeats || cpu <= 0 || allocated < 0) {
+            throw new IllegalStateException("Lookup probe returned inconsistent results or counters");
+        }
+        source.sendSuccess(() -> Component.literal("{\"lookups\":" + trace.length * repeats
+                + ",\"cpu_ns\":" + cpu + ",\"allocated_bytes\":" + allocated + "}"), false);
+        return trace.length * repeats;
+    }
+
+    @Unique
+    private static int fastrecipes$measurePair(CommandSourceStack source, String modeName, int repeats,
+                                                boolean candidateFirst) {
+        Mode mode = Mode.parse(modeName);
+        if (!mode.id().equals(modeName) || (mode != Mode.OFF && mode != Mode.ADAPTIVE_CACHE)) {
+            throw new IllegalArgumentException("Paired lookup mode must be off or adaptive-cache");
+        }
+        ServerLevel level = source.getServer().overworld();
+        RecipeManager manager = source.getServer().getRecipeManager();
+        PairedLookup paired;
+        synchronized (fastrecipes$pairedLookups) {
+            paired = fastrecipes$pairedLookups
+                    .computeIfAbsent(manager, ignored -> new HashMap<>())
+                    .computeIfAbsent(mode, selected -> new PairedLookup(manager, selected));
+        }
+
+        long baselineCpu;
+        long candidateCpu;
+        long baselineAllocated;
+        long candidateAllocated;
+        if (repeats % fastrecipes$pairedChunkRepeats != 0) {
+            throw new IllegalArgumentException("Paired lookup repeats must be a multiple of "
+                    + fastrecipes$pairedChunkRepeats);
+        }
+        baselineCpu = 0;
+        candidateCpu = 0;
+        baselineAllocated = 0;
+        candidateAllocated = 0;
+        int chunks = repeats / fastrecipes$pairedChunkRepeats;
+        for (int chunk = 0; chunk < chunks; chunk++) {
+            boolean measureCandidateFirst = candidateFirst ^ (chunk % 2 != 0);
+            if (measureCandidateFirst) {
+                Measurement candidate = paired.measure(paired.candidate, level, fastrecipes$pairedChunkRepeats);
+                Measurement baseline = paired.measure(paired.baseline, level, fastrecipes$pairedChunkRepeats);
+                candidateCpu += candidate.cpuNs;
+                candidateAllocated += candidate.allocatedBytes;
+                baselineCpu += baseline.cpuNs;
+                baselineAllocated += baseline.allocatedBytes;
+            } else {
+                Measurement baseline = paired.measure(paired.baseline, level, fastrecipes$pairedChunkRepeats);
+                Measurement candidate = paired.measure(paired.candidate, level, fastrecipes$pairedChunkRepeats);
+                baselineCpu += baseline.cpuNs;
+                baselineAllocated += baseline.allocatedBytes;
+                candidateCpu += candidate.cpuNs;
+                candidateAllocated += candidate.allocatedBytes;
+            }
+        }
+        long measuredBaselineCpu = baselineCpu;
+        long measuredCandidateCpu = candidateCpu;
+        long measuredBaselineAllocated = baselineAllocated;
+        long measuredCandidateAllocated = candidateAllocated;
+        source.sendSuccess(() -> Component.literal("{\"lookups_per_arm\":" + paired.inputs.length * repeats
+                + ",\"baseline_cpu_ns\":" + measuredBaselineCpu
+                + ",\"candidate_cpu_ns\":" + measuredCandidateCpu
+                + ",\"baseline_allocated_bytes\":" + measuredBaselineAllocated
+                + ",\"candidate_allocated_bytes\":" + measuredCandidateAllocated
+                + ",\"candidate_first\":" + candidateFirst + "}"), false);
+        return paired.inputs.length * repeats * 2;
+    }
+
+    @Unique
+    private static final class PairedLookup {
+        private final CraftingInput[] inputs;
+        private final RecipeHolder<CraftingRecipe>[] expected;
+        private final CraftingLookup<RecipeHolder<CraftingRecipe>> baseline;
+        private final CraftingLookup<RecipeHolder<CraftingRecipe>> candidate;
+        private final ThreadMXBean measurements;
+
+        @SuppressWarnings("unchecked")
+        private PairedLookup(RecipeManager manager, Mode mode) {
+            RecipeMap map = ((RecipeManagerAccessor) manager).fastrecipes$getRecipeMap();
+            List<RecipeHolder<CraftingRecipe>> ordered = List.copyOf(map.byType(RecipeType.CRAFTING));
+            baseline = new CraftingLookup<>(Mode.OFF, ordered, RecipeHolder::value);
+            candidate = new CraftingLookup<>(mode, ordered, RecipeHolder::value,
+                    CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, 1);
+            inputs = fastrecipes$inputs();
+            expected = new RecipeHolder[inputs.length];
+            for (int index = 0; index < inputs.length; index++) {
+                expected[index] = manager.getRecipeFor(RecipeType.CRAFTING, inputs[index], null).orElse(null);
+                if (baseline.find(inputs[index], null) != expected[index]
+                        || candidate.find(inputs[index], null) != expected[index]) {
+                    throw new IllegalStateException("Paired lookup mode changed recipe selection at trace " + index);
+                }
+            }
+            measurements = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+            measurements.setThreadCpuTimeEnabled(true);
+            measurements.setThreadAllocatedMemoryEnabled(true);
+        }
+
+        private Measurement measure(CraftingLookup<RecipeHolder<CraftingRecipe>> lookup,
+                                    ServerLevel level, int repeats) {
+            long thread = Thread.currentThread().threadId();
+            long allocatedBefore = measurements.getThreadAllocatedBytes(thread);
+            long cpuBefore = measurements.getCurrentThreadCpuTime();
+            int checksum = 0;
+            for (int repeat = 0; repeat < repeats; repeat++) {
+                for (int index = 0; index < inputs.length; index++) {
+                    RecipeHolder<CraftingRecipe> result = lookup.find(inputs[index], level);
+                    if (result != expected[index]) {
+                        throw new IllegalStateException("Paired lookup changed recipe selection at trace " + index);
+                    }
+                    checksum += System.identityHashCode(result);
+                }
+            }
+            long cpu = measurements.getCurrentThreadCpuTime() - cpuBefore;
+            long allocated = measurements.getThreadAllocatedBytes(thread) - allocatedBefore;
+            if (cpu <= 0 || allocated < 0 || checksum != fastrecipes$checksum(expected) * repeats) {
+                throw new IllegalStateException("Paired lookup returned inconsistent results or counters");
+            }
+            return new Measurement(cpu, allocated);
+        }
+    }
+
+    @Unique
+    private static CraftingInput[] fastrecipes$inputs() {
+        List<CraftingInput> inputs = new ArrayList<>();
+        for (int count = 8; count > 0; count--) {
+            inputs.add(CraftingInput.of(1, 1, List.of(new ItemStack(Items.OAK_LOG, count))));
+        }
+        for (int count = 4; count > 0; count--) {
+            inputs.add(CraftingInput.of(2, 2, List.of(new ItemStack(Items.OAK_PLANKS, count),
+                    new ItemStack(Items.OAK_PLANKS, count), new ItemStack(Items.OAK_PLANKS, count),
+                    new ItemStack(Items.OAK_PLANKS, count))));
+        }
+        inputs.add(CraftingInput.of(2, 2, List.of(new ItemStack(Items.BEDROCK),
+                new ItemStack(Items.OAK_PLANKS), new ItemStack(Items.OAK_PLANKS), new ItemStack(Items.OAK_PLANKS))));
+        return inputs.toArray(CraftingInput[]::new);
+    }
+
+    @Unique
+    private static int fastrecipes$checksum(RecipeHolder<CraftingRecipe>[] values) {
+        int checksum = 0;
+        for (RecipeHolder<CraftingRecipe> value : values) {
+            checksum += System.identityHashCode(value);
+        }
+        return checksum;
+    }
+
+    @Unique
+    private record Measurement(long cpuNs, long allocatedBytes) {}
+}

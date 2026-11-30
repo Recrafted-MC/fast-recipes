@@ -58,6 +58,19 @@ sourceSets {
         compileClasspath += sourceSets.main.runtimeClasspath
         runtimeClasspath += sourceSets.main.runtimeClasspath
     }
+    lookupProbe {
+        java.srcDirs = ['benchmarks/runtime/java']
+        resources.srcDirs = ['benchmarks/runtime/resources']
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    }
+}
+
+tasks.register('lookupProbeJar', Jar) {
+    group = 'verification'
+    description = 'Package the dedicated-server lookup probe used by the local benchmark.'
+    archiveClassifier = 'lookup-probe'
+    destinationDirectory = layout.buildDirectory.dir('benchmark-libs')
+    from sourceSets.lookupProbe.output
 }
 
 tasks.register('benchmarkLookup', JavaExec) {

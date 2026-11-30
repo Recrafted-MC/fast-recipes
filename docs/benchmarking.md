@@ -55,6 +55,122 @@ CPU windows include inventory edits, the click fence, and the output checks
 on the server thread. The dense diagnostics remain separate and record
 lookup setup, postings setup, and each adaptive tree step independently.
 
+### Release margins
+
+Use the CPU cost change relative to the off control. Positive values mean
+more CPU. For workloads with little opportunity to benefit, the one-sided
+95% upper bound on the median paired change must be at most +3%. For a
+workload the optimization should accelerate, the upper bound must be at
+most −5%. If the lower bound is above the applicable threshold, the
+measurements show that the threshold was missed. Bounds that straddle the
+threshold leave the decision unresolved. These margins apply to the CPU
+measured by the fixture and are set before collecting data.
+
+Run `scripts/run-release-study.py --adaptive-release` with the install,
+packet, and release JAR arguments above. It uses the mixed crafting
+fixture with six warmup and eight measured windows per server. The built-in
+pack tests the +3% overhead margin. The 10,000-recipe same-slot pack tests
+the −5% improvement target. The runner saves both margins in `plan.json`,
+retains both off controls, and reports exact one-sided bounds and a gate
+decision for each dataset. All included windows must pass host quality
+checks. Gameplay parity remains a separate requirement.
+
+### Identical-control calibration
+
+Use `--calibrate` with the same installation, packet report, and release
+JAR. On each recipe set, six counterbalanced pairs of fresh servers both
+run with lookup off. Each server uses the same six warmup windows as the
+adaptive release study and measures 16 windows. The summary compares the
+first eight and all 16 windows as separate estimates of the difference
+between servers. The screening targets are central intervals of at least
+90% coverage within ±3% and ±5%, using the same bounds as the one-sided
+release tests. All measured windows must pass host checks. The ±5% band
+shows how much precision a more tolerant overhead limit would require.
+
+For each server, the summary also compares its first and second halves
+and its odd and even windows. These comparisons describe drift and
+shorter-term variation within a server. Fresh servers are the independent
+units for the interval. The calibration can show where variation appears
+and how much it shrinks with more windows per server.
+
+Use `--calibration-warmup 30` in a new output directory for the longer
+warmup comparison. Keep the 16 measured windows and six pairs per pack.
+Compare the last eight warmup windows with the first eight measured windows,
+then compare the two measured halves. Use a median shift within ±3% in
+both comparisons as the warmup screen, and report the 90th percentile of
+absolute shifts to show variation across individual servers.
+
+### Dedicated-server lookup probe
+
+Build the companion JAR with `./gradlew lookupProbeJar`. Run the same
+calibration with `--lookup-probe` pointing to the JAR in
+`build/benchmark-libs/`. The probe runs the packaged mod's recipe-manager
+path directly on the dedicated server thread. A window repeats a fixed
+trace of eight plank lookups, four crafting-table lookups, and one invalid
+four-slot grid. It checks selected recipe IDs before timing and validates a
+checksum of the returned holders. Each built-in window runs 13,312 lookups.
+The heavy pack uses 1,664 lookups per window to limit each command's tick
+time. The probe records
+thread CPU and allocations inside the command after preparing the inputs.
+The enclosing `mc-lab` window records host-quality data and command CPU.
+
+`mc-testkit` supplies server lifecycle and RCON. `mc-lab` supplies the
+measurement windows, run ordering, and paired precision decisions. The
+companion JAR, lookup trace, and recipe packs belong to Fast Recipes.
+The probe measures sustained, unhinted lookup with prepared inputs. The
+player-transaction study remains the end-to-end release check for inventory,
+packets, and crafting behavior. Keep the probe JAR in local test installs.
+
+For direct within-JVM A/A calibration and lookup comparisons, use
+`scripts/run-paired-lookup-study.py`. It runs each lookup arm on the same
+server thread, alternates the first arm every eight repeats inside each
+measurement window, and balances which arm starts across windows and fresh
+JVMs. This reduces short-term order and clock drift. The runner pins the JVM
+and server thread to one logical CPU, monitors its SMT sibling, gates each
+server start on a quiet physical core, and retains every attempt. It schedules
+up to 32 measured windows and keeps the first 16 that pass the declared
+sibling-busy and runqueue-wait limits, balanced eight per start order. Rejected
+attempts stay in raw data and do not enter a checkpoint. If either order has
+fewer than eight passing windows, the block is rejected. Before each server,
+the runner also requires ten consecutive one-second quiet-core samples; set
+`--quiet-core-stable-samples` to change this pre-start requirement. Reuse the
+same output directory and arguments to resume completed JVMs.
+
+```sh
+python3 scripts/run-paired-lookup-study.py results/paired-lookup-aa \
+    --install run/smoke-install \
+    --packets run/smoke-install/reports/reports/packets.json \
+    --mod build/libs/fast-recipes-0.1.0-alpha.2.jar \
+    --probe build/benchmark-libs/fast-recipes-0.1.0-alpha.2-lookup-probe.jar \
+    --candidate-mode off --dataset same-slots --blocks 6 --trials 16 \
+    --valid-trials 16 --warmup 30 \
+    --benchmark-cpu 8 --quiet-core-busy-percent 10 --quiet-core-pressure 5 \
+    --quiet-core-stable-samples 10 \
+    --sibling-max-busy-percent 15 --max-wait-fraction 0.25 --accept-eula
+```
+
+The A/A mode measures two identical off lookups. After it calibrates the
+measurement, repeat in a new directory with `--candidate-mode adaptive-cache`
+to compare the adaptive index and cache against off. This probe is a direct
+lookup microbenchmark, not a substitute for the end-to-end player-transaction
+release gate. For the A/B comparison, schedule up to 32 windows while
+retaining 16 valid samples with `--trials 32 --valid-trials 16`. See the
+[latest direct-lookup calibration and comparison](research/R-006-decision.md#smt-aware-interleaved-direct-lookup-study).
+
+For a JVM diagnostic run, invoke `benchmarks/server_baseline.py` directly
+with `--lookup-probe --profile`, the probe JAR as `--extra-mod`, and the
+same install, packet report and release JAR. Use `--dataset same-slots
+--lookup off --warmup 30 --trials 16` to reproduce the heavy control.
+The run records Java Flight Recorder data from before the first lookup
+window, epoch timestamps around each command, and Linux CPU frequency
+samples for the server thread's last scheduled CPU. Frequency samples are
+approximate and do not measure the cycles spent executing a lookup.
+Use profiled runs for diagnosis and keep them separate from release timing.
+Add `--server-thread-cpu 12` to fix the game thread's placement when CPU
+12 is part of `MC_LAB_CPUS`. The remaining JVM threads keep their process
+affinity. Verify the frequency samples name the requested CPU. This
+controls core placement while the host still selects clock speed.
+
 Use `scripts/run-release-study.py --batching` for dedicated 3×3 shift-click
 batching. Each block compares adaptive lookup, a repeated adaptive
 control, and adaptive lookup with batching. The harness verifies four
@@ -71,3 +187,38 @@ repeated-off, and indexed arms across fresh JVMs and records each
 completed instance. The heavy fixture adds 5,000 recipes per station.
 If a short preview finishes before the OS updates the CPU counter, the
 driver retains the failed attempt and retries that instance from scratch.
+
+## Furnace cache study
+
+`scripts/run-furnace-study.py` compares both furnace cache switches, alone
+and together, against two identical off controls. Each block uses fresh
+Fabric servers with and without Lithium. Each server measures 96 furnaces
+smelting a steady input, alternating between two valid inputs, or holding
+an invalid input with fuel. Each window includes loading the items and
+sprinting 405 ticks. The fixture then checks every furnace for the expected
+output, or for untouched input and fuel with an empty output.
+
+```sh
+MC_LAB_CPUS=4 scripts/run-furnace-study.py results/furnace-study-stock \
+    --install run/smoke-install \
+    --packets run/smoke-install/reports/reports/packets.json \
+    --mod build/libs/fast-recipes-0.1.0-alpha.2.jar \
+    --lithium references/artifacts/lithium-mc26.3-0.26.4-fabric.jar --accept-eula
+```
+
+Use a second output directory with `--extra-recipes 5000` for the deterministic
+heavy datapack. Add `--misses-only` to compare miss caching against two off
+controls while successful lookups use the vanilla path. The default six
+blocks give each arm two turns in each position on each stack. Runs retain
+the fixture hash, per-window CPU and host quality, server logs, and a
+checkpoint for each completed instance. Reuse the same arguments and output
+directory to resume. The tick sprint measures batch smelting on a controlled
+fixture. Its CPU results apply to that workload.
+
+For the ordinary-smelting follow-up, use a fresh output directory, omit
+`--extra-recipes`, and add `--misses-only --ordinary --warmup 4`. Set
+`MC_LAB_WORLD=isolated` to freeze time and weather and disable natural mob
+spawning. The ordinary mode uses a flat world and measures only steady
+and alternating valid smelts. It verifies that neither cache serves a
+result in this fixture. The comparison uses the same zero-slowdown gate
+and retains the repeated off control.

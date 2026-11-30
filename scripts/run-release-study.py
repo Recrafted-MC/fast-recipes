@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent / "mc-tooling" / "mc-lab"))
 from mc_lab.design import balanced_orders
 from mc_lab.profile import LabConfig
-from mc_lab.stats import summarize_paired_changes
+from mc_lab.stats import assess_paired_precision, percent_change, percentile_nearest_rank, summarize_paired_changes
 
 ARMS = {
     "off": ("off", False),
@@ -45,24 +45,81 @@ def collect(path: Path, spec: dict) -> dict:
     if len(measured) != spec["trials"]:
         raise RuntimeError(f"Incomplete windows under {path}")
     expected = 0 if spec["dataset"] == "dense-pivot" else 12 if spec.get("mixed") else 64
-    if any(row["crafts"] != expected or row["result_updates"] <= 0 for row in measured):
+    if spec.get("probe"):
+        if any(row["lookups"] <= 0 or row["cpu_ns"] <= 0 or row["allocated_bytes"] < 0 for row in rows):
+            raise RuntimeError(f"Invalid lookup probe samples under {path}")
+    elif any(row["crafts"] != expected or row["result_updates"] <= 0 for row in measured):
         raise RuntimeError(f"Unexpected measured results under {path}")
-    if expected == 0 and any(row["result_updates"] != 32 for row in measured):
+    if not spec.get("probe") and expected == 0 and any(row["result_updates"] != 32 for row in measured):
         raise RuntimeError(f"Unexpected number of dense-pivot updates under {path}")
     result = {
         "cpu_ns": median(row["cpu_ns"] for row in measured),
         "wall_ns": median(row["wall_ns"] for row in measured),
-        "result_updates": median(row["result_updates"] for row in measured),
         "quality_passes": sum(row["quality_pass"] for row in measured),
+        "windows": len(measured),
         "result_path": str(path),
         "datapack_sha256": json.loads((path / "run.json").read_text())["datapack_sha256"],
     }
+    if spec.get("probe"):
+        result["allocated_bytes_per_lookup"] = median(row["allocated_bytes"] / row["lookups"] for row in measured)
+        result["lookups"] = sum(row["lookups"] for row in measured)
+    else:
+        result["result_updates"] = median(row["result_updates"] for row in measured)
+    if spec.get("calibration"):
+        warmup = [row for row in rows if row["batch"] < 0]
+        if len(warmup) != spec["warmup"] or (not spec.get("probe") and any(row["crafts"] != expected for row in warmup)):
+            raise RuntimeError(f"Incomplete or incorrect warmup under {path}")
+        cpu = [row["cpu_ns"] for row in measured]
+        half = len(cpu) // 2
+        result["first_half_cpu_ns"] = median(cpu[:half])
+        result["second_half_cpu_ns"] = median(cpu[half:])
+        result["even_cpu_ns"] = median(cpu[::2])
+        result["odd_cpu_ns"] = median(cpu[1::2])
+        result["late_warmup_cpu_ns"] = median(row["cpu_ns"] for row in warmup[-half:])
     if spec["diagnostic"]:
         for stage in ("initial", "reloaded"):
             contents = (path / f"heap-{stage}.txt").read_text()
             result[f"live_heap_{stage}_bytes"] = int(re.search(r"^Total\s+\d+\s+(\d+)", contents, re.M)[1])
         result["setup"] = (path / "setup.log").read_text().splitlines()
     return result
+
+
+def assess_margin(changes, gate, quality_pass):
+    # A central 90% interval supplies each one-sided 95% bound for the paired median.
+    bounds = summarize_paired_changes(changes, confidence=0.90)
+    low, high = bounds["ci_low_percent"], bounds["ci_high_percent"]
+    coverage = bounds["confidence_achieved"]
+    limit = gate["max_cpu_change_percent"]
+    if not changes or coverage < 0.90:
+        decision = "insufficient_pairs"
+    elif not quality_pass:
+        decision = "host_quality_failed"
+    elif high <= limit:
+        decision = "passes"
+    elif low > limit:
+        decision = "exceeds_limit"
+    else:
+        decision = "unresolved"
+    return {**gate, "lower_percent": low, "upper_percent": high,
+            "one_sided_coverage": (1 + coverage) / 2 if coverage is not None else None,
+            "decision": decision}
+
+
+def calibrate(blocks, margins):
+    between = {}
+    quality_pass = all(run["quality_passes"] == run["windows"] for block in blocks for run in block.values())
+    for name, metric in (("first_half", "first_half_cpu_ns"), ("all_windows", "cpu_ns")):
+        deltas = [percent_change(block["off-repeat"][metric], block["off"][metric]) for block in blocks]
+        between[name] = assess_paired_precision(deltas, margins, quality_pass=quality_pass)
+    within = {}
+    for name, candidate, baseline in (("first_half_vs_late_warmup", "first_half_cpu_ns", "late_warmup_cpu_ns"),
+                                      ("second_vs_first_half", "second_half_cpu_ns", "first_half_cpu_ns"),
+                                      ("odd_vs_even_windows", "odd_cpu_ns", "even_cpu_ns")):
+        deltas = [percent_change(run[candidate], run[baseline]) for block in blocks for run in block.values()]
+        within[name] = {"deltas": deltas, "median_percent": median(deltas) if deltas else None,
+                        "p90_absolute_percent": percentile_nearest_rank([abs(d) for d in deltas], 0.9)
+                        if deltas else None}
+    return {"margins_percent": margins, "between_servers": between, "within_server": within}
 
 
 def summarize(output: Path, plan: dict) -> None:
@@ -78,12 +135,15 @@ def summarize(output: Path, plan: dict) -> None:
                 blocks[spec["dataset"]][spec["block"]][spec["arm"]] = result
 
     effects = {}
+    calibration = {}
     for dataset, dataset_blocks in blocks.items():
         expected = {spec["arm"] for spec in plan["runs"] if spec["dataset"] == dataset and not spec["diagnostic"]}
         full = [arms for arms in dataset_blocks.values() if set(arms) == expected]
         if len({result["datapack_sha256"] for block in full for result in block.values()}) > 1:
             raise RuntimeError(f"{dataset} was measured with mixed datapacks")
         effects[dataset] = {}
+        if "calibration_margins_percent" in plan:
+            calibration[dataset] = calibrate(full, plan["calibration_margins_percent"])
         baseline = "adaptive-cache" if plan.get("table_craft") else "off"
         for arm in sorted(expected - {baseline}):
             control = "adaptive-cache" if arm in ("adaptive-batch", "adaptive-repeat") else "off"
@@ -93,7 +153,13 @@ def summarize(output: Path, plan: dict) -> None:
                 "control": control,
                 "paired_deltas": delta,
             }
-    save(output / "summary.json", {"effects": effects, "diagnostics": diagnostics})
+            if arm == "adaptive-cache" and (gate := plan.get("gates", {}).get(dataset)):
+                quality_pass = all(run["quality_passes"] == run["windows"] for block in full for run in block.values())
+                effects[dataset][arm]["release_gate"] = assess_margin(delta, gate, quality_pass)
+    summary = {"effects": effects, "diagnostics": diagnostics}
+    if "calibration_margins_percent" in plan:
+        summary["calibration"] = calibration
+    save(output / "summary.json", summary)
 
 
 def main() -> None:
@@ -102,14 +168,24 @@ def main() -> None:
     for flag in ("install", "packets", "mod"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
     parser.add_argument("--blocks", type=int, default=6)
+    parser.add_argument("--calibration-warmup", type=int, help="warmup windows per server in calibration mode")
     study = parser.add_mutually_exclusive_group()
     study.add_argument("--mixed", action="store_true", help="measure mixed crafting and diagnose dense tree setup")
+    study.add_argument("--adaptive-release", action="store_true", help="apply the ordinary and heavy crafting CPU gates")
+    study.add_argument("--calibrate", action="store_true", help="compare identical mixed crafting controls")
     study.add_argument("--batching", action="store_true", help="compare repeated adaptive controls and 3×3 batching")
     parser.add_argument("--extra-mod", action="append", type=Path, default=[])
+    parser.add_argument("--lookup-probe", type=Path, help="run calibration with the local server lookup probe JAR")
     parser.add_argument("--accept-eula", action="store_true", required=True)
     args = parser.parse_args()
     if args.blocks < 1:
         parser.error("--blocks must be at least one")
+    if args.calibration_warmup is not None and (not args.calibrate or args.calibration_warmup < 1):
+        parser.error("--calibration-warmup requires --calibrate and a positive count")
+    if args.lookup_probe:
+        if not args.calibrate:
+            parser.error("--lookup-probe requires --calibrate")
+        args.extra_mod.append(args.lookup_probe)
     if len({jar.name for jar in [args.mod, *args.extra_mod]}) != len(args.extra_mod) + 1:
         parser.error("use distinct filenames for the mod and extra mod JARs")
     args.output.mkdir(parents=True, exist_ok=True)
@@ -124,10 +200,13 @@ def main() -> None:
         ("vanilla", original_arms), ("same-slots", original_arms), ("dense-pivot", original_arms[:5]),
     )
     diagnostic_arms = ("off", "combined-cache", "hash-tree-cache", "adaptive-cache")
-    if args.mixed:
+    if args.mixed or args.adaptive_release or args.calibrate:
         mixed_arms = ("off", "off-repeat", "adaptive-cache")
         scenarios = (("vanilla", mixed_arms), ("same-slots", mixed_arms))
-        diagnostic_arms = ("adaptive-cache", "off")
+        diagnostic_arms = () if args.adaptive_release else ("adaptive-cache", "off")
+    if args.calibrate:
+        scenarios = tuple((dataset, ("off", "off-repeat")) for dataset, _ in scenarios)
+        diagnostic_arms = ()
     if args.batching:
         scenarios = (("vanilla", ("adaptive-cache", "adaptive-repeat", "adaptive-batch")),)
         diagnostic_arms = ()
@@ -135,13 +214,32 @@ def main() -> None:
         count = min(2, args.blocks) if dataset == "dense-pivot" else args.blocks
         for block, order in enumerate(balanced_orders(arms, count, 263)):
             for arm in order:
-                runs.append(dict(id=f"{dataset}-{block:02d}-{arm}", dataset=dataset, block=block,
-                                 arm=arm, trials=4, diagnostic=False, **({"mixed": True} if args.mixed else {})))
+                spec = dict(id=f"{dataset}-{block:02d}-{arm}", dataset=dataset, block=block,
+                            arm=arm, trials=4, diagnostic=False)
+                if args.mixed or args.adaptive_release or args.calibrate:
+                    spec["mixed"] = True
+                if args.adaptive_release:
+                    spec.update(trials=8, warmup=6)
+                if args.calibrate:
+                    spec.update(trials=16, warmup=args.calibration_warmup or 6, calibration=True)
+                if args.lookup_probe:
+                    spec["probe"] = True
+                runs.append(spec)
     runs.sort(key=lambda spec: spec["block"])
     for arm in diagnostic_arms:
         runs.insert(0, dict(id=f"heap-dense-{arm}", dataset="dense-pivot", block=0, arm=arm,
                             trials=2, diagnostic=True))
     plan = {"inputs": inputs, "lab": LabConfig.from_env().as_dict(), "runs": runs}
+    if args.calibrate:
+        plan["inputs"]["runner"] = sha256(Path(__file__))
+        plan["inputs"]["mc_lab_stats"] = sha256(ROOT.parent / "mc-tooling/mc-lab/mc_lab/stats.py")
+        plan["calibration_margins_percent"] = [3, 5]
+    if args.adaptive_release:
+        plan["inputs"]["runner"] = sha256(Path(__file__))
+        plan["gates"] = {
+            "vanilla": {"kind": "non_inferiority", "max_cpu_change_percent": 3},
+            "same-slots": {"kind": "minimum_gain", "max_cpu_change_percent": -5},
+        }
     if args.batching:
         plan["table_craft"] = True
     if args.extra_mod:
@@ -158,13 +256,15 @@ def main() -> None:
         command = [sys.executable, str(ROOT / "benchmarks/server_baseline.py"),
                    "--accept-eula", "--install", str(args.install.resolve()), "--mod", str(args.mod.resolve()),
                    "--packets", str(args.packets.resolve()), "--dataset", spec["dataset"], "--lookup", mode,
-                   "--trials", str(spec["trials"]), "--warmup", "3"]
+                   "--trials", str(spec["trials"]), "--warmup", str(spec.get("warmup", 3))]
         if batch:
             command.append("--batch-crafting")
         for jar in args.extra_mod:
             command.extend(("--extra-mod", str(jar.resolve())))
         if args.batching:
             command.extend(("--table-craft", "--check-remainders"))
+        elif spec.get("probe"):
+            command.append("--lookup-probe")
         elif spec.get("mixed"):
             command.append("--mixed-crafting")
         elif spec["dataset"] == "vanilla":
@@ -182,15 +282,20 @@ def main() -> None:
                 break
             # Offline loopback sessions still start Mojang's asynchronous key request.
             diagnostics = contents.partition("RuntimeError: Unexpected server diagnostics:\n")[2].splitlines()
-            if retry == 2 or len(diagnostics) != 1 or "Failed to request Minecraft Services public key" not in diagnostics[0]:
+            key_request_failed = len(diagnostics) == 1 and "Failed to request Minecraft Services public key" in diagnostics[0]
+            client_timed_out = args.calibrate and contents.rstrip().rpartition("\n")[2].startswith(
+                "mc_testkit.bot.BotError: RecipeBaseline timed out waiting to receive the expected crafting result;")
+            if retry == 2 or not (key_request_failed or client_timed_out):
                 raise SystemExit(f"{spec['id']} exited {process.returncode}. See {log}")
             attempt += 1
-            print(f"Retrying {spec['id']} after a Minecraft Services key request failed", flush=True)
+            print(f"Retrying {spec['id']} after a transient failure. See {log}", flush=True)
             log = args.output / f"{spec['id']}.{attempt}.log"
         path = Path(re.search(r"Results: (.*?);", contents)[1])
         save(checkpoint, collect(path, spec))
         summarize(args.output, plan)
         print(f"Finished {spec['id']}", flush=True)
+    if args.calibrate:
+        summarize(args.output, plan)
 
 
 if __name__ == "__main__":

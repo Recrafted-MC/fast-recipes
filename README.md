@@ -39,12 +39,11 @@ Other lookup modes are `loop`, `occupancy`, `ingredient`, `combined`, `cache`,
 `combined-cache`, `hash-tree`, and `hash-tree-cache`. Choose one lookup mode.
 The other switches are independent.
 
-Fabric API is optional. The tested Recrafted aggregate uses Fabric API
-0.165.0. Recrafted's custom crafting predicates and intermediate updates are
-preserved. Cooking types with custom recipes or ingredients use vanilla
-lookup. Lithium 0.26.4 passed the recorded compatibility checks. Fabric
-Loader blocks combining this JAR with FastSuite or Recipe Essentials.
-[Verification](docs/verification.md)
+Fabric API is optional. Fast Recipes preserves custom crafting predicates
+and intermediate crafting updates when required. Cooking types with custom
+recipes or ingredients use vanilla lookup. Lithium 0.26.4 passed the
+recorded compatibility checks. Fabric Loader blocks combining this JAR
+with FastSuite or Recipe Essentials.
 
 ## Build and verify
 
