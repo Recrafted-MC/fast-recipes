@@ -416,6 +416,15 @@ def measure(args) -> None:
                                                  "baseline_mode": "off"}
         (report / "run.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
         server.start()
+        if args.separate_transaction_workers:
+            transaction_thread = ServerThread.of(server.pid)
+            quality_cpu = args.transaction_quality_cpu
+            workers = os.sched_getaffinity(transaction_thread.pid)
+            if workers & set(cpu_thread_siblings(quality_cpu)) or len(workers) < 2:
+                raise RuntimeError("Worker affinity overlaps the measured physical core or lacks worker CPUs")
+            os.sched_setaffinity(transaction_thread.tid, {quality_cpu})
+            if os.sched_getaffinity(transaction_thread.tid) != {quality_cpu}:
+                raise RuntimeError("Server thread migration did not take effect")
         server.wait_for_log(r"Loading Minecraft 26\.3 with Fabric Loader 0\.20\.1", 5)
         server.rcon("whitelist off")
         apply_gamerules(server.rcon, lab.gamerules)
@@ -474,8 +483,17 @@ def measure(args) -> None:
         quality_cpu = args.transaction_quality_cpu
         sibling_cpus = ()
         if quality_cpu is not None:
-            if os.sched_getaffinity(thread.tid) != {quality_cpu} or os.sched_getaffinity(thread.pid) != {quality_cpu}:
-                raise RuntimeError("Transaction JVM/server thread not pinned to declared CPU")
+            actual_workers = os.sched_getaffinity(thread.pid)
+            if os.sched_getaffinity(thread.tid) != {quality_cpu}:
+                raise RuntimeError("Transaction server thread not pinned to declared CPU")
+            if args.separate_transaction_workers:
+                if actual_workers & set(cpu_thread_siblings(quality_cpu)) or len(actual_workers) < 2:
+                    raise RuntimeError("Worker affinity overlaps measured physical core")
+            elif actual_workers != {quality_cpu}:
+                raise RuntimeError("Transaction JVM not pinned to declared CPU")
+            metadata["observed_transaction_affinity"] = {"server_thread": [quality_cpu],
+                                                         "jvm_leader": sorted(actual_workers)}
+            (report / "run.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
             sibling_cpus = tuple(cpu for cpu in cpu_thread_siblings(quality_cpu) if cpu != quality_cpu)
             if len(sibling_cpus) != 1:
                 raise RuntimeError("Transaction screen requires one exposed SMT sibling")
@@ -605,7 +623,9 @@ def main() -> None:
     parser.add_argument("--heap-diagnostic", action="store_true")
     parser.add_argument("--cold-diagnostic", action="store_true", help="record first exposure, matched reload exposure and GC logs separately")
     parser.add_argument("--profile", action="store_true", help="keep a separate JFR diagnostic recording")
-    parser.add_argument("--transaction-quality-cpu", type=int, help="require pinned JVM and qualify SMT activity during transactions")
+    parser.add_argument("--transaction-quality-cpu", type=int, help="require pinned server thread and qualify SMT activity during transactions")
+    parser.add_argument("--separate-transaction-workers", action="store_true",
+                        help="launch JVM workers off the measured core, then pin the server thread")
     parser.add_argument("--server-thread-cpu", type=int, help="pin the profiled lookup probe's server thread to this CPU")
     parser.add_argument("--require-quiet-host", action="store_true",
                         help="wait for a quiet host before creating or starting the test server")
@@ -627,6 +647,8 @@ def main() -> None:
         parser.error("--server-thread-cpu requires a profiled or paired lookup probe")
     if args.cold_diagnostic and (not args.heap_diagnostic or args.warmup != 0 or args.lookup_probe):
         parser.error("cold diagnostics require heap diagnostics, zero warmup and transaction fixture")
+    if args.separate_transaction_workers and args.transaction_quality_cpu is None:
+        parser.error("separate workers require a transaction quality CPU")
     if args.transaction_quality_cpu is not None and (args.lookup_probe or args.transaction_quality_cpu != args.quiet_core_cpu):
         parser.error("transaction quality requires a matching quiet-core gate and a non-probe fixture")
     if args.paired_lookup_mode is not None and not args.lookup_probe:

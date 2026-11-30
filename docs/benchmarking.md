@@ -271,8 +271,11 @@ interpreting the treatment bound against +3% built-in or −5% heavy.
 Strict guest SMT/wait checks, sustained quiet gates and the campaign-wide
 cgroup qualification apply. An unresolved interval is not a failed
 software test and is not a promotion. Check the summary and the workflow
-conclusion together. This is a single-logical-CPU hosted transaction
-screen, not a multi-player production load test.
+conclusion together. The initial single-logical-CPU transaction pilot failed its wait gate.
+The retry launches the JVM on worker CPUs outside the selected physical
+core, then moves only the server thread to the measured logical CPU.
+The guest sibling remains monitored and the 25% wait cap is unchanged.
+This is a controlled hosted transaction screen, not a multiplayer load test.
 
 The cold/reload diagnostic workflow runs six paired off/adaptive fresh
 JVMs per dataset (built-in and dense-pivot). Four transaction windows

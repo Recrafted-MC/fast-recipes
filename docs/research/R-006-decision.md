@@ -781,3 +781,26 @@ repository with pinned aggregate, Fabric API and optional Lithium
 artifacts. Private JARs and logs must not be uploaded to this public
 repository's artifacts. No evidence from those planned studies is
 claimed yet.
+
+
+## Hosted mixed crafting affinity pilot
+
+The [first hosted transaction attempt](https://github.com/qwasdf-1/fast-recipes/actions/runs/46502561107)
+completed 32 scheduled measured windows in its first JVM per dataset,
+but neither yielded 16 quality-passing windows. The built-in run
+passed 4/32 (median runqueue wait 33.55%, 28 above 25%); the heavy run
+passed 13/32 (median wait 28.20%, 19 above 25%). Neither had a measured
+window above the 15% sibling activity cap or a reported root-cgroup
+throttle increment. No release estimate was produced. The raw attempts
+are retained in artifacts 15418588158 and 15418968212.
+
+The single-logical-CPU whole-JVM affinity may itself create scheduling
+competition during player transactions. This does not establish a cause
+for all the wait. The next protocol launches the JVM with worker affinity
+on the other exposed physical core and migrates the server thread to the
+measurement CPU after startup. JVM leader and server-thread masks are
+checked and recorded; future JVM threads may inherit their creator's
+affinity, so this is not a guarantee of exclusive CPU placement.
+The measured wait cap, sibling cap, quiet gate, cgroup checks, warmup,
+window acquisition and release thresholds stay unchanged. New plans and
+artifacts keep the two affinity designs separate.

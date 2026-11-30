@@ -62,7 +62,8 @@ def collect(path: Path, spec: dict) -> dict:
         if (not gate.get("quiet") or gate.get("cpu") != cpu or
                 gate.get("siblings") != list(cpu_thread_siblings(cpu)) or
                 gate.get("consecutive_quiet_samples", 0) < 10 or
-                metadata.get("transaction_quality_cpu") != cpu or metadata["lab"].get("cpus") != [cpu]):
+                metadata.get("transaction_quality_cpu") != cpu or
+                metadata["lab"].get("cpus") != spec["worker_cpus"]):
             raise RuntimeError(f"Hosted transaction gate did not match plan under {path}")
         if [row["batch"] for row in rows] != list(range(-spec["warmup"], spec["trials"])):
             raise RuntimeError(f"Incomplete transaction sequence under {path}")
@@ -260,7 +261,15 @@ def main() -> None:
             parser.error("--hosted-cpu requires adaptive-release or cold-only and at least six blocks")
         if len(cpu_thread_siblings(args.hosted_cpu)) != 2:
             parser.error("hosted release screen requires an exposed two-thread core")
-        os.environ["MC_LAB_CPUS"] = f"{args.hosted_cpu}-{args.hosted_cpu}"
+        if args.adaptive_release:
+            # Keep the target physical core out of the JVM's inherited worker
+            # affinity. Move only the server thread onto the measured CPU.
+            workers = sorted(os.sched_getaffinity(0) - set(cpu_thread_siblings(args.hosted_cpu)))
+            if len(workers) < 2:
+                parser.error("hosted release requires two worker CPUs outside the target core")
+            os.environ["MC_LAB_CPUS"] = ",".join(f"{cpu}-{cpu}" for cpu in workers)
+        else:
+            os.environ["MC_LAB_CPUS"] = f"{args.hosted_cpu}-{args.hosted_cpu}"
     if args.calibration_warmup is not None and (not args.calibrate or args.calibration_warmup < 1):
         parser.error("--calibration-warmup requires --calibrate and a positive count")
     if args.lookup_probe:
@@ -315,7 +324,8 @@ def main() -> None:
                 if args.adaptive_release:
                     spec.update(trials=8, warmup=6)
                     if args.hosted_cpu is not None:
-                        spec.update(trials=32, warmup=30, valid_trials=16, hosted_cpu=args.hosted_cpu)
+                        spec.update(trials=32, warmup=30, valid_trials=16, hosted_cpu=args.hosted_cpu,
+                                    worker_cpus=workers)
                 if args.calibrate:
                     spec.update(trials=16, warmup=args.calibration_warmup or 6, calibration=True)
                 if args.lookup_probe:
@@ -342,6 +352,7 @@ def main() -> None:
     if args.hosted_cpu is not None and args.adaptive_release:
         plan["hosted_release_screen"] = {
             "cpu": args.hosted_cpu, "siblings": list(cpu_thread_siblings(args.hosted_cpu)),
+            "inherited_worker_cpus": workers, "server_thread_affinity": [args.hosted_cpu],
             "required_blocks": args.blocks, "calibration_margin_percent": 3,
             "quiet_busy_percent": 10, "quiet_pressure_percent": 5, "quiet_samples": 10,
             "max_wait_fraction": 0.25, "max_sibling_busy_percent": 15,
@@ -383,6 +394,8 @@ def main() -> None:
             command.append("--cold-diagnostic")
         if "hosted_cpu" in spec or "diagnostic_hosted_cpu" in spec:
             cpu = str(spec.get("hosted_cpu", spec.get("diagnostic_hosted_cpu")))
+            if "hosted_cpu" in spec:
+                command.append("--separate-transaction-workers")
             command.extend(("--transaction-quality-cpu", cpu, "--quiet-core-cpu", cpu,
                             "--quiet-core-busy-percent", "10", "--quiet-core-pressure", "5",
                             "--quiet-core-stable-samples", "10", "--quiet-timeout", "600",
