@@ -107,6 +107,7 @@ def summarize(output: Path, plan: dict, args) -> None:
     summary = {
         "candidate_mode": args.candidate_mode,
         "dataset": args.dataset,
+        "cpu_affinity": plan["cpu_affinity"],
         "independent_jvms": len(runs),
         "completed_jvms": len(runs),
         "all_window_quality_passed": quality,
@@ -134,6 +135,8 @@ def main() -> None:
     parser.add_argument("--warmup", type=int, default=30, help="paired warmup windows per JVM")
     parser.add_argument("--benchmark-cpu", type=int, default=14,
                         help="pin the JVM and server thread to this logical CPU")
+    parser.add_argument("--allow-single-thread-topology", action="store_true",
+                        help="hosted screening only: allow a guest exposing no SMT sibling")
     parser.add_argument("--quiet-core-busy-percent", type=float, default=10.0)
     parser.add_argument("--quiet-core-pressure", type=float, default=5.0)
     parser.add_argument("--quiet-core-stable-samples", type=int, default=10,
@@ -154,9 +157,9 @@ def main() -> None:
     if args.quiet_core_stable_samples < 1:
         parser.error("quiet-core stable sample count must be positive")
     siblings = cpu_thread_siblings(args.benchmark_cpu)
-    if len(siblings) != 2:
+    if len(siblings) != 2 and not (len(siblings) == 1 and args.allow_single_thread_topology):
         parser.error(f"benchmark CPU {args.benchmark_cpu} has {len(siblings)} SMT siblings; expected a 2-thread core")
-    smt_sibling = next(cpu for cpu in siblings if cpu != args.benchmark_cpu)
+    smt_sibling = next((cpu for cpu in siblings if cpu != args.benchmark_cpu), None)
     args.output.mkdir(parents=True, exist_ok=True)
     orders = balanced_orders(("baseline-first", "candidate-first"), args.blocks, args.seed)
     repeats = 1024 if args.dataset == "vanilla" else 128
@@ -199,7 +202,8 @@ def main() -> None:
                              "timeout_seconds": args.quiet_timeout,
                              "failure": "stop without starting Minecraft if the physical-core gate times out"},
         "cpu_affinity": {"jvm": [args.benchmark_cpu], "server_thread": args.benchmark_cpu,
-                         "smt_sibling_monitored": smt_sibling},
+                         "smt_sibling_monitored": smt_sibling,
+                         "topology": "single-exposed-thread-screening" if smt_sibling is None else "two-exposed-threads"},
         "window_quality": {"max_server_thread_runqueue_wait_fraction": args.max_wait_fraction,
                             "max_smt_sibling_busy_percent": args.sibling_max_busy_percent},
         "perf_counters": {"cycles": "not enabled; checked separately and requires host permission",

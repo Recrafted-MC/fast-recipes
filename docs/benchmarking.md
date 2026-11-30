@@ -222,3 +222,25 @@ spawning. The ordinary mode uses a flat world and measures only steady
 and alternating valid smelts. It verifies that neither cache serves a
 result in this fixture. The comparison uses the same zero-slowdown gate
 and retains the repeated off control.
+
+
+## GitHub Actions screening
+
+The [paired lookup workflow](../.github/workflows/paired-lookup.yml) prepares a
+fresh official 26.3 server and a pinned mc-tooling checkout. It runs six JVMs
+of A/A calibration and proceeds to six A/B JVMs only if the ±3% precision
+decision passes. Both use the same runner, fixed CPU, recipe set, warmup,
+balanced window acquisition, and existing numerical quality limits.
+The workflow runs on changes to its definition or can be started manually
+with a choice of heavy or built-in recipes. The default is the heavy pack.
+Raw windows, plans, summaries, host information and console logs are
+uploaded even on failure. No world saves or server credentials are uploaded.
+
+The hosted virtual machine may expose no SMT sibling. In that case the
+runner explicitly uses single-exposed-thread screening and records that
+limitation in the plan and summary. Host-side sibling activity is not
+observable, so the results are separate from the original SMT-aware
+campaign. The ordinary CLI still requires two exposed threads by default.
+A successful hosted calibration supports a direct lookup screening
+comparison, not promotion or end-to-end non-regression. Failed host gates
+or insufficient calibration stop the campaign without relaxing thresholds.
