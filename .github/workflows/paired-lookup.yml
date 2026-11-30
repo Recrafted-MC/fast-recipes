@@ -76,7 +76,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p results/hosted
-          { uname -a; lscpu; cat /proc/self/status | grep Cpus_allowed_list; cat /proc/pressure/cpu; cat /sys/fs/cgroup/cpu.max; java -version; python3 --version; git -C ../mc-tooling rev-parse HEAD; } > results/hosted/host.txt 2>&1
+          {
+            uname -a
+            lscpu || echo "lscpu unavailable"
+            grep Cpus_allowed_list /proc/self/status || echo "CPU affinity listing unavailable"
+            for path in /proc/pressure/cpu /proc/self/cgroup /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu.stat /proc/sys/kernel/sched_schedstats; do
+              echo "=== $path ==="
+              cat "$path" || echo "Unavailable: $path"
+            done
+            java -version
+            python3 --version
+            git -C ../mc-tooling rev-parse HEAD
+          } 2>&1 | tee results/hosted/host.txt
           PYTHONPATH=../mc-tooling/mc-lab python3 - <<'PY'
           import os
           from pathlib import Path
@@ -85,10 +96,12 @@ jobs:
           choices = [(cpu, cpu_thread_siblings(cpu)) for cpu in sorted(allowed)]
           if cpu_pressure_some_avg10() is None:
               raise SystemExit("CPU pressure is not observable")
+          print(f"Allowed CPUs: {sorted(allowed)}; exposed topology: {choices}", flush=True)
           eligible = [(cpu, siblings) for cpu, siblings in choices if len(siblings) in (1, 2)]
           if not eligible:
               raise SystemExit("No supported exposed CPU topology")
           cpu, siblings = max(eligible, key=lambda x: (len(x[1]), x[0]))
+          print(f"Selected CPU {cpu}, exposed siblings {siblings}", flush=True)
           with Path("results/hosted/host.txt").open("a") as out:
               print(f"Exposed topology: {choices}; selected {cpu}, siblings={siblings}", file=out)
           with open(os.environ["GITHUB_ENV"], "a") as out:
