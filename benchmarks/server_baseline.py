@@ -278,7 +278,8 @@ def measure_paired_lookup_probe(server, lab: LabConfig, output: Path, args) -> N
             sibling_before = read_cpu_counters(sibling_cpus) if sibling_cpus else {}
             with thread.window(args.paired_max_wait_fraction) as window:
                 result = server.rcon_json(
-                    f"fastrecipes_lookup_pair {args.paired_lookup_mode} {repeats} {str(candidate_first).lower()}")
+                    f"fastrecipes_lookup_pair {args.paired_lookup_mode} {repeats} {str(candidate_first).lower()} "
+                    f"{args.paired_trace} {args.cache_entries}")
             sibling_after = read_cpu_counters(sibling_cpus) if sibling_cpus else {}
             end_epoch_ns = time.time_ns()
             sibling_busy = cpu_busy_percent(sibling_before, sibling_after) if sibling_cpus else {}
@@ -286,7 +287,7 @@ def measure_paired_lookup_probe(server, lab: LabConfig, output: Path, args) -> N
             window.result["smt_sibling_cpu_busy_percent"] = max_sibling_busy
             window.result["quality_pass"] = (window.result["quality_pass"]
                                               and max_sibling_busy <= args.smt_sibling_max_busy_percent)
-            expected = 13 * repeats
+            expected = (13 if args.paired_trace == "original" else 16) * repeats
             if (result["lookups_per_arm"] != expected or result["baseline_cpu_ns"] <= 0
                     or result["candidate_cpu_ns"] <= 0 or result["baseline_allocated_bytes"] < 0
                     or result["candidate_allocated_bytes"] < 0
@@ -406,6 +407,7 @@ def measure(args) -> None:
             metadata["server_thread_cpu"] = args.server_thread_cpu
         if args.paired_lookup_mode is not None:
             metadata["paired_lookup_probe"] = {"candidate_mode": args.paired_lookup_mode,
+                                                 "trace": args.paired_trace, "capacity": args.cache_entries,
                                                  "candidate_first_initially": ((-args.warmup % 2 == 0)
                                                                                 == args.paired_candidate_first),
                                                  "baseline_mode": "off"}
@@ -530,7 +532,8 @@ def main() -> None:
     parser.add_argument("--table-craft", action="store_true", help="use a 3×3 crafting table menu")
     parser.add_argument("--mixed-crafting", action="store_true", help="alternate ordinary clicks and short shift-click runs")
     parser.add_argument("--lookup-probe", action="store_true", help="measure direct lookups with the local probe JAR")
-    parser.add_argument("--paired-lookup-mode", choices=("off", "adaptive-cache"),
+    parser.add_argument("--paired-trace", choices=("original", "alternating", "diverse"), default="original")
+    parser.add_argument("--paired-lookup-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache"),
                         help="compare two lookup instances in the same server JVM")
     parser.add_argument("--paired-candidate-first", action="store_true",
                         help="start the paired window schedule with the candidate first")

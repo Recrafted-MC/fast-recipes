@@ -710,3 +710,74 @@ input hashes are preserved here for long-term interpretation.
 The next screening uses built-in recipes with a fresh A/A calibration
 on the same runner as its A/B comparison. Adaptive lookup stays opt-in;
 the end-to-end +3% built-in and −5% heavy release gates are unchanged.
+
+
+## GitHub Actions built-in paired lookup screening
+
+The [built-in hosted run](https://github.com/qwasdf-1/fast-recipes/actions/runs/46496783011)
+completed on November 30, 2026 UTC at Fast Recipes commit
+`0c98942a3d25c42c77cd01574e6d94d130111bfe`. The runner exposed an AMD
+EPYC 7763, four logical CPUs and two guest cores; CPU 3 was pinned and
+CPU 2 monitored. The same pinned mod, probe, host gate and trace were
+used, with 13,312 lookups per arm per window. Six independent JVMs per
+phase, 30 warmup windows and 32 scheduled measured windows with 16
+balanced selections per JVM replicated the direct lookup screen.
+
+| Block | A/A CPU change | Adaptive-cache A/B CPU change |
+| --- | ---: | ---: |
+| 0 | +1.099% | −92.550% |
+| 1 | −1.433% | −91.402% |
+| 2 | −1.487% | −92.467% |
+| 3 | −1.597% | −92.593% |
+| 4 | +0.473% | −92.482% |
+| 5 | +0.097% | −92.228% |
+| Median | −0.668% | −92.474% |
+| Exact 96.875% central interval | −1.597% to +1.099% | −92.593% to −91.402% |
+
+The ±3% A/A screen passed. All twelve pre-start gates passed. Of 384
+scheduled measured windows, 337 passed and 47 failed quality (16 A/A,
+31 A/B); all 192 required balanced selections were available. Maximum
+selected wait fraction was 15.98%, exposed sibling activity 13.64%.
+Runner service cgroup and system.slice throttle counters remained zero
+throughout both phases. The guest still cannot establish physical-host
+isolation.
+
+Across the 96 selected A/B windows, median CPU was 99.238 ms off and
+7.512 ms adaptive; median allocated bytes were 10,174,464 and 1,441,792
+(85.83% reduction). The paired median implies a 13.29× lookup CPU
+speedup. This is a warmed trace, not end-to-end crafting or a cold-cache
+measurement. Different hosts prevent inferring recipe-count scaling from
+absolute CPU times of the two hosted datasets.
+
+Evidence: [artifact 15416285736](https://github.com/qwasdf-1/fast-recipes/actions/runs/46496783011/artifacts/15416285736),
+SHA-256 `7910850758a4f4246fb8e3a2a0088ac4e2ed8348d51e20ffbb256e23cd9d16d1`.
+Input hashes match the heavy campaign except the launcher
+(`97b27471d3acdaa7fc56454934d6f2202cb3031e55a664809534947353163d21`).
+Keep adaptive lookup opt-in pending broader input and release gates.
+
+## Working-set screening design
+
+The next hosted screening crosses built-in and same-slot heavy recipes
+with two deterministic traces: 16 alternating log inputs (two distinct
+keys, all hits) and 16 distinct grids (eight logs, four homogeneous
+plank squares, four invalid grids; 12 hits and four misses). Recipe
+identity is checked against the manager; unexpected hit/miss counts fail.
+Each matrix cell uses a separate hosted runner and sequential JVMs,
+six per A/A or A/B phase. A/A must meet ±3% first. The initial candidate
+cells are combined index without cache and adaptive-cache with capacity
+1, 4 and 16. CPU and allocation are collected from the same windows.
+These are paired effects relative to off, not direct paired estimates
+of the differences between candidate modes. Combined is not an exact
+adaptive-tree-without-cache ablation. Capacity selection and cold setup
+costs are distinct questions. No new default is approved by this screen.
+
+Cold and reload diagnostics need separate fresh-manager or fresh-JVM
+observations; forced GC, heap histograms and JFR diagnostics should not
+perturb the primary unprofiled CPU windows. End-to-end release
+qualification remains a counterbalanced off/off-repeat/adaptive-cache
+server comparison, with the existing +3% built-in and −5% heavy margins.
+Representative modded qualification should run in the private Recrafted
+repository with pinned aggregate, Fabric API and optional Lithium
+artifacts. Private JARs and logs must not be uploaded to this public
+repository's artifacts. No evidence from those planned studies is
+claimed yet.

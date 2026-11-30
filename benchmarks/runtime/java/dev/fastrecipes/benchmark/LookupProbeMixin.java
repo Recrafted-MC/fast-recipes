@@ -37,7 +37,7 @@ abstract class LookupProbeMixin {
     private static final int fastrecipes$pairedChunkRepeats = 8;
 
     @Unique
-    private static final Map<RecipeManager, Map<Mode, PairedLookup>> fastrecipes$pairedLookups = new WeakHashMap<>();
+    private static final Map<RecipeManager, Map<String, PairedLookup>> fastrecipes$pairedLookups = new WeakHashMap<>();
 
     @Shadow
     public abstract CommandDispatcher<CommandSourceStack> getDispatcher();
@@ -49,16 +49,24 @@ abstract class LookupProbeMixin {
                 .then(Commands.argument("repeats", IntegerArgumentType.integer(1, 1024))
                         .executes(context -> fastrecipes$measure(context.getSource(),
                                 IntegerArgumentType.getInteger(context, "repeats")))));
-        getDispatcher().register(Commands.literal("fastrecipes_lookup_pair")
-                .requires(source -> source.getEntity() == null)
-                .then(Commands.argument("mode", com.mojang.brigadier.arguments.StringArgumentType.word())
-                        .then(Commands.argument("repeats", IntegerArgumentType.integer(1, 1024))
-                                .then(Commands.argument("candidateFirst", BoolArgumentType.bool())
-                                        .executes(context -> fastrecipes$measurePair(context.getSource(),
-                                                com.mojang.brigadier.arguments.StringArgumentType.getString(
-                                                        context, "mode"),
-                                                IntegerArgumentType.getInteger(context, "repeats"),
-                                                BoolArgumentType.getBool(context, "candidateFirst")))))));
+        var pair = Commands.literal("fastrecipes_lookup_pair")
+                .requires(source -> source.getEntity() == null);
+        pair.then(Commands.argument("mode", com.mojang.brigadier.arguments.StringArgumentType.word())
+                .then(Commands.argument("repeats", IntegerArgumentType.integer(1, 1024))
+                        .then(Commands.argument("candidateFirst", BoolArgumentType.bool())
+                                .executes(context -> fastrecipes$measurePair(context.getSource(),
+                                        com.mojang.brigadier.arguments.StringArgumentType.getString(context, "mode"),
+                                        IntegerArgumentType.getInteger(context, "repeats"),
+                                        BoolArgumentType.getBool(context, "candidateFirst"), "original", 1))
+                                .then(Commands.argument("trace", com.mojang.brigadier.arguments.StringArgumentType.word())
+                                        .then(Commands.argument("capacity", IntegerArgumentType.integer(1, 16))
+                                                .executes(context -> fastrecipes$measurePair(context.getSource(),
+                                                        com.mojang.brigadier.arguments.StringArgumentType.getString(context, "mode"),
+                                                        IntegerArgumentType.getInteger(context, "repeats"),
+                                                        BoolArgumentType.getBool(context, "candidateFirst"),
+                                                        com.mojang.brigadier.arguments.StringArgumentType.getString(context, "trace"),
+                                                        IntegerArgumentType.getInteger(context, "capacity"))))))));
+        getDispatcher().register(pair);
     }
 
     @Unique
@@ -117,10 +125,12 @@ abstract class LookupProbeMixin {
 
     @Unique
     private static int fastrecipes$measurePair(CommandSourceStack source, String modeName, int repeats,
-                                                boolean candidateFirst) {
+                                                boolean candidateFirst, String trace, int capacity) {
         Mode mode = Mode.parse(modeName);
-        if (!mode.id().equals(modeName) || (mode != Mode.OFF && mode != Mode.ADAPTIVE_CACHE)) {
-            throw new IllegalArgumentException("Paired lookup mode must be off or adaptive-cache");
+        if (!mode.id().equals(modeName) || (mode != Mode.OFF && mode != Mode.COMBINED
+                && mode != Mode.ADAPTIVE_CACHE && mode != Mode.HASH_TREE
+                && mode != Mode.CACHE && mode != Mode.COMBINED_CACHE)) {
+            throw new IllegalArgumentException("Unsupported paired lookup mode: " + modeName);
         }
         ServerLevel level = source.getServer().overworld();
         RecipeManager manager = source.getServer().getRecipeManager();
@@ -128,7 +138,8 @@ abstract class LookupProbeMixin {
         synchronized (fastrecipes$pairedLookups) {
             paired = fastrecipes$pairedLookups
                     .computeIfAbsent(manager, ignored -> new HashMap<>())
-                    .computeIfAbsent(mode, selected -> new PairedLookup(manager, selected));
+                    .computeIfAbsent(mode.id() + ":" + trace + ":" + capacity,
+                            ignored -> new PairedLookup(manager, mode, trace, capacity));
         }
 
         long baselineCpu;
@@ -184,20 +195,31 @@ abstract class LookupProbeMixin {
         private final ThreadMXBean measurements;
 
         @SuppressWarnings("unchecked")
-        private PairedLookup(RecipeManager manager, Mode mode) {
+        private PairedLookup(RecipeManager manager, Mode mode, String trace, int capacity) {
             RecipeMap map = ((RecipeManagerAccessor) manager).fastrecipes$getRecipeMap();
             List<RecipeHolder<CraftingRecipe>> ordered = List.copyOf(map.byType(RecipeType.CRAFTING));
             baseline = new CraftingLookup<>(Mode.OFF, ordered, RecipeHolder::value);
             candidate = new CraftingLookup<>(mode, ordered, RecipeHolder::value,
-                    CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, 1);
-            inputs = fastrecipes$inputs();
+                    CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, capacity);
+            inputs = fastrecipes$inputs(trace);
             expected = new RecipeHolder[inputs.length];
+            int hits = 0;
             for (int index = 0; index < inputs.length; index++) {
                 expected[index] = manager.getRecipeFor(RecipeType.CRAFTING, inputs[index], null).orElse(null);
+                if (expected[index] != null) hits++;
                 if (baseline.find(inputs[index], null) != expected[index]
                         || candidate.find(inputs[index], null) != expected[index]) {
                     throw new IllegalStateException("Paired lookup mode changed recipe selection at trace " + index);
                 }
+            }
+            int expectedHits = switch (trace) {
+                case "original" -> 12;
+                case "alternating" -> 16;
+                case "diverse" -> 12;
+                default -> throw new IllegalArgumentException("Unknown trace: " + trace);
+            };
+            if (hits != expectedHits) {
+                throw new IllegalStateException("Trace " + trace + " expected " + expectedHits + " hits; got " + hits);
             }
             measurements = (ThreadMXBean) ManagementFactory.getThreadMXBean();
             measurements.setThreadCpuTimeEnabled(true);
@@ -229,8 +251,31 @@ abstract class LookupProbeMixin {
     }
 
     @Unique
-    private static CraftingInput[] fastrecipes$inputs() {
+    private static CraftingInput[] fastrecipes$inputs(String trace) {
         List<CraftingInput> inputs = new ArrayList<>();
+        if (trace.equals("alternating")) {
+            for (int index = 0; index < 16; index++) {
+                inputs.add(CraftingInput.of(1, 1, List.of(new ItemStack(
+                        index % 2 == 0 ? Items.OAK_LOG : Items.SPRUCE_LOG))));
+            }
+            return inputs.toArray(CraftingInput[]::new);
+        }
+        if (trace.equals("diverse")) {
+            for (var log : List.of(Items.OAK_LOG, Items.SPRUCE_LOG, Items.BIRCH_LOG, Items.JUNGLE_LOG,
+                    Items.ACACIA_LOG, Items.DARK_OAK_LOG, Items.MANGROVE_LOG, Items.CHERRY_LOG)) {
+                inputs.add(CraftingInput.of(1, 1, List.of(new ItemStack(log))));
+            }
+            for (var plank : List.of(Items.OAK_PLANKS, Items.SPRUCE_PLANKS, Items.BIRCH_PLANKS, Items.JUNGLE_PLANKS)) {
+                inputs.add(CraftingInput.of(2, 2, List.of(new ItemStack(plank), new ItemStack(plank),
+                        new ItemStack(plank), new ItemStack(plank))));
+            }
+            for (var invalid : List.of(Items.BEDROCK, Items.BARRIER, Items.COMMAND_BLOCK, Items.STRUCTURE_BLOCK)) {
+                inputs.add(CraftingInput.of(2, 2, List.of(new ItemStack(invalid), new ItemStack(Items.OAK_PLANKS),
+                        new ItemStack(Items.OAK_PLANKS), new ItemStack(Items.OAK_PLANKS))));
+            }
+            return inputs.toArray(CraftingInput[]::new);
+        }
+        if (!trace.equals("original")) throw new IllegalArgumentException("Unknown trace: " + trace);
         for (int count = 8; count > 0; count--) {
             inputs.add(CraftingInput.of(1, 1, List.of(new ItemStack(Items.OAK_LOG, count))));
         }

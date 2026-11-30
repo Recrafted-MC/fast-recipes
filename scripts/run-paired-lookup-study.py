@@ -66,6 +66,8 @@ def collect(log: Path, spec: dict, args) -> dict:
             or gate["stable_samples_required"] != args.quiet_core_stable_samples
             or gate["consecutive_quiet_samples"] < args.quiet_core_stable_samples):
         raise RuntimeError(f"Quiet-core gate missing or failed in {report}")
+    if metadata["paired_lookup_probe"].get("trace") != args.trace or metadata["paired_lookup_probe"].get("capacity") != args.capacity:
+        raise RuntimeError(f"Probe workload or cache capacity did not match plan in {report}")
     if metadata["lab"].get("cpus") != [args.benchmark_cpu]:
         raise RuntimeError(f"JVM CPU affinity did not match the single-core study plan in {report}")
     deltas = [percent_change(row["candidate_cpu_ns"], row["baseline_cpu_ns"]) for row in measured]
@@ -82,6 +84,8 @@ def collect(log: Path, spec: dict, args) -> dict:
         "candidate_first_windows": candidate_first,
         "baseline_median_cpu_ns": statistics.median(row["baseline_cpu_ns"] for row in measured),
         "candidate_median_cpu_ns": statistics.median(row["candidate_cpu_ns"] for row in measured),
+        "baseline_median_allocated_bytes_per_lookup": statistics.median(row["baseline_allocated_bytes"] / row["lookups_per_arm"] for row in measured),
+        "candidate_median_allocated_bytes_per_lookup": statistics.median(row["candidate_allocated_bytes"] / row["lookups_per_arm"] for row in measured),
         "median_paired_change_percent": statistics.median(deltas),
         "p90_abs_window_change_percent": sorted(abs(delta) for delta in deltas)[
             max(0, int(0.9 * len(deltas) + 0.999999) - 1)],
@@ -106,6 +110,8 @@ def summarize(output: Path, plan: dict, args) -> None:
         run["quality_passes"] == run["windows"] for run in runs)
     summary = {
         "candidate_mode": args.candidate_mode,
+        "trace": args.trace,
+        "capacity": args.capacity,
         "dataset": args.dataset,
         "cpu_affinity": plan["cpu_affinity"],
         "independent_jvms": len(runs),
@@ -124,8 +130,10 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     for flag in ("install", "packets", "mod", "probe"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
-    parser.add_argument("--candidate-mode", choices=("off", "adaptive-cache"), default="off",
+    parser.add_argument("--candidate-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache"), default="off",
                         help="off runs an A/A precision pilot; adaptive-cache compares the index and cache")
+    parser.add_argument("--trace", choices=("original", "alternating", "diverse"), default="original")
+    parser.add_argument("--capacity", type=int, choices=range(1, 17), default=1)
     parser.add_argument("--dataset", choices=("vanilla", "same-slots"), default="same-slots")
     parser.add_argument("--blocks", type=int, default=6, help="independent fresh JVMs")
     parser.add_argument("--trials", type=int, default=16,
@@ -163,13 +171,14 @@ def main() -> None:
     args.output.mkdir(parents=True, exist_ok=True)
     orders = balanced_orders(("baseline-first", "candidate-first"), args.blocks, args.seed)
     repeats = 1024 if args.dataset == "vanilla" else 128
+    lookups = (13 if args.trace == "original" else 16) * repeats
     spec_runs = []
     for block, order in enumerate(orders):
         spec_runs.append({
             "id": f"{args.dataset}-{args.candidate_mode}-{block:02d}",
             "block": block,
             "candidate_first": order[0] == "candidate-first",
-            "lookups_per_arm": 13 * repeats,
+            "lookups_per_arm": lookups,
         })
     inputs = {
         "experiment": sha256(args.mod),
@@ -183,6 +192,8 @@ def main() -> None:
     plan = {
         "purpose": "Within-JVM paired A/A calibration before the same-server lookup comparison.",
         "candidate_mode": args.candidate_mode,
+        "trace": args.trace,
+        "capacity": args.capacity,
         "dataset": args.dataset,
         "recipe_pack": "deterministic 10,000-recipe same-slots pack" if args.dataset == "same-slots" else "built-in recipes",
         "blocks": args.blocks,
@@ -208,7 +219,7 @@ def main() -> None:
                             "max_smt_sibling_busy_percent": args.sibling_max_busy_percent},
         "perf_counters": {"cycles": "not enabled; checked separately and requires host permission",
                            "instructions": "not enabled; checked separately and requires host permission"},
-        "lookups_per_arm_per_window": 13 * repeats,
+        "lookups_per_arm_per_window": lookups,
         "inputs": inputs,
         "mc_lab": LabConfig.from_env(environ={**os.environ, "MC_LAB_CPUS": f"{args.benchmark_cpu}-{args.benchmark_cpu}"}).as_dict(),
         "runs": spec_runs,
@@ -227,7 +238,8 @@ def main() -> None:
             "--install", str(args.install.resolve()), "--mod", str(args.mod.resolve()),
             "--packets", str(args.packets.resolve()), "--dataset", args.dataset,
             "--lookup", "off", "--lookup-probe", "--extra-mod", str(args.probe.resolve()),
-            "--paired-lookup-mode", args.candidate_mode,
+            "--paired-lookup-mode", args.candidate_mode, "--paired-trace", args.trace,
+            "--cache-entries", str(args.capacity),
             "--warmup", str(args.warmup), "--trials", str(args.trials),
             "--server-thread-cpu", str(args.benchmark_cpu), "--quiet-core-cpu", str(args.benchmark_cpu),
             "--quiet-core-busy-percent", str(args.quiet_core_busy_percent),

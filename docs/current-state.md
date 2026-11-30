@@ -137,3 +137,13 @@ still allow a slowdown during ordinary smelting, so miss caching is opt-in.
 Batching coalesces result recomputations on supported crafting recipe sets.
 On Recrafted, it preserves the intermediate callbacks and coalesces
 the result-slot packets per take. [Batching verification](verification.md#fabric-recipe-api-batching)
+
+
+The built-in hosted direct lookup campaign passed the ±3% A/A screen
+(−1.597% to +1.099%) and measured −92.474% paired adaptive-cache CPU
+change (−92.593% to −91.402%) and 85.83% fewer allocated bytes on the
+warmed trace. All required balanced windows and the additional runner
+cgroup throttle qualification passed. The working-set matrix tests
+alternating and distinct grids at several cache capacities. Adaptive
+lookup and capacity changes remain opt-in pending release qualification.
+[Built-in hosted screening](research/R-006-decision.md#github-actions-built-in-paired-lookup-screening)
