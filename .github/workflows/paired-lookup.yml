@@ -9,7 +9,7 @@ on:
         options:
           - same-slots
           - vanilla
-        default: same-slots
+        default: vanilla
   push:
     branches: [main]
     paths:
@@ -30,7 +30,7 @@ jobs:
       run:
         working-directory: fast-recipes
     env:
-      DATASET: ${{ inputs.dataset || 'same-slots' }}
+      DATASET: ${{ inputs.dataset || 'vanilla' }}
       MC_TOOLING_SHA: b8f6dac58bfc32b828037e302e8ff5a96e09bcdb
     steps:
       - uses: actions/checkout@v7
@@ -122,7 +122,9 @@ jobs:
             --quiet-core-busy-percent 10 --quiet-core-pressure 5 --quiet-core-stable-samples 10
             --sibling-max-busy-percent 15 --max-wait-fraction 0.25 --accept-eula
           )
+          python3 scripts/check-hosted-cgroup.py results/hosted/cgroup-before-aa.json
           python3 scripts/run-paired-lookup-study.py results/hosted/aa "${common[@]}" --candidate-mode off
+          python3 scripts/check-hosted-cgroup.py results/hosted/cgroup-after-aa.json --compare results/hosted/cgroup-before-aa.json
           python3 - <<'PY'
           import json
           from pathlib import Path
@@ -131,7 +133,9 @@ jobs:
           if summary["independent_jvms"] != 6 or not summary["all_window_quality_passed"] or decision != "within_margin":
               raise SystemExit(f"A/A precision unestablished: {decision}; skipping A/B")
           PY
+          python3 scripts/check-hosted-cgroup.py results/hosted/cgroup-before-ab.json
           python3 scripts/run-paired-lookup-study.py results/hosted/ab "${common[@]}" --candidate-mode adaptive-cache
+          python3 scripts/check-hosted-cgroup.py results/hosted/cgroup-after-ab.json --compare results/hosted/cgroup-before-ab.json
       - name: Report and preserve diagnostics
         if: always()
         shell: bash

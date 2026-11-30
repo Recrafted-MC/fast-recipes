@@ -633,3 +633,80 @@ without starting a server. Its final one-second sample had CPU 0 and CPU 8 at
 0% busy and CPU pressure at 3.86%, but that snapshot does not show whether
 earlier CPU bursts or pressure spikes interrupted the required ten-sample
 streak. The timeout diagnostic now records the achieved quiet-sample streak.
+
+
+## GitHub Actions heavy-pack paired lookup screening
+
+The [hosted campaign](https://github.com/qwasdf-1/fast-recipes/actions/runs/46339324817)
+completed on November 30, 2026 UTC using Fast Recipes commit
+`4cfafa23dba2c1d2aacdc2a180b377a7bf1db860` and mc-tooling commit
+`b8f6dac58bfc32b828037e302e8ff5a96e09bcdb`. The tooling correction makes
+the ten pre-start quiet samples contiguous rather than separated by poll
+delays. The hosted run is separate from the earlier local campaigns.
+
+The runner was a KVM guest reporting an Intel Xeon 6975P-C, four logical
+CPUs and two exposed cores. The JVM and server thread were pinned to CPU 3,
+with exposed sibling CPU 1 monitored. Java was Temurin 25.0.5.1. Both arms
+used the same deterministic 10,000-recipe same-slots pack, 30 warmup
+windows, 32 scheduled measured windows, and the first eight passing
+windows of each initial order (16 per JVM). Each window performed 1,664
+lookups per arm, with recipe-holder identity checks. A/A and A/B each
+completed six independent fresh JVMs.
+
+| JVM block | Off vs. off CPU change | Adaptive-cache vs. off CPU change |
+| --- | ---: | ---: |
+| 0 | +1.232% | −99.760% |
+| 1 | +0.696% | −99.760% |
+| 2 | +1.677% | −99.742% |
+| 3 | +1.710% | −99.752% |
+| 4 | −0.321% | −99.759% |
+| 5 | +0.981% | −99.724% |
+| Median | +1.107% | −99.755% |
+| Exact 96.875% central interval | −0.321% to +1.710% | −99.760% to −99.724% |
+
+The A/A interval fits both precision bands, so the predeclared ±3%
+screen passed before A/B. All twelve pre-start gates passed (10–22 seconds).
+All 384 scheduled measured windows passed; 192 were selected under the
+predeclared balanced rule. The 360 warmup windows included 32 quality
+failures and were not used as measured windows. The maximum selected
+runqueue-wait fraction was 3.52%, and maximum exposed sibling busy time
+was 10%.
+
+Across the 96 selected A/B windows, descriptive medians were 299.219 ms
+baseline CPU and 0.740 ms candidate CPU per 1,664 lookups. Allocations
+were 339,191,808 and 180,224 bytes respectively in every selected window
+(203,841 and approximately 108 bytes per lookup; 99.947% fewer bytes).
+The median of per-JVM paired changes implies about 409 times less lookup
+CPU. This is evidence for the warmed synthetic trace, not the speedup
+of a crafting transaction or server tick. It does not isolate the cache
+from the index, measure retained memory or GC effects, or establish
+built-in-workload overhead.
+
+Root-cgroup throttle counters reported no increments, but the host report
+placed the runner in /system.slice/hosted-compute-agent.service. Root
+counters do not establish absence of throttling in descendant cgroups.
+The guest also cannot establish physical-host SMT isolation. The next
+hosted campaign adds a conservative campaign-wide check of throttle
+counters in the runner's cgroup and its non-root ancestors. This does
+not retroactively qualify the heavy campaign under that additional check.
+
+Evidence: [artifact 15342007294](https://github.com/qwasdf-1/fast-recipes/actions/runs/46339324817/artifacts/15342007294),
+`paired-lookup-46339324817-1` (ZIP SHA-256
+`7353af0b88d57d3dd91afeb111d74b1bf511f669bb6c936050b3952260f8f05a`).
+The artifact contains plans, summaries, checkpoints, raw windows and
+console logs. Its retention is 30 days; the signed per-JVM changes and
+input hashes are preserved here for long-term interpretation.
+
+| Input | SHA-256 |
+| --- | --- |
+| Mod | `5bf7576766594bd8c51c5355b362946d59ce430539f9811ab70949db6a70c894` |
+| Probe | `c75fd121e06c8d947878f53632048535b2ca17f6ea97b0f65de45e98839a8c6e` |
+| Server harness | `3d633e06f058ac74c15f71c5c9ff0b57dcdcf1d2b1580ea46389c0bf2430261b` |
+| Host gate | `5926d06d4f778faa05f1b310e3b4fbf20cbbbb9e2fbb31218d544429db639ceb` |
+| Runner | `81288dda111bc342a37969e85321018eb2fb02fd19becc54083e910ae857884c` |
+| Packet report | `2f0486311f18b7d3ec232028f3bff82c657d2f0240d2d65a3df40408db926886` |
+| Fabric launcher | `e562103e1867edd774f37b0a9dc2d7d06379f71362bdc6850308ca75b3970af5` |
+
+The next screening uses built-in recipes with a fresh A/A calibration
+on the same runner as its A/B comparison. Adaptive lookup stays opt-in;
+the end-to-end +3% built-in and −5% heavy release gates are unchanged.

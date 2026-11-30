@@ -105,14 +105,22 @@ A new same-server-thread A/A probe alternates arms every eight repeats and
 balances start order. All 96 measured windows across six JVMs passed the
 SMT-aware quality gates; the exact interval for the per-JVM median difference
 was −0.83% to +0.65%. This calibrates the direct lookup probe, not full-server
-crafting performance. The adaptive-cache comparison has one valid JVM so far
-and is not a release result. A replacement block had only six passing windows
+crafting performance. The local adaptive-cache comparison had one valid exploratory JVM
+and was not a release result. A replacement block had only six passing windows
 out of 32 because CPU 0, the monitored SMT sibling, stayed busy. `mc-tooling`
 now supports a sustained pre-start quiet gate; the next campaign requires ten
 consecutive quiet seconds and retains 16 passing windows balanced across start
 order. Its first attempt did time out after 601 seconds without starting a
 server because the selected physical core still exceeded the pre-start limit.
 [Interleaved lookup study](research/R-006-decision.md#smt-aware-interleaved-direct-lookup-study)
+
+The hosted heavy-pack screening completed six A/A and six adaptive-cache
+A/B JVMs. The A/A interval was −0.321% to +1.710%; the A/B median paired
+lookup CPU change was −99.755% (−99.760% to −99.724%). All 384 scheduled
+measured windows passed the recorded checks. This is direct warmed-trace
+lookup evidence, not end-to-end release evidence; guest isolation and
+non-root cgroup throttling remain limitations. Built-in screening is next.
+[Hosted results](research/R-006-decision.md#github-actions-heavy-pack-paired-lookup-screening)
 
 The experiment JAR also offers an optional larger crafting cache, smithing
 and stonecutting indexes, and a successful furnace lookup cache.

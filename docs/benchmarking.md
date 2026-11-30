@@ -232,7 +232,8 @@ of A/A calibration and proceeds to six A/B JVMs only if the ±3% precision
 decision passes. Both use the same runner, fixed CPU, recipe set, warmup,
 balanced window acquisition, and existing numerical quality limits.
 The workflow runs on changes to its definition or can be started manually
-with a choice of heavy or built-in recipes. The default is the heavy pack.
+with a choice of heavy or built-in recipes. The default is built-in recipes
+for the next screening.
 Raw windows, plans, summaries, host information and console logs are
 uploaded even on failure. No world saves or server credentials are uploaded.
 
@@ -244,3 +245,9 @@ campaign. The ordinary CLI still requires two exposed threads by default.
 A successful hosted calibration supports a direct lookup screening
 comparison, not promotion or end-to-end non-regression. Failed host gates
 or insufficient calibration stop the campaign without relaxing thresholds.
+The hosted workflow also checks the runner's cgroup v2 throttle counters
+and its non-root ancestors before and after each campaign phase. A missing
+required counter, changed cgroup path, or any throttle increment fails
+that phase. This deliberately conservative whole-phase check supplements
+the existing per-window root-cgroup counter; it does not change the
+shared local measurement protocol.
