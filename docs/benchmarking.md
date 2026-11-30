@@ -274,7 +274,17 @@ software test and is not a promotion. Check the summary and the workflow
 conclusion together. This is a single-logical-CPU hosted transaction
 screen, not a multi-player production load test.
 
-Cold first-use, reload, retained memory and GC diagnostics remain
-separate from the primary uninstrumented measurements. Recrafted
+The cold/reload diagnostic workflow runs six paired off/adaptive fresh
+JVMs per dataset (built-in and dense-pivot). Four transaction windows
+with no warmup expose the initial build; the same number of windows
+after reload exposes rebuilding. It captures initial preparation CPU
+for the dense fixture, first-window CPU, wall time, setup logs, post-GC
+whole-server class histograms, and GC logs with phase boundaries.
+Heap histograms induce collection, so their GC events and the profiled
+diagnostic timings must not be combined with primary release CPU
+measurements. Initial and reloaded timings are diagnostic, not exact
+single-lookup latencies; dense preparation precedes the first swap.
+Quality failures remain visible, and no default is changed on this
+evidence alone. Recrafted
 qualification belongs in its private repository, with only approved
 aggregate results copied to the public Fast Recipes research report.

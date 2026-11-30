@@ -105,6 +105,20 @@ def collect(path: Path, spec: dict) -> dict:
             contents = (path / f"heap-{stage}.txt").read_text()
             result[f"live_heap_{stage}_bytes"] = int(re.search(r"^Total\s+\d+\s+(\d+)", contents, re.M)[1])
         result["setup"] = (path / "setup.log").read_text().splitlines()
+    if spec.get("cold"):
+        reload_rows = [json.loads(line) for line in (path / "reload-windows.jsonl").read_text().splitlines()]
+        if len(reload_rows) != spec["trials"] or any(row["crafts"] != expected for row in reload_rows):
+            raise RuntimeError(f"Incorrect reload transactions under {path}")
+        result["first_window_cpu_ns"] = measured[0]["cpu_ns"]
+        result["first_window_wall_ns"] = measured[0]["wall_ns"]
+        result["first_window_quality_pass"] = measured[0]["quality_pass"]
+        result["reloaded_first_window_cpu_ns"] = reload_rows[0]["cpu_ns"]
+        result["reloaded_first_window_wall_ns"] = reload_rows[0]["wall_ns"]
+        result["reloaded_first_window_quality_pass"] = reload_rows[0]["quality_pass"]
+        result["reloaded_quality_passes"] = sum(row["quality_pass"] for row in reload_rows)
+        result["phase_events"] = json.loads((path / "phase-events.json").read_text())
+        if not (path / "gc.log").is_file():
+            raise RuntimeError(f"Missing GC diagnostic under {path}")
     return result
 
 
@@ -191,6 +205,24 @@ def summarize(output: Path, plan: dict) -> None:
                         release_gate["decision"] = "calibration_unestablished"
                 effects[dataset][arm]["release_gate"] = release_gate
     summary = {"effects": effects, "diagnostics": diagnostics}
+    if plan.get("cold_diagnostics"):
+        grouped = defaultdict(lambda: defaultdict(dict))
+        for spec in plan["runs"]:
+            if spec["id"] in diagnostics:
+                grouped[spec["dataset"]][spec["block"]][spec["arm"]] = diagnostics[spec["id"]]
+        cold = {}
+        for dataset, blocks in grouped.items():
+            complete = [block for block in blocks.values() if set(block) == {"off", "adaptive-cache"}]
+            cold[dataset] = {"complete_pairs": len(complete), "diagnostic_only": True}
+            for metric in ("first_window_cpu_ns", "reloaded_first_window_cpu_ns",
+                           "live_heap_initial_bytes", "live_heap_reloaded_bytes"):
+                differences = [block["adaptive-cache"][metric] - block["off"][metric] for block in complete]
+                cold[dataset][metric] = {"candidate_minus_off": differences,
+                                         "median_difference": median(differences) if differences else None}
+            cold[dataset]["all_windows_quality_passed"] = bool(complete) and all(
+                arm["quality_passes"] == arm["windows"] == arm["reloaded_quality_passes"]
+                for block in complete for arm in block.values())
+        summary["cold_diagnostics"] = cold
     if "calibration_margins_percent" in plan:
         summary["calibration"] = calibration
     save(output / "summary.json", summary)
@@ -202,7 +234,7 @@ def main() -> None:
     for flag in ("install", "packets", "mod"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
     parser.add_argument("--blocks", type=int, default=6)
-    parser.add_argument("--dataset", choices=("vanilla", "same-slots"), help="restrict adaptive release to one dataset")
+    parser.add_argument("--dataset", choices=("vanilla", "same-slots", "dense-pivot"), help="restrict adaptive release or cold diagnostics to one dataset")
     parser.add_argument("--hosted-cpu", type=int, help="hosted adaptive release: strict SMT transaction checks")
     parser.add_argument("--calibration-warmup", type=int, help="warmup windows per server in calibration mode")
     study = parser.add_mutually_exclusive_group()
@@ -210,17 +242,22 @@ def main() -> None:
     study.add_argument("--adaptive-release", action="store_true", help="apply the ordinary and heavy crafting CPU gates")
     study.add_argument("--calibrate", action="store_true", help="compare identical mixed crafting controls")
     study.add_argument("--batching", action="store_true", help="compare repeated adaptive controls and 3×3 batching")
+    study.add_argument("--cold-only", action="store_true", help="replicated first-use, reload, heap and GC diagnostics")
     parser.add_argument("--extra-mod", action="append", type=Path, default=[])
     parser.add_argument("--lookup-probe", type=Path, help="run calibration with the local server lookup probe JAR")
     parser.add_argument("--accept-eula", action="store_true", required=True)
     args = parser.parse_args()
     if args.blocks < 1:
         parser.error("--blocks must be at least one")
-    if args.dataset and not args.adaptive_release:
-        parser.error("--dataset requires adaptive-release")
+    if args.dataset and not (args.adaptive_release or args.cold_only):
+        parser.error("--dataset requires adaptive-release or cold-only")
+    if args.adaptive_release and args.dataset == "dense-pivot":
+        parser.error("mixed release supports built-in and same-slots only")
+    if args.cold_only and args.dataset == "same-slots":
+        parser.error("cold diagnostics support built-in and dense-pivot only")
     if args.hosted_cpu is not None:
-        if not args.adaptive_release or args.blocks < 6:
-            parser.error("--hosted-cpu requires adaptive-release and at least six blocks")
+        if not (args.adaptive_release or args.cold_only) or args.blocks < 6:
+            parser.error("--hosted-cpu requires adaptive-release or cold-only and at least six blocks")
         if len(cpu_thread_siblings(args.hosted_cpu)) != 2:
             parser.error("hosted release screen requires an exposed two-thread core")
         os.environ["MC_LAB_CPUS"] = f"{args.hosted_cpu}-{args.hosted_cpu}"
@@ -256,6 +293,17 @@ def main() -> None:
         diagnostic_arms = ()
     if args.dataset:
         scenarios = tuple((dataset, arms) for dataset, arms in scenarios if dataset == args.dataset)
+    if args.cold_only:
+        scenarios = ()
+        diagnostic_arms = ()
+        for dataset in ([args.dataset] if args.dataset else ["vanilla", "dense-pivot"]):
+            for block, order in enumerate(balanced_orders(("off", "adaptive-cache"), args.blocks, 263)):
+                for arm in order:
+                    spec = dict(id=f"cold-{dataset}-{block:02d}-{arm}", dataset=dataset,
+                                block=block, arm=arm, trials=4, warmup=0, diagnostic=True, cold=True)
+                    if args.hosted_cpu is not None:
+                        spec["diagnostic_hosted_cpu"] = args.hosted_cpu
+                    runs.append(spec)
     for dataset, arms in scenarios:
         count = min(2, args.blocks) if dataset == "dense-pivot" else args.blocks
         for block, order in enumerate(balanced_orders(arms, count, 263)):
@@ -288,7 +336,10 @@ def main() -> None:
             "vanilla": {"kind": "non_inferiority", "max_cpu_change_percent": 3},
             "same-slots": {"kind": "minimum_gain", "max_cpu_change_percent": -5},
         }
-    if args.hosted_cpu is not None:
+    if args.cold_only:
+        plan["cold_diagnostics"] = True
+        plan["inputs"]["runner"] = sha256(Path(__file__))
+    if args.hosted_cpu is not None and args.adaptive_release:
         plan["hosted_release_screen"] = {
             "cpu": args.hosted_cpu, "siblings": list(cpu_thread_siblings(args.hosted_cpu)),
             "required_blocks": args.blocks, "calibration_margin_percent": 3,
@@ -328,8 +379,10 @@ def main() -> None:
             command.append("--four-slot-craft")
         if spec["diagnostic"]:
             command.append("--heap-diagnostic")
-        if "hosted_cpu" in spec:
-            cpu = str(spec["hosted_cpu"])
+        if spec.get("cold"):
+            command.append("--cold-diagnostic")
+        if "hosted_cpu" in spec or "diagnostic_hosted_cpu" in spec:
+            cpu = str(spec.get("hosted_cpu", spec.get("diagnostic_hosted_cpu")))
             command.extend(("--transaction-quality-cpu", cpu, "--quiet-core-cpu", cpu,
                             "--quiet-core-busy-percent", "10", "--quiet-core-pressure", "5",
                             "--quiet-core-stable-samples", "10", "--quiet-timeout", "600",
@@ -339,7 +392,7 @@ def main() -> None:
             attempt += 1
         for retry in range(3):
             with log.open("x") as stream:
-                process = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, timeout=2400 if "hosted_cpu" in spec else 480)
+                process = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, timeout=2400 if "hosted_cpu" in spec or "diagnostic_hosted_cpu" in spec else 480)
             contents = log.read_text()
             if process.returncode == 0:
                 break

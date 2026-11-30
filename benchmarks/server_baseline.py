@@ -376,7 +376,8 @@ def measure(args) -> None:
                            jvm_args=["-Xms2G", "-Xmx2G", *options["jvm_args"], f"-Dfastrecipes.lookup={args.lookup}",
                                      f"-Dfastrecipes.craftingCacheEntries={args.cache_entries}",
                                      f"-Dfastrecipes.batchCrafting={str(args.batch_crafting).lower()}",
-                                     f"-Dfastrecipes.measureSetup={str(args.heap_diagnostic).lower()}"])
+                                     f"-Dfastrecipes.measureSetup={str(args.heap_diagnostic).lower()}",
+                                     *(["-Xlog:gc*:file=gc.log:time,uptimemillis,level,tags"] if args.cold_diagnostic else [])])
     report = HERE.parent / "results" / session
     report.mkdir(parents=True)
     print(f"Results: {report}; console: {server.directory / 'console.log'}", flush=True)
@@ -455,9 +456,17 @@ def measure(args) -> None:
             player.open_crafting_table(server)
         if args.check_remainders:
             check_remainders(server, player)
-        if dense_misses:
-            prepare_dense_misses(server, player)
         thread = ServerThread.of(server.pid)
+        phase_events = []
+        if args.cold_diagnostic:
+            phase_events.append({"phase": "initial-exposure-start", "epoch_ns": time.time_ns()})
+        if dense_misses:
+            if args.cold_diagnostic:
+                with thread.window(max_wait_fraction=args.paired_max_wait_fraction) as cold_setup:
+                    prepare_dense_misses(server, player)
+                (report / "cold-prepare.json").write_text(json.dumps(cold_setup.result, indent=2) + "\n")
+            else:
+                prepare_dense_misses(server, player)
         if args.profile:
             subprocess.run(["jcmd", str(server.pid), "JFR.start", "name=recipe-baseline",
                             "settings=profile", "dumponexit=true",
@@ -499,17 +508,41 @@ def measure(args) -> None:
             subprocess.run(["jcmd", str(server.pid), "JFR.stop", "name=recipe-baseline"], check=True)
         if args.heap_diagnostic:
             for generation in ("initial", "reloaded"):
+                if args.cold_diagnostic:
+                    phase_events.append({"phase": f"{generation}-pre-histogram" if generation == "initial" else "reload-start",
+                                         "epoch_ns": time.time_ns()})
                 if generation == "reloaded":
                     start = len(server.lines)
                     server.rcon("reload")
                     server.wait_for_log(r"Loaded \d+ advancements", 45, start=start)
-                    if dense_misses:
+                    if args.cold_diagnostic:
+                        phase_events.append({"phase": "reload-exposure-start", "epoch_ns": time.time_ns()})
+                        with (report / "reload-windows.jsonl").open("x", encoding="utf-8") as reload_samples:
+                            for index in range(args.trials):
+                                sibling_before = read_cpu_counters(sibling_cpus) if sibling_cpus else None
+                                with thread.window(max_wait_fraction=args.paired_max_wait_fraction) as sample:
+                                    if dense_misses:
+                                        crafts = verify_dense_misses(player)
+                                    else:
+                                        crafts = craft_stack(server, player, four_slots)
+                                if sibling_before is not None:
+                                    busy = max(cpu_busy_percent(sibling_before, read_cpu_counters(sibling_cpus)).values())
+                                    sample.result["smt_sibling_cpu_busy_percent"] = busy
+                                    sample.result["quality_pass"] = sample.result["quality_pass"] and busy <= args.smt_sibling_max_busy_percent
+                                await_client_fence(server, player, f"reload-{index}")
+                                reload_samples.write(json.dumps({"batch": index, "crafts": crafts, **sample.result}) + "\n")
+                        phase_events.append({"phase": "reloaded-pre-histogram", "epoch_ns": time.time_ns()})
+                    elif dense_misses:
                         verify_dense_misses(player)
                     else:
                         craft_stack(server, player, four_slots)
                 with (report / f"heap-{generation}.txt").open("w", encoding="utf-8") as heap:
                     subprocess.run(["jcmd", str(server.pid), "GC.class_histogram"], stdout=heap,
                                    stderr=subprocess.STDOUT, check=True, timeout=60)
+                if args.cold_diagnostic:
+                    phase_events.append({"phase": f"{generation}-post-histogram", "epoch_ns": time.time_ns()})
+            if args.cold_diagnostic:
+                (report / "phase-events.json").write_text(json.dumps(phase_events, indent=2) + "\n")
             (report / "setup.log").write_text("\n".join(line for line in server.lines
                 if "Fast Recipes setup" in line) + "\n", encoding="utf-8")
         player.assert_connected()
@@ -528,6 +561,9 @@ def measure(args) -> None:
             if server.running:
                 server.kill()
 
+
+    if args.cold_diagnostic:
+        shutil.copy2(server.directory / "gc.log", report / "gc.log")
 
     if args.check_remainders:
         stats_path = server.world / "players" / "stats" / f"{player.uuid}.json"
@@ -567,6 +603,7 @@ def main() -> None:
     parser.add_argument("--cache-entries", type=int, choices=range(1, 17), default=1)
     parser.add_argument("--check-remainders", action="store_true")
     parser.add_argument("--heap-diagnostic", action="store_true")
+    parser.add_argument("--cold-diagnostic", action="store_true", help="record first exposure, matched reload exposure and GC logs separately")
     parser.add_argument("--profile", action="store_true", help="keep a separate JFR diagnostic recording")
     parser.add_argument("--transaction-quality-cpu", type=int, help="require pinned JVM and qualify SMT activity during transactions")
     parser.add_argument("--server-thread-cpu", type=int, help="pin the profiled lookup probe's server thread to this CPU")
@@ -588,6 +625,8 @@ def main() -> None:
     if args.server_thread_cpu is not None and not ((args.lookup_probe and args.profile)
                                                    or args.paired_lookup_mode is not None):
         parser.error("--server-thread-cpu requires a profiled or paired lookup probe")
+    if args.cold_diagnostic and (not args.heap_diagnostic or args.warmup != 0 or args.lookup_probe):
+        parser.error("cold diagnostics require heap diagnostics, zero warmup and transaction fixture")
     if args.transaction_quality_cpu is not None and (args.lookup_probe or args.transaction_quality_cpu != args.quiet_core_cpu):
         parser.error("transaction quality requires a matching quiet-core gate and a non-probe fixture")
     if args.paired_lookup_mode is not None and not args.lookup_probe:
