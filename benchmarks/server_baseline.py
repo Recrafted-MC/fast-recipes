@@ -405,6 +405,8 @@ def measure(args) -> None:
             metadata["quiet_core_gate"] = quiet_core_gate.as_dict()
         if args.server_thread_cpu is not None:
             metadata["server_thread_cpu"] = args.server_thread_cpu
+        if args.transaction_quality_cpu is not None:
+            metadata["transaction_quality_cpu"] = args.transaction_quality_cpu
         if args.paired_lookup_mode is not None:
             metadata["paired_lookup_probe"] = {"candidate_mode": args.paired_lookup_mode,
                                                  "trace": args.paired_trace, "capacity": args.cache_entries,
@@ -460,16 +462,32 @@ def measure(args) -> None:
             subprocess.run(["jcmd", str(server.pid), "JFR.start", "name=recipe-baseline",
                             "settings=profile", "dumponexit=true",
                             f"filename={report / 'server.jfr'}"], check=True)
+        quality_cpu = args.transaction_quality_cpu
+        sibling_cpus = ()
+        if quality_cpu is not None:
+            if os.sched_getaffinity(thread.tid) != {quality_cpu} or os.sched_getaffinity(thread.pid) != {quality_cpu}:
+                raise RuntimeError("Transaction JVM/server thread not pinned to declared CPU")
+            sibling_cpus = tuple(cpu for cpu in cpu_thread_siblings(quality_cpu) if cpu != quality_cpu)
+            if len(sibling_cpus) != 1:
+                raise RuntimeError("Transaction screen requires one exposed SMT sibling")
         with (report / "windows.jsonl").open("w", encoding="utf-8", buffering=1) as output:
             for index in range(-args.warmup, args.trials):
                 updates = player.result_updates
-                with thread.window(max_wait_fraction=lab.max_wait_fraction()) as window:
+                sibling_before = read_cpu_counters(sibling_cpus) if sibling_cpus else None
+                wait_limit = args.paired_max_wait_fraction if quality_cpu is not None else lab.max_wait_fraction()
+                with thread.window(max_wait_fraction=wait_limit) as window:
                     if args.mixed_crafting:
                         crafted = craft_mixed(server, player, index)
                     elif dense_misses:
                         crafted = verify_dense_misses(player)
                     else:
                         crafted = craft_stack(server, player, four_slots)
+                if sibling_before is not None:
+                    busy = cpu_busy_percent(sibling_before, read_cpu_counters(sibling_cpus))
+                    window.result["smt_sibling_cpu_busy_percent"] = max(busy.values())
+                    window.result["smt_sibling_cpus"] = list(sibling_cpus)
+                    window.result["quality_pass"] = (window.result["quality_pass"] and
+                        max(busy.values()) <= args.smt_sibling_max_busy_percent)
                 await_client_fence(server, player, index)
                 output.write(json.dumps({"batch": index, "crafts": crafted,
                                          "result_updates": player.result_updates - updates, **window.result}) + "\n")
@@ -550,6 +568,7 @@ def main() -> None:
     parser.add_argument("--check-remainders", action="store_true")
     parser.add_argument("--heap-diagnostic", action="store_true")
     parser.add_argument("--profile", action="store_true", help="keep a separate JFR diagnostic recording")
+    parser.add_argument("--transaction-quality-cpu", type=int, help="require pinned JVM and qualify SMT activity during transactions")
     parser.add_argument("--server-thread-cpu", type=int, help="pin the profiled lookup probe's server thread to this CPU")
     parser.add_argument("--require-quiet-host", action="store_true",
                         help="wait for a quiet host before creating or starting the test server")
@@ -569,6 +588,8 @@ def main() -> None:
     if args.server_thread_cpu is not None and not ((args.lookup_probe and args.profile)
                                                    or args.paired_lookup_mode is not None):
         parser.error("--server-thread-cpu requires a profiled or paired lookup probe")
+    if args.transaction_quality_cpu is not None and (args.lookup_probe or args.transaction_quality_cpu != args.quiet_core_cpu):
+        parser.error("transaction quality requires a matching quiet-core gate and a non-probe fixture")
     if args.paired_lookup_mode is not None and not args.lookup_probe:
         parser.error("--paired-lookup-mode requires --lookup-probe")
     if args.quiet_load < 0 or args.quiet_timeout < 0 or args.quiet_core_cpu is not None and args.quiet_core_cpu < 0:

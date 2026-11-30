@@ -5,6 +5,7 @@ import argparse
 from collections import defaultdict
 from hashlib import file_digest
 import json
+import os
 from pathlib import Path
 import re
 from statistics import median
@@ -15,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent / "mc-tooling" / "mc-lab"))
 from mc_lab.design import balanced_orders
 from mc_lab.profile import LabConfig
+from mc_lab.host import cpu_thread_siblings
 from mc_lab.stats import assess_paired_precision, percent_change, percentile_nearest_rank, summarize_paired_changes
 
 ARMS = {
@@ -52,7 +54,29 @@ def collect(path: Path, spec: dict) -> dict:
         raise RuntimeError(f"Unexpected measured results under {path}")
     if not spec.get("probe") and expected == 0 and any(row["result_updates"] != 32 for row in measured):
         raise RuntimeError(f"Unexpected number of dense-pivot updates under {path}")
+    attempted = measured
+    if "hosted_cpu" in spec:
+        metadata = json.loads((path / "run.json").read_text())
+        cpu = spec["hosted_cpu"]
+        gate = metadata.get("quiet_core_gate", {})
+        if (not gate.get("quiet") or gate.get("cpu") != cpu or
+                gate.get("siblings") != list(cpu_thread_siblings(cpu)) or
+                gate.get("consecutive_quiet_samples", 0) < 10 or
+                metadata.get("transaction_quality_cpu") != cpu or metadata["lab"].get("cpus") != [cpu]):
+            raise RuntimeError(f"Hosted transaction gate did not match plan under {path}")
+        if [row["batch"] for row in rows] != list(range(-spec["warmup"], spec["trials"])):
+            raise RuntimeError(f"Incomplete transaction sequence under {path}")
+        if any(row["crafts"] != expected for row in rows):
+            raise RuntimeError(f"Incorrect warmup or measured crafts under {path}")
+        if any("smt_sibling_cpu_busy_percent" not in row or row["max_wait_fraction"] != 0.25 for row in rows):
+            raise RuntimeError(f"Missing transaction host diagnostics under {path}")
+        measured = [row for row in attempted if row["quality_pass"]][:spec["valid_trials"]]
+        if len(measured) != spec["valid_trials"]:
+            raise RuntimeError(f"Insufficient passing transaction windows under {path}")
     result = {
+        "attempted_windows": len(attempted),
+        "rejected_windows": sum(not row["quality_pass"] for row in attempted),
+        "accepted_batches": [row["batch"] for row in measured],
         "cpu_ns": median(row["cpu_ns"] for row in measured),
         "wall_ns": median(row["wall_ns"] for row in measured),
         "quality_passes": sum(row["quality_pass"] for row in measured),
@@ -155,7 +179,17 @@ def summarize(output: Path, plan: dict) -> None:
             }
             if arm == "adaptive-cache" and (gate := plan.get("gates", {}).get(dataset)):
                 quality_pass = all(run["quality_passes"] == run["windows"] for block in full for run in block.values())
-                effects[dataset][arm]["release_gate"] = assess_margin(delta, gate, quality_pass)
+                release_gate = assess_margin(delta, gate, quality_pass)
+                if (hosted := plan.get("hosted_release_screen")):
+                    aa = [percent_change(block["off-repeat"]["cpu_ns"], block["off"]["cpu_ns"]) for block in full]
+                    precision = assess_paired_precision(aa, [3, 5], quality_pass=quality_pass)
+                    release_gate["raw_treatment_decision"] = release_gate["decision"]
+                    release_gate["identical_control_precision"] = precision
+                    if len(full) != hosted["required_blocks"]:
+                        release_gate["decision"] = "incomplete_blocks"
+                    elif precision["margin_decisions"]["3"] != "within_margin":
+                        release_gate["decision"] = "calibration_unestablished"
+                effects[dataset][arm]["release_gate"] = release_gate
     summary = {"effects": effects, "diagnostics": diagnostics}
     if "calibration_margins_percent" in plan:
         summary["calibration"] = calibration
@@ -168,6 +202,8 @@ def main() -> None:
     for flag in ("install", "packets", "mod"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
     parser.add_argument("--blocks", type=int, default=6)
+    parser.add_argument("--dataset", choices=("vanilla", "same-slots"), help="restrict adaptive release to one dataset")
+    parser.add_argument("--hosted-cpu", type=int, help="hosted adaptive release: strict SMT transaction checks")
     parser.add_argument("--calibration-warmup", type=int, help="warmup windows per server in calibration mode")
     study = parser.add_mutually_exclusive_group()
     study.add_argument("--mixed", action="store_true", help="measure mixed crafting and diagnose dense tree setup")
@@ -180,6 +216,14 @@ def main() -> None:
     args = parser.parse_args()
     if args.blocks < 1:
         parser.error("--blocks must be at least one")
+    if args.dataset and not args.adaptive_release:
+        parser.error("--dataset requires adaptive-release")
+    if args.hosted_cpu is not None:
+        if not args.adaptive_release or args.blocks < 6:
+            parser.error("--hosted-cpu requires adaptive-release and at least six blocks")
+        if len(cpu_thread_siblings(args.hosted_cpu)) != 2:
+            parser.error("hosted release screen requires an exposed two-thread core")
+        os.environ["MC_LAB_CPUS"] = f"{args.hosted_cpu}-{args.hosted_cpu}"
     if args.calibration_warmup is not None and (not args.calibrate or args.calibration_warmup < 1):
         parser.error("--calibration-warmup requires --calibrate and a positive count")
     if args.lookup_probe:
@@ -210,6 +254,8 @@ def main() -> None:
     if args.batching:
         scenarios = (("vanilla", ("adaptive-cache", "adaptive-repeat", "adaptive-batch")),)
         diagnostic_arms = ()
+    if args.dataset:
+        scenarios = tuple((dataset, arms) for dataset, arms in scenarios if dataset == args.dataset)
     for dataset, arms in scenarios:
         count = min(2, args.blocks) if dataset == "dense-pivot" else args.blocks
         for block, order in enumerate(balanced_orders(arms, count, 263)):
@@ -220,6 +266,8 @@ def main() -> None:
                     spec["mixed"] = True
                 if args.adaptive_release:
                     spec.update(trials=8, warmup=6)
+                    if args.hosted_cpu is not None:
+                        spec.update(trials=32, warmup=30, valid_trials=16, hosted_cpu=args.hosted_cpu)
                 if args.calibrate:
                     spec.update(trials=16, warmup=args.calibration_warmup or 6, calibration=True)
                 if args.lookup_probe:
@@ -240,6 +288,15 @@ def main() -> None:
             "vanilla": {"kind": "non_inferiority", "max_cpu_change_percent": 3},
             "same-slots": {"kind": "minimum_gain", "max_cpu_change_percent": -5},
         }
+    if args.hosted_cpu is not None:
+        plan["hosted_release_screen"] = {
+            "cpu": args.hosted_cpu, "siblings": list(cpu_thread_siblings(args.hosted_cpu)),
+            "required_blocks": args.blocks, "calibration_margin_percent": 3,
+            "quiet_busy_percent": 10, "quiet_pressure_percent": 5, "quiet_samples": 10,
+            "max_wait_fraction": 0.25, "max_sibling_busy_percent": 15,
+            "selection": "first 16 passing measured windows from 32 scheduled per JVM",
+        }
+        plan["inputs"]["mc_lab_host"] = sha256(ROOT.parent / "mc-tooling/mc-lab/mc_lab/host.py")
     if args.batching:
         plan["table_craft"] = True
     if args.extra_mod:
@@ -271,12 +328,18 @@ def main() -> None:
             command.append("--four-slot-craft")
         if spec["diagnostic"]:
             command.append("--heap-diagnostic")
+        if "hosted_cpu" in spec:
+            cpu = str(spec["hosted_cpu"])
+            command.extend(("--transaction-quality-cpu", cpu, "--quiet-core-cpu", cpu,
+                            "--quiet-core-busy-percent", "10", "--quiet-core-pressure", "5",
+                            "--quiet-core-stable-samples", "10", "--quiet-timeout", "600",
+                            "--paired-max-wait-fraction", "0.25", "--smt-sibling-max-busy-percent", "15"))
         attempt = 0
         while (log := args.output / f"{spec['id']}.{attempt}.log").exists():
             attempt += 1
         for retry in range(3):
             with log.open("x") as stream:
-                process = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, timeout=480)
+                process = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, timeout=2400 if "hosted_cpu" in spec else 480)
             contents = log.read_text()
             if process.returncode == 0:
                 break

@@ -251,3 +251,30 @@ required counter, changed cgroup path, or any throttle increment fails
 that phase. This deliberately conservative whole-phase check supplements
 the existing per-window root-cgroup counter; it does not change the
 shared local measurement protocol.
+
+
+## Hosted follow-up campaigns
+
+The working-set workflow crosses alternating and diverse traces with both
+recipe datasets. Each job calibrates A/A and then compares the combined
+index and adaptive capacities 1, 4 and 16 to off sequentially. Each
+candidate collects CPU and allocation counters together. All windows
+and attempts are retained. Candidate comparisons are relative to off
+on the same host, not direct candidate-versus-candidate paired estimates.
+
+The mixed crafting release workflow uses two independent hosted jobs
+(one per dataset), each with six counterbalanced off/off-repeat/adaptive
+blocks. Thirty warmup windows precede 32 scheduled measured windows per
+server; the first 16 passing windows are selected. Both identical controls
+and treatment run inside each block. The ±3% A/A check must pass before
+interpreting the treatment bound against +3% built-in or −5% heavy.
+Strict guest SMT/wait checks, sustained quiet gates and the campaign-wide
+cgroup qualification apply. An unresolved interval is not a failed
+software test and is not a promotion. Check the summary and the workflow
+conclusion together. This is a single-logical-CPU hosted transaction
+screen, not a multi-player production load test.
+
+Cold first-use, reload, retained memory and GC diagnostics remain
+separate from the primary uninstrumented measurements. Recrafted
+qualification belongs in its private repository, with only approved
+aggregate results copied to the public Fast Recipes research report.
