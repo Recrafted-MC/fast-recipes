@@ -2,6 +2,12 @@ name: Lookup working-set screening
 
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        description: Working-set configurations to run
+        type: choice
+        options: [all, vanilla-alternating]
+        default: all
   push:
     branches: [main]
     paths:
@@ -17,19 +23,19 @@ concurrency:
 jobs:
   paired:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
-        dataset: [vanilla, same-slots]
-        trace: [alternating, diverse]
+        include: ${{ fromJSON((github.event_name == 'push' || inputs.scope == 'vanilla-alternating') && '[{"dataset":"vanilla","trace":"alternating"}]' || '[{"dataset":"vanilla","trace":"alternating"},{"dataset":"vanilla","trace":"diverse"},{"dataset":"same-slots","trace":"alternating"},{"dataset":"same-slots","trace":"diverse"}]') }}
     defaults:
       run:
         working-directory: fast-recipes
     env:
       DATASET: ${{ matrix.dataset }}
       TRACE: ${{ matrix.trace }}
+      BLOCKS: '12'
       MC_TOOLING_SHA: b8f6dac58bfc32b828037e302e8ff5a96e09bcdb
     steps:
       - uses: actions/checkout@v7
@@ -116,7 +122,7 @@ jobs:
             --packets run/smoke-install/reports/reports/packets.json
             --mod "build/libs/fast-recipes-$version.jar"
             --probe "build/benchmark-libs/fast-recipes-$version-lookup-probe.jar"
-            --dataset "$DATASET" --trace "$TRACE" --blocks 6 --trials 32 --valid-trials 16 --warmup 30
+            --dataset "$DATASET" --trace "$TRACE" --blocks "$BLOCKS" --trials 32 --valid-trials 16 --warmup 30
             --benchmark-cpu "$BENCHMARK_CPU" --allow-single-thread-topology
             --quiet-core-busy-percent 10 --quiet-core-pressure 5 --quiet-core-stable-samples 10
             --sibling-max-busy-percent 15 --max-wait-fraction 0.25 --accept-eula
@@ -125,11 +131,11 @@ jobs:
           python3 scripts/run-paired-lookup-study.py results/hosted/aa "${common[@]}" --candidate-mode off
           python3 scripts/check-hosted-cgroup.py results/hosted/cgroup-after-aa.json --compare results/hosted/cgroup-before-aa.json
           python3 - <<'PY'
-          import json
+          import json, os
           from pathlib import Path
           summary = json.loads(Path("results/hosted/aa/summary.json").read_text())
           decision = summary["precision_pm3_pm5"]["margin_decisions"]["3"]
-          if summary["independent_jvms"] != 6 or not summary["all_window_quality_passed"] or decision != "within_margin":
+          if summary["independent_jvms"] != int(os.environ["BLOCKS"]) or not summary["all_window_quality_passed"] or decision != "within_margin":
               raise SystemExit(f"A/A precision unestablished: {decision}; skipping A/B")
           PY
           # Each cell is a separate within-JVM paired comparison. No concurrent

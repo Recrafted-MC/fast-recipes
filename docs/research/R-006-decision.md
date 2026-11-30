@@ -804,3 +804,34 @@ affinity, so this is not a guarantee of exclusive CPU placement.
 The measured wait cap, sibling cap, quiet gate, cgroup checks, warmup,
 window acquisition and release thresholds stay unchanged. New plans and
 artifacts keep the two affinity designs separate.
+
+
+## Working-set sample-size revision
+
+The [initial working-set campaign](https://github.com/qwasdf-1/fast-recipes/actions/runs/46502078135)
+completed three of four matrix jobs. The built-in alternating cell
+completed all six A/A JVMs, with all 96 required selected windows and
+191 of 192 scheduled measured windows passing quality. Its six signed
+JVM medians were −4.762%, −0.042%, −0.073%, +1.237%, +0.148%, and
+−0.588%. The median was −0.057%; the exact 96.875% central interval
+[−4.762%, +1.237%] missed the ±3% precision band. It did fit ±5%.
+The first JVM was a valid observation, not a failed host-quality
+block. No treatment was run for this cell. Evidence is retained in
+[artifact 15417414582](https://github.com/qwasdf-1/fast-recipes/actions/runs/46502078135/artifacts/15417414582).
+
+The next protocol fixes twelve independent fresh JVMs per phase
+before collecting data, including A/A and each of the four treatment
+comparisons. The existing exact order-statistic implementation targets
+90% central coverage. At six JVMs its interval uses ranks 1 and 6
+(96.875% coverage); at twelve it uses ranks 3 and 10 (96.142578%
+coverage, or 98.071289% for either one-sided bound). This reduces
+sensitivity of the median interval to one or two extreme observations
+at either tail without deleting observations or changing the precision
+margin. It does not prove individual-JVM repeatability or excuse a
+failed quality gate. The retry starts a new campaign on one hosted
+runner with no pooling, no intermediate stopping for a passing result,
+and unchanged warmup, balanced selection, host limits and throttle
+checks. Push execution targets only the incomplete built-in alternating
+cell; manual execution can select that cell or the full matrix.
+The existing successful six-JVM cells and the failed calibration remain
+separate historical evidence. No release settings change.

@@ -291,3 +291,12 @@ Quality failures remain visible, and no default is changed on this
 evidence alone. Recrafted
 qualification belongs in its private repository, with only approved
 aggregate results copied to the public Fast Recipes research report.
+
+
+The working-set follow-up predeclares twelve independent JVMs per phase
+rather than six. Push-triggered runs target built-in/alternating only;
+manual dispatch can choose the full matrix. The ±3% A/A gate and all
+host checks remain unchanged. At twelve JVMs the exact 90%-target
+median interval uses the third and tenth order statistics (96.142578%
+achieved central coverage). All observations remain in the report.
+Earlier six-JVM results are not pooled with the new run.
