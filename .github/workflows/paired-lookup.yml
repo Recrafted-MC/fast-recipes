@@ -40,6 +40,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: qwasdf-1/mc-tooling
+          token: ${{ secrets.MC_TOOLING_TOKEN }}
           ref: b8f6dac58bfc32b828037e302e8ff5a96e09bcdb
           path: mc-tooling
           persist-credentials: false
