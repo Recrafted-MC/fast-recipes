@@ -126,8 +126,10 @@ abstract class LookupProbeMixin {
     @Unique
     private static int fastrecipes$measurePair(CommandSourceStack source, String modeName, int repeats,
                                                 boolean candidateFirst, String trace, int capacity) {
-        Mode mode = Mode.parse(modeName);
-        if (!mode.id().equals(modeName) || (mode != Mode.OFF && mode != Mode.COMBINED
+        Mode baselineMode = modeName.startsWith("combined-to-") ? Mode.COMBINED : Mode.OFF;
+        String candidateName = modeName.startsWith("combined-to-") ? modeName.substring("combined-to-".length()) : modeName;
+        Mode mode = Mode.parse(candidateName);
+        if (!mode.id().equals(candidateName) || (mode != Mode.OFF && mode != Mode.COMBINED
                 && mode != Mode.ADAPTIVE_CACHE && mode != Mode.HASH_TREE
                 && mode != Mode.CACHE && mode != Mode.COMBINED_CACHE)) {
             throw new IllegalArgumentException("Unsupported paired lookup mode: " + modeName);
@@ -138,8 +140,8 @@ abstract class LookupProbeMixin {
         synchronized (fastrecipes$pairedLookups) {
             paired = fastrecipes$pairedLookups
                     .computeIfAbsent(manager, ignored -> new HashMap<>())
-                    .computeIfAbsent(mode.id() + ":" + trace + ":" + capacity,
-                            ignored -> new PairedLookup(manager, mode, trace, capacity));
+                    .computeIfAbsent(modeName + ":" + trace + ":" + capacity,
+                            ignored -> new PairedLookup(manager, baselineMode, mode, trace, capacity));
         }
 
         long baselineCpu;
@@ -195,10 +197,10 @@ abstract class LookupProbeMixin {
         private final ThreadMXBean measurements;
 
         @SuppressWarnings("unchecked")
-        private PairedLookup(RecipeManager manager, Mode mode, String trace, int capacity) {
+        private PairedLookup(RecipeManager manager, Mode baselineMode, Mode mode, String trace, int capacity) {
             RecipeMap map = ((RecipeManagerAccessor) manager).fastrecipes$getRecipeMap();
             List<RecipeHolder<CraftingRecipe>> ordered = List.copyOf(map.byType(RecipeType.CRAFTING));
-            baseline = new CraftingLookup<>(Mode.OFF, ordered, RecipeHolder::value);
+            baseline = new CraftingLookup<>(baselineMode, ordered, RecipeHolder::value);
             candidate = new CraftingLookup<>(mode, ordered, RecipeHolder::value,
                     CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, capacity);
             inputs = fastrecipes$inputs(trace);

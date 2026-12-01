@@ -66,6 +66,8 @@ def collect(log: Path, spec: dict, args) -> dict:
             or gate["stable_samples_required"] != args.quiet_core_stable_samples
             or gate["consecutive_quiet_samples"] < args.quiet_core_stable_samples):
         raise RuntimeError(f"Quiet-core gate missing or failed in {report}")
+    if metadata["paired_lookup_probe"].get("baseline_mode") != ("combined" if args.candidate_mode.startswith("combined-to-") else "off"):
+        raise RuntimeError(f"Probe baseline did not match plan in {report}")
     if metadata["paired_lookup_probe"].get("trace") != args.trace or metadata["paired_lookup_probe"].get("capacity") != args.capacity:
         raise RuntimeError(f"Probe workload or cache capacity did not match plan in {report}")
     if metadata["lab"].get("cpus") != [args.benchmark_cpu]:
@@ -110,6 +112,7 @@ def summarize(output: Path, plan: dict, args) -> None:
         run["quality_passes"] == run["windows"] for run in runs)
     summary = {
         "candidate_mode": args.candidate_mode,
+        "baseline_mode": "combined" if args.candidate_mode.startswith("combined-to-") else "off",
         "trace": args.trace,
         "capacity": args.capacity,
         "dataset": args.dataset,
@@ -130,7 +133,7 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     for flag in ("install", "packets", "mod", "probe"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
-    parser.add_argument("--candidate-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache"), default="off",
+    parser.add_argument("--candidate-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache"), default="off",
                         help="off runs an A/A precision pilot; adaptive-cache compares the index and cache")
     parser.add_argument("--trace", choices=("original", "alternating", "diverse"), default="original")
     parser.add_argument("--capacity", type=int, choices=range(1, 17), default=1)
@@ -192,6 +195,7 @@ def main() -> None:
     plan = {
         "purpose": "Within-JVM paired A/A calibration before the same-server lookup comparison.",
         "candidate_mode": args.candidate_mode,
+        "baseline_mode": "combined" if args.candidate_mode.startswith("combined-to-") else "off",
         "trace": args.trace,
         "capacity": args.capacity,
         "dataset": args.dataset,

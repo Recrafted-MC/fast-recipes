@@ -413,7 +413,7 @@ def measure(args) -> None:
                                                  "trace": args.paired_trace, "capacity": args.cache_entries,
                                                  "candidate_first_initially": ((-args.warmup % 2 == 0)
                                                                                 == args.paired_candidate_first),
-                                                 "baseline_mode": "off"}
+                                                 "baseline_mode": "combined" if args.paired_lookup_mode.startswith("combined-to-") else "off"}
         (report / "run.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
         server.start()
         if args.separate_transaction_workers:
@@ -605,7 +605,7 @@ def main() -> None:
     parser.add_argument("--mixed-crafting", action="store_true", help="alternate ordinary clicks and short shift-click runs")
     parser.add_argument("--lookup-probe", action="store_true", help="measure direct lookups with the local probe JAR")
     parser.add_argument("--paired-trace", choices=("original", "alternating", "diverse"), default="original")
-    parser.add_argument("--paired-lookup-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache"),
+    parser.add_argument("--paired-lookup-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache"),
                         help="compare two lookup instances in the same server JVM")
     parser.add_argument("--paired-candidate-first", action="store_true",
                         help="start the paired window schedule with the candidate first")
