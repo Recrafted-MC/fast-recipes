@@ -46,7 +46,7 @@ def collect(path: Path, spec: dict) -> dict:
     measured = [row for row in rows if row["batch"] >= 0]
     if len(measured) != spec["trials"]:
         raise RuntimeError(f"Incomplete windows under {path}")
-    expected = 0 if spec["dataset"] == "dense-pivot" else 12 if spec.get("mixed") else 64
+    expected = 0 if spec["dataset"] == "dense-pivot" else 8 + spec.get("mixed_shift_count", 4) if spec.get("mixed") else 64
     if spec.get("probe"):
         if any(row["lookups"] <= 0 or row["cpu_ns"] <= 0 or row["allocated_bytes"] < 0 for row in rows):
             raise RuntimeError(f"Invalid lookup probe samples under {path}")
@@ -110,6 +110,12 @@ def collect(path: Path, spec: dict) -> dict:
         reload_rows = [json.loads(line) for line in (path / "reload-windows.jsonl").read_text().splitlines()]
         if len(reload_rows) != spec["trials"] or any(row["crafts"] != expected for row in reload_rows):
             raise RuntimeError(f"Incorrect reload transactions under {path}")
+        if "diagnostic_hosted_cpu" in spec:
+            meta = json.loads((path / "run.json").read_text())
+            cpu = spec["diagnostic_hosted_cpu"]
+            if (meta.get("observed_transaction_affinity") != {"server_thread": [cpu], "jvm_leader": spec["worker_cpus"]}
+                    or not meta.get("quiet_core_gate", {}).get("quiet")):
+                raise RuntimeError(f"Cold diagnostic affinity or gate mismatch under {path}")
         result["first_window_cpu_ns"] = measured[0]["cpu_ns"]
         result["first_window_wall_ns"] = measured[0]["wall_ns"]
         result["first_window_quality_pass"] = measured[0]["quality_pass"]
@@ -183,6 +189,11 @@ def summarize(output: Path, plan: dict) -> None:
         effects[dataset] = {}
         if "calibration_margins_percent" in plan:
             calibration[dataset] = calibrate(full, plan["calibration_margins_percent"])
+        if plan.get("hosted_release_screen", {}).get("phase") == "calibration":
+            aa = [percent_change(block["off-repeat"]["cpu_ns"], block["off"]["cpu_ns"]) for block in full]
+            quality = len(full) == plan["hosted_release_screen"]["required_blocks"] and all(
+                run["quality_passes"] == run["windows"] for block in full for run in block.values())
+            calibration[dataset] = assess_paired_precision(aa, [3, 5], quality_pass=quality)
         baseline = "adaptive-cache" if plan.get("table_craft") else "off"
         for arm in sorted(expected - {baseline}):
             control = "adaptive-cache" if arm in ("adaptive-batch", "adaptive-repeat") else "off"
@@ -196,14 +207,17 @@ def summarize(output: Path, plan: dict) -> None:
                 quality_pass = all(run["quality_passes"] == run["windows"] for block in full for run in block.values())
                 release_gate = assess_margin(delta, gate, quality_pass)
                 if (hosted := plan.get("hosted_release_screen")):
-                    aa = [percent_change(block["off-repeat"]["cpu_ns"], block["off"]["cpu_ns"]) for block in full]
-                    precision = assess_paired_precision(aa, [3, 5], quality_pass=quality_pass)
                     release_gate["raw_treatment_decision"] = release_gate["decision"]
-                    release_gate["identical_control_precision"] = precision
                     if len(full) != hosted["required_blocks"]:
                         release_gate["decision"] = "incomplete_blocks"
-                    elif precision["margin_decisions"]["3"] != "within_margin":
-                        release_gate["decision"] = "calibration_unestablished"
+                    elif hosted.get("phase") == "treatment":
+                        release_gate["decision"] = "requires_linked_calibration"
+                    else:
+                        aa = [percent_change(block["off-repeat"]["cpu_ns"], block["off"]["cpu_ns"]) for block in full]
+                        precision = assess_paired_precision(aa, [3, 5], quality_pass=quality_pass)
+                        release_gate["identical_control_precision"] = precision
+                        if precision["margin_decisions"]["3"] != "within_margin":
+                            release_gate["decision"] = "calibration_unestablished"
                 effects[dataset][arm]["release_gate"] = release_gate
     summary = {"effects": effects, "diagnostics": diagnostics}
     if plan.get("cold_diagnostics"):
@@ -224,7 +238,7 @@ def summarize(output: Path, plan: dict) -> None:
                 arm["quality_passes"] == arm["windows"] == arm["reloaded_quality_passes"]
                 for block in complete for arm in block.values())
         summary["cold_diagnostics"] = cold
-    if "calibration_margins_percent" in plan:
+    if "calibration_margins_percent" in plan or plan.get("hosted_release_screen", {}).get("phase") == "calibration":
         summary["calibration"] = calibration
     save(output / "summary.json", summary)
 
@@ -236,6 +250,8 @@ def main() -> None:
         parser.add_argument(f"--{flag}", type=Path, required=True)
     parser.add_argument("--blocks", type=int, default=6)
     parser.add_argument("--dataset", choices=("vanilla", "same-slots", "dense-pivot"), help="restrict adaptive release or cold diagnostics to one dataset")
+    parser.add_argument("--hosted-phase", choices=("triplet", "calibration", "treatment"), default="triplet")
+    parser.add_argument("--amplified", action="store_true", help="eight ordinary takes and 64 shift-click crafts per window")
     parser.add_argument("--hosted-cpu", type=int, help="hosted adaptive release: strict SMT transaction checks")
     parser.add_argument("--calibration-warmup", type=int, help="warmup windows per server in calibration mode")
     study = parser.add_mutually_exclusive_group()
@@ -256,20 +272,18 @@ def main() -> None:
         parser.error("mixed release supports built-in and same-slots only")
     if args.cold_only and args.dataset == "same-slots":
         parser.error("cold diagnostics support built-in and dense-pivot only")
+    if (args.hosted_phase != "triplet" or args.amplified) and (not args.adaptive_release or args.hosted_cpu is None):
+        parser.error("amplified/phased protocol requires hosted adaptive-release")
     if args.hosted_cpu is not None:
         if not (args.adaptive_release or args.cold_only) or args.blocks < 6:
             parser.error("--hosted-cpu requires adaptive-release or cold-only and at least six blocks")
         if len(cpu_thread_siblings(args.hosted_cpu)) != 2:
             parser.error("hosted release screen requires an exposed two-thread core")
-        if args.adaptive_release:
-            # Keep the target physical core out of the JVM's inherited worker
-            # affinity. Move only the server thread onto the measured CPU.
-            workers = sorted(os.sched_getaffinity(0) - set(cpu_thread_siblings(args.hosted_cpu)))
-            if len(workers) < 2:
-                parser.error("hosted release requires two worker CPUs outside the target core")
-            os.environ["MC_LAB_CPUS"] = ",".join(f"{cpu}-{cpu}" for cpu in workers)
-        else:
-            os.environ["MC_LAB_CPUS"] = f"{args.hosted_cpu}-{args.hosted_cpu}"
+        # Use the same separate worker placement for transaction and cold runs.
+        workers = sorted(os.sched_getaffinity(0) - set(cpu_thread_siblings(args.hosted_cpu)))
+        if len(workers) < 2:
+            parser.error("hosted study requires two worker CPUs outside the target core")
+        os.environ["MC_LAB_CPUS"] = ",".join(f"{cpu}-{cpu}" for cpu in workers)
     if args.calibration_warmup is not None and (not args.calibrate or args.calibration_warmup < 1):
         parser.error("--calibration-warmup requires --calibrate and a positive count")
     if args.lookup_probe:
@@ -291,7 +305,9 @@ def main() -> None:
     )
     diagnostic_arms = ("off", "combined-cache", "hash-tree-cache", "adaptive-cache")
     if args.mixed or args.adaptive_release or args.calibrate:
-        mixed_arms = ("off", "off-repeat", "adaptive-cache")
+        mixed_arms = {"triplet": ("off", "off-repeat", "adaptive-cache"),
+                      "calibration": ("off", "off-repeat"),
+                      "treatment": ("off", "adaptive-cache")}[args.hosted_phase]
         scenarios = (("vanilla", mixed_arms), ("same-slots", mixed_arms))
         diagnostic_arms = () if args.adaptive_release else ("adaptive-cache", "off")
     if args.calibrate:
@@ -312,6 +328,7 @@ def main() -> None:
                                 block=block, arm=arm, trials=4, warmup=0, diagnostic=True, cold=True)
                     if args.hosted_cpu is not None:
                         spec["diagnostic_hosted_cpu"] = args.hosted_cpu
+                        spec["worker_cpus"] = workers
                     runs.append(spec)
     for dataset, arms in scenarios:
         count = min(2, args.blocks) if dataset == "dense-pivot" else args.blocks
@@ -321,6 +338,8 @@ def main() -> None:
                             arm=arm, trials=4, diagnostic=False)
                 if args.mixed or args.adaptive_release or args.calibrate:
                     spec["mixed"] = True
+                    if args.amplified:
+                        spec["mixed_shift_count"] = 64
                 if args.adaptive_release:
                     spec.update(trials=8, warmup=6)
                     if args.hosted_cpu is not None:
@@ -348,12 +367,15 @@ def main() -> None:
         }
     if args.cold_only:
         plan["cold_diagnostics"] = True
+        if args.hosted_cpu is not None:
+            plan["cold_affinity"] = {"server_thread": [args.hosted_cpu], "worker_cpus": workers}
         plan["inputs"]["runner"] = sha256(Path(__file__))
     if args.hosted_cpu is not None and args.adaptive_release:
         plan["hosted_release_screen"] = {
             "cpu": args.hosted_cpu, "siblings": list(cpu_thread_siblings(args.hosted_cpu)),
             "inherited_worker_cpus": workers, "server_thread_affinity": [args.hosted_cpu],
             "required_blocks": args.blocks, "calibration_margin_percent": 3,
+            "phase": args.hosted_phase, "mixed_shift_count": 64 if args.amplified else 4,
             "quiet_busy_percent": 10, "quiet_pressure_percent": 5, "quiet_samples": 10,
             "max_wait_fraction": 0.25, "max_sibling_busy_percent": 15,
             "selection": "first 16 passing measured windows from 32 scheduled per JVM",
@@ -385,7 +407,7 @@ def main() -> None:
         elif spec.get("probe"):
             command.append("--lookup-probe")
         elif spec.get("mixed"):
-            command.append("--mixed-crafting")
+            command.extend(("--mixed-crafting", "--mixed-shift-count", str(spec.get("mixed_shift_count", 4))))
         elif spec["dataset"] == "vanilla":
             command.append("--four-slot-craft")
         if spec["diagnostic"]:
@@ -394,8 +416,7 @@ def main() -> None:
             command.append("--cold-diagnostic")
         if "hosted_cpu" in spec or "diagnostic_hosted_cpu" in spec:
             cpu = str(spec.get("hosted_cpu", spec.get("diagnostic_hosted_cpu")))
-            if "hosted_cpu" in spec:
-                command.append("--separate-transaction-workers")
+            command.append("--separate-transaction-workers")
             command.extend(("--transaction-quality-cpu", cpu, "--quiet-core-cpu", cpu,
                             "--quiet-core-busy-percent", "10", "--quiet-core-pressure", "5",
                             "--quiet-core-stable-samples", "10", "--quiet-timeout", "600",

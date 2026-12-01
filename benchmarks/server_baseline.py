@@ -175,7 +175,7 @@ def craft_stack(server: ServerProcess, player: InventoryClient, four_slots: bool
     return count
 
 
-def craft_mixed(server: ServerProcess, player: InventoryClient, batch: int) -> int:
+def craft_mixed(server: ServerProcess, player: InventoryClient, batch: int, shift_count: int = 4) -> int:
     """Take eight single results, then shift-click four results from a different recipe."""
     fill_crafting_slot(server, player, 1, "oak_log", 8, 4)
     for remaining in range(7, -1, -1):
@@ -189,7 +189,7 @@ def craft_mixed(server: ServerProcess, player: InventoryClient, batch: int) -> i
     reply = server.rcon(f"clear {player.name} minecraft:oak_planks")
     if not reply.startswith("Removed 32 "):
         raise RuntimeError(f"Unexpected ordinary crafting output: {reply}")
-    return 8 + craft_stack(server, player, four_slots=True, count=4)
+    return 8 + craft_stack(server, player, four_slots=True, count=shift_count)
 
 
 def check_remainders(server: ServerProcess, player: InventoryClient) -> None:
@@ -399,6 +399,7 @@ def measure(args) -> None:
                     "jvm_args": server.jvmOptions(), "seed": 4242, "profiled": args.profile, "lookup": args.lookup,
                     "cache_entries": args.cache_entries,
                     "batch_crafting": args.batch_crafting, "table_menu": args.table_craft,
+                    "mixed_shift_count": args.mixed_shift_count,
                     "lab": lab.as_dict(), "heap_diagnostic": args.heap_diagnostic}
         if quiet_gate is not None:
             metadata["quiet_host_gate"] = quiet_gate.as_dict()
@@ -504,7 +505,7 @@ def measure(args) -> None:
                 wait_limit = args.paired_max_wait_fraction if quality_cpu is not None else lab.max_wait_fraction()
                 with thread.window(max_wait_fraction=wait_limit) as window:
                     if args.mixed_crafting:
-                        crafted = craft_mixed(server, player, index)
+                        crafted = craft_mixed(server, player, index, args.mixed_shift_count)
                     elif dense_misses:
                         crafted = verify_dense_misses(player)
                     else:
@@ -602,7 +603,8 @@ def main() -> None:
     parser.add_argument("--four-slot-craft", action="store_true",
                         help="craft tables instead of planks on the built-in or mixed-slot pack")
     parser.add_argument("--table-craft", action="store_true", help="use a 3×3 crafting table menu")
-    parser.add_argument("--mixed-crafting", action="store_true", help="alternate ordinary clicks and short shift-click runs")
+    parser.add_argument("--mixed-crafting", action="store_true", help="alternate ordinary clicks and shift-click runs")
+    parser.add_argument("--mixed-shift-count", type=int, choices=(4, 64), default=4)
     parser.add_argument("--lookup-probe", action="store_true", help="measure direct lookups with the local probe JAR")
     parser.add_argument("--paired-trace", choices=("original", "alternating", "diverse"), default="original")
     parser.add_argument("--paired-lookup-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache"),
