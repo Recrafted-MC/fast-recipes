@@ -4,7 +4,7 @@ import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
 
 /** Server-thread-only diagnostic counters, outside the production artifact. */
-final class MenuTiming {
+public final class MenuTiming {
     private static final ThreadLocal<MenuTiming> ACTIVE = new ThreadLocal<>();
     private final ThreadMXBean bean;
     private long cpuStart, allocatedStart;
@@ -17,12 +17,12 @@ final class MenuTiming {
         bean.setThreadAllocatedMemoryEnabled(true);
     }
 
-    static void start() {
+    public static void start() {
         if (ACTIVE.get() != null) throw new IllegalStateException("Menu measurement already active");
         ACTIVE.set(new MenuTiming());
     }
 
-    static void enter() {
+    public static void enter() {
         var timing = ACTIVE.get();
         if (timing == null) return;
         if (timing.inClick) throw new IllegalStateException("Nested menu click");
@@ -31,7 +31,7 @@ final class MenuTiming {
         timing.cpuStart = timing.bean.getCurrentThreadCpuTime();
     }
 
-    static void exit() {
+    public static void exit() {
         var timing = ACTIVE.get();
         if (timing == null) return;
         long end = timing.bean.getCurrentThreadCpuTime();
@@ -45,7 +45,7 @@ final class MenuTiming {
         timing.inClick = false;
     }
 
-    static String finish() {
+    public static String finish() {
         var timing = ACTIVE.get();
         ACTIVE.remove();
         if (timing == null || timing.inClick || timing.clicks == 0) {

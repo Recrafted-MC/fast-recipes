@@ -104,7 +104,7 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as out:
               print(f"BENCHMARK_CPU={cpu}", file=out)
           PY
-      - name: Counterbalanced mixed crafting transactions (separate worker core)
+      - name: Counterbalanced instrumented menu transactions (separate worker core)
         shell: bash
         run: |
           set -euo pipefail
