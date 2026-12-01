@@ -901,9 +901,11 @@ Evidence artifacts: 15426766936, 15420719354, 15421378559, 15422766088
    CraftingMenu while running verified transactions. Require exact
    click counts. Six counterbalanced off/off-repeat/adaptive blocks
    measure both the outer transaction window and the inner menu work.
-   These instrumented runs are diagnostic only. The initial hook
-   was inaccessible from transformed classes; the companion timing
-   hooks are now public. Retry 46546301131.
+   These instrumented runs are diagnostic only. The first two attempts failed because the helper was inaccessible
+   from transformed classes and then because Mixin forbids direct
+   class loading from a defined mixin package (artifact 15438937090).
+   The public timing helper is now in a separate non-mixin package.
+   The new run requires live verification.
 3. Cold/reload repeat: six off/adaptive pairs per built-in and
    dense-pivot dataset, now with separate worker affinity. Retain
    both heap histograms, GC phase boundaries and the first exposure

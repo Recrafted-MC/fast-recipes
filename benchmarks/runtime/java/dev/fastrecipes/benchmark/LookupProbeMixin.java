@@ -1,5 +1,7 @@
 package dev.fastrecipes.benchmark;
 
+import dev.fastrecipes.probe.MenuTiming;
+
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.BoolArgumentType;

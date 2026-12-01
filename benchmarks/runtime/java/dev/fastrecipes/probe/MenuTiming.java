@@ -1,4 +1,4 @@
-package dev.fastrecipes.benchmark;
+package dev.fastrecipes.probe;
 
 import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;

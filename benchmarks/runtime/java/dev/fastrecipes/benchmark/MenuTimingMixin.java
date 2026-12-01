@@ -1,5 +1,7 @@
 package dev.fastrecipes.benchmark;
 
+import dev.fastrecipes.probe.MenuTiming;
+
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.InventoryMenu;
