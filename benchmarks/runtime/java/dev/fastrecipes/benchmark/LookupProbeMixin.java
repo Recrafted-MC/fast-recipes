@@ -52,7 +52,7 @@ abstract class LookupProbeMixin {
         var pair = Commands.literal("fastrecipes_lookup_pair")
                 .requires(source -> source.getEntity() == null);
         pair.then(Commands.argument("mode", com.mojang.brigadier.arguments.StringArgumentType.word())
-                .then(Commands.argument("repeats", IntegerArgumentType.integer(1, 1024))
+                .then(Commands.argument("repeats", IntegerArgumentType.integer(1, 16384))
                         .then(Commands.argument("candidateFirst", BoolArgumentType.bool())
                                 .executes(context -> fastrecipes$measurePair(context.getSource(),
                                         com.mojang.brigadier.arguments.StringArgumentType.getString(context, "mode"),
@@ -136,6 +136,9 @@ abstract class LookupProbeMixin {
     @Unique
     private static int fastrecipes$measurePair(CommandSourceStack source, String modeName, int repeats,
                                                 boolean candidateFirst, String trace, int capacity) {
+        if (!modeName.startsWith("combined-to-") && repeats > 1024) {
+            throw new IllegalArgumentException("Long probe windows are restricted to optimized-versus-optimized comparisons");
+        }
         Mode baselineMode = modeName.startsWith("combined-to-") ? Mode.COMBINED : Mode.OFF;
         String candidateName = modeName.startsWith("combined-to-") ? modeName.substring("combined-to-".length()) : modeName;
         Mode mode = Mode.parse(candidateName);

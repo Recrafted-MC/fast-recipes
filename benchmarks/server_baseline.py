@@ -285,7 +285,7 @@ def measure_paired_lookup_probe(server, lab: LabConfig, output: Path, args) -> N
     if args.dataset != "vanilla" and "file/fast-recipes-heavy" not in server.rcon("datapack list enabled"):
         raise RuntimeError("The heavy recipe pack is not enabled")
     thread = ServerThread.of(server.pid)
-    repeats = 1024 if args.dataset == "vanilla" else 128
+    repeats = 16384 if args.paired_lookup_mode.startswith("combined-to-") else (1024 if args.dataset == "vanilla" else 128)
     siblings = cpu_thread_siblings(args.server_thread_cpu)
     sibling_cpus = tuple(cpu for cpu in siblings if cpu != args.server_thread_cpu)
     with output.open("x", encoding="utf-8", buffering=1) as stream:
@@ -299,10 +299,18 @@ def measure_paired_lookup_probe(server, lab: LabConfig, output: Path, args) -> N
                     f"{args.paired_trace} {args.cache_entries}")
             sibling_after = read_cpu_counters(sibling_cpus) if sibling_cpus else {}
             end_epoch_ns = time.time_ns()
-            sibling_busy = cpu_busy_percent(sibling_before, sibling_after) if sibling_cpus else {}
-            max_sibling_busy = max(sibling_busy.values(), default=0.0)
+            sibling_error = None
+            try:
+                sibling_busy = cpu_busy_percent(sibling_before, sibling_after) if sibling_cpus else {}
+                max_sibling_busy = max(sibling_busy.values(), default=0.0)
+            except ValueError as error:
+                # /proc/stat is quantized; a short window may not advance.
+                # Preserve the sample, but never accept unobservable activity.
+                sibling_error = str(error)
+                max_sibling_busy = None
+            window.result["smt_sibling_counter_error"] = sibling_error
             window.result["smt_sibling_cpu_busy_percent"] = max_sibling_busy
-            window.result["quality_pass"] = (window.result["quality_pass"]
+            window.result["quality_pass"] = (window.result["quality_pass"] and max_sibling_busy is not None
                                               and max_sibling_busy <= args.smt_sibling_max_busy_percent)
             expected = (13 if args.paired_trace == "original" else 16) * repeats
             if (result["lookups_per_arm"] != expected or result["baseline_cpu_ns"] <= 0

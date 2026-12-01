@@ -173,7 +173,7 @@ def main() -> None:
     smt_sibling = next((cpu for cpu in siblings if cpu != args.benchmark_cpu), None)
     args.output.mkdir(parents=True, exist_ok=True)
     orders = balanced_orders(("baseline-first", "candidate-first"), args.blocks, args.seed)
-    repeats = 1024 if args.dataset == "vanilla" else 128
+    repeats = 16384 if args.candidate_mode.startswith("combined-to-") else (1024 if args.dataset == "vanilla" else 128)
     lookups = (13 if args.trace == "original" else 16) * repeats
     spec_runs = []
     for block, order in enumerate(orders):
@@ -224,6 +224,7 @@ def main() -> None:
         "perf_counters": {"cycles": "not enabled; checked separately and requires host permission",
                            "instructions": "not enabled; checked separately and requires host permission"},
         "lookups_per_arm_per_window": lookups,
+        "repeats_per_window": repeats,
         "inputs": inputs,
         "mc_lab": LabConfig.from_env(environ={**os.environ, "MC_LAB_CPUS": f"{args.benchmark_cpu}-{args.benchmark_cpu}"}).as_dict(),
         "runs": spec_runs,

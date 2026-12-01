@@ -107,7 +107,7 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as out:
               print(f"BENCHMARK_CPU={cpu}", file=out)
           PY
-      - name: Calibrate and compare on the same runner
+      - name: Calibrate and compare optimized arms with longer windows
         shell: bash
         run: |
           set -euo pipefail
