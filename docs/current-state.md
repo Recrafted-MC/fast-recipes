@@ -147,3 +147,14 @@ cgroup throttle qualification passed. The working-set matrix tests
 alternating and distinct grids at several cache capacities. Adaptive
 lookup and capacity changes remain opt-in pending release qualification.
 [Built-in hosted screening](research/R-006-decision.md#github-actions-built-in-paired-lookup-screening)
+
+
+The warmed working-set matrix established substantial lookup reductions
+for both the combined index and adaptive-cache. The hosted mixed
+transaction retry retained high host-quality pass rates but failed
+A/A precision and both release margins. The cold transaction pilot
+failed its wait criterion. Follow-up workflows now qualify amplified
+transactions, measure menu clicks separately, repeat cold diagnostics
+with separate workers and directly compare combined versus adaptive.
+No production switch has been promoted.
+[Qualification follow-up](research/R-006-decision.md#next-release-qualification-investigations)

@@ -300,3 +300,19 @@ host checks remain unchanged. At twelve JVMs the exact 90%-target
 median interval uses the third and tenth order statistics (96.142578%
 achieved central coverage). All observations remain in the report.
 Earlier six-JVM results are not pooled with the new run.
+
+
+### Targeted qualification follow-up
+
+The amplified crafting workflow uses a fixed twelve-pair A/A before
+twelve treatment pairs on each qualified runner. The linked decision
+is written only after both cgroup checks and matching input manifests.
+The companion menu diagnostic records actual crafting menu click CPU
+and allocations separately; it must not be treated as uninstrumented
+release evidence. The cold repeat uses the separate worker core.
+The direct combined/adaptive workflow uses twelve optimized-control
+JVMs and twelve treatment JVMs per trace/dataset, with 16,384 repeats
+per window to give Linux sibling counters time to advance. All
+unobservable sibling samples are rejected, not treated as zero.
+See [R-006](research/R-006-decision.md#next-release-qualification-investigations)
+for run references and the full decision boundaries.

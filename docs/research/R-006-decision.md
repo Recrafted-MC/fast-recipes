@@ -835,3 +835,103 @@ checks. Push execution targets only the incomplete built-in alternating
 cell; manual execution can select that cell or the full matrix.
 The existing successful six-JVM cells and the failed calibration remain
 separate historical evidence. No release settings change.
+
+
+## Working-set matrix and transaction/heap follow-up
+
+The three successful cells from run 46502078135 and the twelve-JVM
+built-in alternating retry (46510545035) establish reductions for
+the warmed traces below. Entries are median paired CPU reductions
+relative to off, not directly paired candidate-to-candidate effects.
+
+| Dataset / trace | Combined | Adaptive 1 | Adaptive 4 | Adaptive 16 |
+| --- | ---: | ---: | ---: | ---: |
+| Built-in alternating | 91.069% | 90.544% | 93.709% | 93.011% |
+| Built-in diverse | 84.794% | 87.339% | 85.394% | 91.744% |
+| Heavy alternating | 99.595% | 99.585% | 99.663% | 99.672% |
+| Heavy diverse | 99.769% | 99.770% | 99.743% | 99.853% |
+
+The twelve-JVM retry's A/A median was +1.366%, with an exact central
+96.143% interval of −2.025% to +2.501%. The ±3% gate passed with all
+valid JVM observations retained. The other cells retained their
+original six-JVM plans. Keep cache capacity one as a candidate,
+not an approved default. The combined index is now an explicit
+alternative candidate; capacity and indexing comparisons require
+direct paired estimates.
+
+The separate-worker transaction retry (46503372319) completed all 36
+JVMs with 1,150/1,152 scheduled windows passing. Nevertheless:
+
+| Dataset | Off-repeat vs. off | Adaptive vs. off |
+| --- | --- | --- |
+| Built-in | −2.88% [−11.20%, +24.87%] | +2.65% [−14.91%, +26.42%] |
+| Heavy | −0.42% [−32.60%, +27.07%] | −37.48% [−52.91%, +12.22%] |
+
+Neither identical-control precision gate nor either release bound was
+established. High host-quality pass rates do not demonstrate stable
+between-JVM measurement. The cold diagnostic (46502865397) recorded
+whole-server paired post-GC heap differences of +1.31 / −0.79 MiB
+(initial/reloaded) on built-in and +10.17 / +9.34 MiB on dense-pivot.
+All cold transaction windows failed the wait criterion under the
+whole-JVM single-CPU placement. Its descriptive timing differences
+are not qualified effects. The setup logs and heap histograms remain
+diagnostic observations, not retained-size attribution or ordinary
+GC behavior.
+
+Evidence artifacts: 15426766936, 15420719354, 15421378559, 15422766088
+(working sets); 15421147421, 15420083528 (transactions);
+15418289446, 15420746497 (cold/heap). Retain each campaign separately.
+
+## Next release qualification investigations
+
+1. Amplified mixed transactions: 8 ordinary result pickups and a
+   64-result shift-click (72 verified crafts/window). Use separate
+   server and worker affinities, 30 warmup windows, 32 scheduled
+   measured windows and the first 16 passing windows. Predeclare 12
+   counterbalanced fresh-server off/off-repeat pairs per dataset.
+   Proceed to 12 fresh off/adaptive pairs on that same runner only
+   after the exact ±3% A/A gate passes. Retain the calibration and
+   treatment manifests and cgroup snapshots. The linked release
+   decision uses the unchanged +3% built-in and −5% heavy CPU bounds.
+   This amplifies the recipe-related work but weights shift-clicks
+   more heavily than the earlier trace; it is not proof for all
+   gameplay workloads. Run 46546042380.
+2. Companion-only menu-click diagnostic: measure CPU and allocations
+   around AbstractContainerMenu.clicked for InventoryMenu and
+   CraftingMenu while running verified transactions. Require exact
+   click counts. Six counterbalanced off/off-repeat/adaptive blocks
+   measure both the outer transaction window and the inner menu work.
+   These instrumented runs are diagnostic only. The initial hook
+   was inaccessible from transformed classes; the companion timing
+   hooks are now public. Retry 46546301131.
+3. Cold/reload repeat: six off/adaptive pairs per built-in and
+   dense-pivot dataset, now with separate worker affinity. Retain
+   both heap histograms, GC phase boundaries and the first exposure
+   costs. Forced collection and setup logging remain separate from
+   uninstrumented release timing. Run 46546042370.
+4. Direct combined/adaptive comparison: use original, alternating
+   and diverse traces on each dataset. Twelve combined/combined
+   JVMs calibrate the optimized baseline, then twelve
+   combined/adaptive-capacity-one JVMs compare CPU and allocations
+   directly, within each JVM. The first short-window pilot
+   (46545926140) failed when /proc/stat did not advance for the
+   sibling CPU. The new protocol uses 16,384 repeats per arm per
+   window (rather than 128/1,024), retains invalid-counter samples
+   as quality failures, and keeps all numerical quality limits.
+   Retry 46546503050; do not pool across the window designs.
+
+The private representative stack uses a pinned aggregate, Fabric API
+and Fast Recipes revision, and verifies off, combined and adaptive
+component-sensitive recipe parity. Its amplified mixed trace includes
+eight packaged copper-shears crafts (80 total crafts per window) and
+twelve counterbalanced off/off-repeat/adaptive blocks. It is a
+native-registry transaction screen, not a diverse modpack workload
+distribution. The private workflow must be authorized independently;
+no private source, JAR or raw diagnostics belong in public artifacts.
+
+Default promotion is not automatic. Require qualified broad transaction
+evidence, parity, and acceptable initialization/retention for the chosen
+implementation. Direct comparison informs candidate selection but cannot
+substitute for an off-versus-selected-mode release gate. If combined
+wins, qualify it independently against off under the same margins.
+A larger capacity remains a separate decision. No new default is approved.
