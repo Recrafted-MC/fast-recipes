@@ -67,6 +67,16 @@ abstract class LookupProbeMixin {
                                                         com.mojang.brigadier.arguments.StringArgumentType.getString(context, "trace"),
                                                         IntegerArgumentType.getInteger(context, "capacity"))))))));
         getDispatcher().register(pair);
+        getDispatcher().register(Commands.literal("fastrecipes_menu_start")
+                .requires(source -> source.getEntity() == null)
+                .executes(context -> { MenuTiming.start(); return 1; }));
+        getDispatcher().register(Commands.literal("fastrecipes_menu_finish")
+                .requires(source -> source.getEntity() == null)
+                .executes(context -> {
+                    String result = MenuTiming.finish();
+                    context.getSource().sendSuccess(() -> Component.literal(result), false);
+                    return 1;
+                }));
     }
 
     @Unique

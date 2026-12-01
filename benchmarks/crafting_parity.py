@@ -259,7 +259,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ("install", "packets", "mod"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
-    parser.add_argument("--lookup", choices=("off", "adaptive-cache"), required=True)
+    parser.add_argument("--lookup", choices=("off", "combined", "adaptive-cache"), required=True)
     parser.add_argument("--extra-mod", action="append", type=Path, default=[])
     parser.add_argument("--recrafted", action="store_true", help="exercise Recrafted predicates and serializer")
     parser.add_argument("--batch-crafting", action="store_true")

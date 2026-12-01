@@ -192,6 +192,23 @@ def craft_mixed(server: ServerProcess, player: InventoryClient, batch: int, shif
     return 8 + craft_stack(server, player, four_slots=True, count=shift_count)
 
 
+def craft_recrafted_shears(server: ServerProcess, player: InventoryClient) -> int:
+    """Use the native packaged copper-shears recipe, not a synthetic overlap."""
+    for slot in (2, 3):
+        fill_crafting_slot(server, player, slot, "copper_ingot", 8, 1 if slot == 3 else 0)
+    updates = player.result_updates
+    player.click(0, 0, 1)
+    player.await_result(updates, 0)
+    item = "recrafted_armory:copper_shears"
+    reply = server.rcon(f"clear {player.name} {item} 0")
+    if not reply.startswith("Found 8 "):
+        raise RuntimeError(f"Unexpected packaged copper-shears output: {reply}")
+    reply = server.rcon(f"clear {player.name} {item}")
+    if not reply.startswith("Removed 8 "):
+        raise RuntimeError(f"Unexpected copper-shears removal: {reply}")
+    return 8
+
+
 def check_remainders(server: ServerProcess, player: InventoryClient) -> None:
     slots = player.four_slot_grid()
     for slot in slots:
@@ -400,6 +417,7 @@ def measure(args) -> None:
                     "cache_entries": args.cache_entries,
                     "batch_crafting": args.batch_crafting, "table_menu": args.table_craft,
                     "mixed_shift_count": args.mixed_shift_count,
+                    "menu_probe": args.menu_probe, "recrafted_mixed": args.recrafted_mixed,
                     "lab": lab.as_dict(), "heap_diagnostic": args.heap_diagnostic}
         if quiet_gate is not None:
             metadata["quiet_host_gate"] = quiet_gate.as_dict()
@@ -501,11 +519,15 @@ def measure(args) -> None:
         with (report / "windows.jsonl").open("w", encoding="utf-8", buffering=1) as output:
             for index in range(-args.warmup, args.trials):
                 updates = player.result_updates
+                if args.menu_probe:
+                    server.rcon("fastrecipes_menu_start")
                 sibling_before = read_cpu_counters(sibling_cpus) if sibling_cpus else None
                 wait_limit = args.paired_max_wait_fraction if quality_cpu is not None else lab.max_wait_fraction()
                 with thread.window(max_wait_fraction=wait_limit) as window:
                     if args.mixed_crafting:
                         crafted = craft_mixed(server, player, index, args.mixed_shift_count)
+                        if args.recrafted_mixed:
+                            crafted += craft_recrafted_shears(server, player)
                     elif dense_misses:
                         crafted = verify_dense_misses(player)
                     else:
@@ -517,8 +539,15 @@ def measure(args) -> None:
                     window.result["quality_pass"] = (window.result["quality_pass"] and
                         max(busy.values()) <= args.smt_sibling_max_busy_percent)
                 await_client_fence(server, player, index)
+                menu_result = server.rcon_json("fastrecipes_menu_finish") if args.menu_probe else {}
+                if args.menu_probe:
+                    expected_clicks = 18 if args.recrafted_mixed else 15
+                    if (menu_result["menu_clicks"] != expected_clicks or menu_result["menu_cpu_ns"] <= 0
+                            or menu_result["menu_allocated_bytes"] < 0):
+                        raise RuntimeError(f"Unexpected menu timing result: {menu_result}")
                 output.write(json.dumps({"batch": index, "crafts": crafted,
-                                         "result_updates": player.result_updates - updates, **window.result}) + "\n")
+                                         "result_updates": player.result_updates - updates,
+                                         **window.result, **menu_result}) + "\n")
         if args.batch_crafting:
             server.wait_for_log("Fast Recipes crafting (?:update|packet batching) experiment initialized", 5)
         if args.lookup != "off":
@@ -604,6 +633,8 @@ def main() -> None:
                         help="craft tables instead of planks on the built-in or mixed-slot pack")
     parser.add_argument("--table-craft", action="store_true", help="use a 3×3 crafting table menu")
     parser.add_argument("--mixed-crafting", action="store_true", help="alternate ordinary clicks and shift-click runs")
+    parser.add_argument("--menu-probe", action="store_true", help="measure menu-click CPU and allocation with the companion JAR")
+    parser.add_argument("--recrafted-mixed", action="store_true", help="append eight packaged Recrafted copper-shears crafts per mixed window")
     parser.add_argument("--mixed-shift-count", type=int, choices=(4, 64), default=4)
     parser.add_argument("--lookup-probe", action="store_true", help="measure direct lookups with the local probe JAR")
     parser.add_argument("--paired-trace", choices=("original", "alternating", "diverse"), default="original")
@@ -647,6 +678,8 @@ def main() -> None:
     if args.server_thread_cpu is not None and not ((args.lookup_probe and args.profile)
                                                    or args.paired_lookup_mode is not None):
         parser.error("--server-thread-cpu requires a profiled or paired lookup probe")
+    if (args.menu_probe or args.recrafted_mixed) and not args.mixed_crafting:
+        parser.error("menu or Recrafted diagnostics require mixed crafting")
     if args.cold_diagnostic and (not args.heap_diagnostic or args.warmup != 0 or args.lookup_probe):
         parser.error("cold diagnostics require heap diagnostics, zero warmup and transaction fixture")
     if args.separate_transaction_workers and args.transaction_quality_cpu is None:

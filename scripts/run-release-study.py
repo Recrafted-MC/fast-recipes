@@ -46,7 +46,7 @@ def collect(path: Path, spec: dict) -> dict:
     measured = [row for row in rows if row["batch"] >= 0]
     if len(measured) != spec["trials"]:
         raise RuntimeError(f"Incomplete windows under {path}")
-    expected = 0 if spec["dataset"] == "dense-pivot" else 8 + spec.get("mixed_shift_count", 4) if spec.get("mixed") else 64
+    expected = 0 if spec["dataset"] == "dense-pivot" else 8 + spec.get("mixed_shift_count", 4) + (8 if spec.get("recrafted_mixed") else 0) if spec.get("mixed") else 64
     if spec.get("probe"):
         if any(row["lookups"] <= 0 or row["cpu_ns"] <= 0 or row["allocated_bytes"] < 0 for row in rows):
             raise RuntimeError(f"Invalid lookup probe samples under {path}")
@@ -85,6 +85,12 @@ def collect(path: Path, spec: dict) -> dict:
         "result_path": str(path),
         "datapack_sha256": json.loads((path / "run.json").read_text())["datapack_sha256"],
     }
+    if spec.get("menu_probe"):
+        if any(row.get("menu_clicks") != (18 if spec.get("recrafted_mixed") else 15)
+               or row.get("menu_cpu_ns", 0) <= 0 or row.get("menu_allocated_bytes", -1) < 0 for row in rows):
+            raise RuntimeError(f"Invalid menu diagnostic samples under {path}")
+        for metric in ("menu_cpu_ns", "menu_allocated_bytes", "menu_clicks"):
+            result[metric] = median(row[metric] for row in measured)
     if spec.get("probe"):
         result["allocated_bytes_per_lookup"] = median(row["allocated_bytes"] / row["lookups"] for row in measured)
         result["lookups"] = sum(row["lookups"] for row in measured)
@@ -203,6 +209,15 @@ def summarize(output: Path, plan: dict) -> None:
                 "control": control,
                 "paired_deltas": delta,
             }
+            if plan.get("menu_diagnostic"):
+                for metric in ("menu_cpu_ns", "menu_allocated_bytes"):
+                    changes = [percent_change(block[arm][metric], block[control][metric])
+                               for block in full if block[control][metric] > 0]
+                    effects[dataset][arm][metric] = summarize_paired_changes(changes, confidence=0.90)
+                if arm == "off-repeat":
+                    effects[dataset][arm]["menu_cpu_precision"] = assess_paired_precision(
+                        [percent_change(block[arm]["menu_cpu_ns"], block[control]["menu_cpu_ns"]) for block in full],
+                        [3, 5], quality_pass=len(full) == plan["hosted_release_screen"]["required_blocks"])
             if arm == "adaptive-cache" and (gate := plan.get("gates", {}).get(dataset)):
                 quality_pass = all(run["quality_passes"] == run["windows"] for block in full for run in block.values())
                 release_gate = assess_margin(delta, gate, quality_pass)
@@ -218,6 +233,8 @@ def summarize(output: Path, plan: dict) -> None:
                         release_gate["identical_control_precision"] = precision
                         if precision["margin_decisions"]["3"] != "within_margin":
                             release_gate["decision"] = "calibration_unestablished"
+                if plan.get("menu_diagnostic"):
+                    release_gate["decision"] = "diagnostic_only"
                 effects[dataset][arm]["release_gate"] = release_gate
     summary = {"effects": effects, "diagnostics": diagnostics}
     if plan.get("cold_diagnostics"):
@@ -251,6 +268,8 @@ def main() -> None:
     parser.add_argument("--blocks", type=int, default=6)
     parser.add_argument("--dataset", choices=("vanilla", "same-slots", "dense-pivot"), help="restrict adaptive release or cold diagnostics to one dataset")
     parser.add_argument("--hosted-phase", choices=("triplet", "calibration", "treatment"), default="triplet")
+    parser.add_argument("--menu-probe", type=Path, help="companion JAR for diagnostic-only menu timing")
+    parser.add_argument("--recrafted-mixed", action="store_true", help="append native copper-shears transactions")
     parser.add_argument("--amplified", action="store_true", help="eight ordinary takes and 64 shift-click crafts per window")
     parser.add_argument("--hosted-cpu", type=int, help="hosted adaptive release: strict SMT transaction checks")
     parser.add_argument("--calibration-warmup", type=int, help="warmup windows per server in calibration mode")
@@ -272,6 +291,12 @@ def main() -> None:
         parser.error("mixed release supports built-in and same-slots only")
     if args.cold_only and args.dataset == "same-slots":
         parser.error("cold diagnostics support built-in and dense-pivot only")
+    if args.menu_probe:
+        if not args.adaptive_release or args.hosted_cpu is None or args.hosted_phase != "triplet":
+            parser.error("menu diagnostics require hosted triplet adaptive-release")
+        args.extra_mod.append(args.menu_probe)
+    if args.recrafted_mixed and (not args.adaptive_release or args.dataset != "vanilla" or not args.extra_mod):
+        parser.error("Recrafted transactions require native registry and extra mod JARs")
     if (args.hosted_phase != "triplet" or args.amplified) and (not args.adaptive_release or args.hosted_cpu is None):
         parser.error("amplified/phased protocol requires hosted adaptive-release")
     if args.hosted_cpu is not None:
@@ -340,6 +365,10 @@ def main() -> None:
                     spec["mixed"] = True
                     if args.amplified:
                         spec["mixed_shift_count"] = 64
+                    if args.menu_probe:
+                        spec["menu_probe"] = True
+                    if args.recrafted_mixed:
+                        spec["recrafted_mixed"] = True
                 if args.adaptive_release:
                     spec.update(trials=8, warmup=6)
                     if args.hosted_cpu is not None:
@@ -381,6 +410,10 @@ def main() -> None:
             "selection": "first 16 passing measured windows from 32 scheduled per JVM",
         }
         plan["inputs"]["mc_lab_host"] = sha256(ROOT.parent / "mc-tooling/mc-lab/mc_lab/host.py")
+    if args.menu_probe:
+        plan["menu_diagnostic"] = True
+    if args.recrafted_mixed:
+        plan["recrafted_native_trace"] = True
     if args.batching:
         plan["table_craft"] = True
     if args.extra_mod:
@@ -410,6 +443,10 @@ def main() -> None:
             command.extend(("--mixed-crafting", "--mixed-shift-count", str(spec.get("mixed_shift_count", 4))))
         elif spec["dataset"] == "vanilla":
             command.append("--four-slot-craft")
+        if spec.get("menu_probe"):
+            command.append("--menu-probe")
+        if spec.get("recrafted_mixed"):
+            command.append("--recrafted-mixed")
         if spec["diagnostic"]:
             command.append("--heap-diagnostic")
         if spec.get("cold"):
