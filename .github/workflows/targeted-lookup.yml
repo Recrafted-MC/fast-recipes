@@ -1,0 +1,185 @@
+name: Targeted capacity and alternating retry
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/targeted-lookup.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: targeted-lookup-screening
+  cancel-in-progress: false
+
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - {dataset: vanilla, trace: alternating, comparison: capacity, blocks: 12}
+          - {dataset: vanilla, trace: diverse, comparison: capacity, blocks: 12}
+          - {dataset: same-slots, trace: alternating, comparison: capacity, blocks: 12}
+          - {dataset: same-slots, trace: diverse, comparison: capacity, blocks: 12}
+          - {dataset: same-slots, trace: alternating, comparison: index, blocks: 16}
+    defaults:
+      run:
+        working-directory: fast-recipes
+    env:
+      DATASET: ${{ matrix.dataset }}
+      TRACE: ${{ matrix.trace }}
+      BLOCKS: ${{ matrix.blocks }}
+      COMPARISON: ${{ matrix.comparison }}
+      MC_TOOLING_SHA: b8f6dac58bfc32b828037e302e8ff5a96e09bcdb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: fast-recipes
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: qwasdf-1/mc-tooling
+          token: ${{ secrets.MC_TOOLING_TOKEN }}
+          ref: b8f6dac58bfc32b828037e302e8ff5a96e09bcdb
+          path: mc-tooling
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build mod and companion probe
+        run: ./gradlew build lookupProbeJar
+      - name: Prepare official Minecraft and Fabric server
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results/hosted run/smoke-install/mods
+          install_dir="$PWD/run/smoke-install"
+          server_jar="$install_dir/minecraft-server.jar"
+          cached_jar="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.3/minecraft-server.jar"
+          cp "$cached_jar" "$server_jar"
+          echo "d052f14d7a173734fba553711e5b570162e2f2a313267ee31a21b975a679be64  $server_jar" | sha256sum -c -
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/fabric-installer.jar" https://maven.fabricmc.net/net/fabricmc/fabric-installer/1.1.0/fabric-installer-1.1.0.jar
+          java -jar "$RUNNER_TEMP/fabric-installer.jar" server -dir "$install_dir" -mcversion 26.3 -loader 0.20.1
+          test -f "$install_dir/fabric-server-launch.jar"
+          printf 'serverJar=%s\n' "$server_jar" > "$install_dir/fabric-server-launcher.properties"
+          java -DbundlerMainClass=net.minecraft.data.Main -jar "$server_jar" --reports --output "$install_dir/reports" > results/hosted/packet-report.log 2>&1
+          test -s "$install_dir/reports/reports/packets.json"
+          sha256sum "$server_jar" "$RUNNER_TEMP/fabric-installer.jar" "$install_dir/fabric-server-launch.jar" "$install_dir/reports/reports/packets.json" > results/hosted/install-sha256.txt
+      - name: Qualify exposed CPU topology
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results/hosted
+          {
+            uname -a
+            lscpu || echo "lscpu unavailable"
+            grep Cpus_allowed_list /proc/self/status || echo "CPU affinity listing unavailable"
+            for path in /proc/pressure/cpu /proc/self/cgroup /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu.stat /proc/sys/kernel/sched_schedstats; do
+              echo "=== $path ==="
+              cat "$path" || echo "Unavailable: $path"
+            done
+            java -version
+            python3 --version
+            git -C ../mc-tooling rev-parse HEAD
+          } 2>&1 | tee results/hosted/host.txt
+          PYTHONPATH=../mc-tooling/mc-lab python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from mc_lab.host import cpu_thread_siblings, cpu_pressure_some_avg10
+          allowed = os.sched_getaffinity(0)
+          choices = [(cpu, cpu_thread_siblings(cpu)) for cpu in sorted(allowed)]
+          if cpu_pressure_some_avg10() is None:
+              raise SystemExit("CPU pressure is not observable")
+          print(f"Allowed CPUs: {sorted(allowed)}; exposed topology: {choices}", flush=True)
+          eligible = [(cpu, siblings) for cpu, siblings in choices if len(siblings) in (1, 2)]
+          if not eligible:
+              raise SystemExit("No supported exposed CPU topology")
+          cpu, siblings = max(eligible, key=lambda x: (len(x[1]), x[0]))
+          print(f"Selected CPU {cpu}, exposed siblings {siblings}", flush=True)
+          with Path("results/hosted/host.txt").open("a") as out:
+              print(f"Exposed topology: {choices}; selected {cpu}, siblings={siblings}", file=out)
+          with open(os.environ["GITHUB_ENV"], "a") as out:
+              print(f"BENCHMARK_CPU={cpu}", file=out)
+          PY
+      - name: Calibrate and compare optimized arms with longer windows
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          common=(
+            --install run/smoke-install
+            --packets run/smoke-install/reports/reports/packets.json
+            --mod "build/libs/fast-recipes-$version.jar"
+            --probe "build/benchmark-libs/fast-recipes-$version-lookup-probe.jar"
+            --dataset "$DATASET" --trace "$TRACE" --blocks "$BLOCKS" --trials 32 --valid-trials 16 --warmup 30
+            --benchmark-cpu "$BENCHMARK_CPU" --allow-single-thread-topology
+            --quiet-core-busy-percent 10 --quiet-core-pressure 5 --quiet-core-stable-samples 10
+            --sibling-max-busy-percent 15 --max-wait-fraction 0.25 --accept-eula
+          )
+          if [ "$COMPARISON" = index ]; then
+            aa_mode=combined-to-combined
+            cell=combined-to-adaptive-cache:1
+          else
+            aa_mode=adaptive-to-adaptive-cache
+            cell=adaptive-to-adaptive-cache:16
+          fi
+          python3 scripts/check-hosted-cgroup.py results/hosted/cgroup-before-aa.json
+          python3 scripts/run-paired-lookup-study.py results/hosted/aa "${common[@]}" --candidate-mode "$aa_mode" --capacity 1
+          python3 scripts/check-hosted-cgroup.py results/hosted/cgroup-after-aa.json --compare results/hosted/cgroup-before-aa.json
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          summary = json.loads(Path("results/hosted/aa/summary.json").read_text())
+          decision = summary["precision_pm3_pm5"]["margin_decisions"]["3"]
+          if summary["independent_jvms"] != int(os.environ["BLOCKS"]) or not summary["all_window_quality_passed"] or decision != "within_margin":
+              raise SystemExit(f"A/A precision unestablished: {decision}; skipping A/B")
+          PY
+          # Each cell is a separate within-JVM paired comparison. No concurrent
+          # JVMs on this runner. Retain phase-specific quality and allocation data.
+          for cell in "$cell"; do
+            mode=${cell%:*}
+            capacity=${cell#*:}
+            out="results/hosted/$mode-$capacity"
+            mkdir -p "$out"
+            python3 scripts/check-hosted-cgroup.py "$out/cgroup-before.json"
+            python3 scripts/run-paired-lookup-study.py "$out" "${common[@]}" --candidate-mode "$mode" --capacity "$capacity"
+            python3 scripts/check-hosted-cgroup.py "$out/cgroup-after.json" --compare "$out/cgroup-before.json"
+          done
+      - name: Report and preserve diagnostics
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p results/hosted
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              print(f"## {os.environ['DATASET']} / {os.environ['TRACE']}", file=out)
+              for p in sorted(Path("results/hosted").glob("*/summary.json")):
+                  s = json.loads(p.read_text())
+                  print(f"- {p.parent.name}: {s['independent_jvms']} JVMs; {s['paired_server_median_interval']}; all selected passed={s['all_window_quality_passed']}", file=out)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: targeted-lookup-${{ matrix.comparison }}-${{ matrix.dataset }}-${{ matrix.trace }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            fast-recipes/results/**/plan.json
+            fast-recipes/results/**/summary.json
+            fast-recipes/results/**/run.json
+            fast-recipes/results/**/windows.jsonl
+            fast-recipes/results/hosted/**
+            fast-recipes/run/smoke-install/sessions/*/console.log
+          if-no-files-found: warn
+          retention-days: 30

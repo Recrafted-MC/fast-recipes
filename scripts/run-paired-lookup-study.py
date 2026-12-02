@@ -66,7 +66,7 @@ def collect(log: Path, spec: dict, args) -> dict:
             or gate["stable_samples_required"] != args.quiet_core_stable_samples
             or gate["consecutive_quiet_samples"] < args.quiet_core_stable_samples):
         raise RuntimeError(f"Quiet-core gate missing or failed in {report}")
-    if metadata["paired_lookup_probe"].get("baseline_mode") != ("combined" if args.candidate_mode.startswith("combined-to-") else "off"):
+    if metadata["paired_lookup_probe"].get("baseline_mode") != ("combined" if args.candidate_mode.startswith("combined-to-") else "adaptive-cache" if args.candidate_mode.startswith("adaptive-to-") else "off"):
         raise RuntimeError(f"Probe baseline did not match plan in {report}")
     if metadata["paired_lookup_probe"].get("trace") != args.trace or metadata["paired_lookup_probe"].get("capacity") != args.capacity:
         raise RuntimeError(f"Probe workload or cache capacity did not match plan in {report}")
@@ -112,7 +112,7 @@ def summarize(output: Path, plan: dict, args) -> None:
         run["quality_passes"] == run["windows"] for run in runs)
     summary = {
         "candidate_mode": args.candidate_mode,
-        "baseline_mode": "combined" if args.candidate_mode.startswith("combined-to-") else "off",
+        "baseline_mode": "combined" if args.candidate_mode.startswith("combined-to-") else "adaptive-cache" if args.candidate_mode.startswith("adaptive-to-") else "off",
         "trace": args.trace,
         "capacity": args.capacity,
         "dataset": args.dataset,
@@ -133,7 +133,7 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     for flag in ("install", "packets", "mod", "probe"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
-    parser.add_argument("--candidate-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache"), default="off",
+    parser.add_argument("--candidate-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache", "adaptive-to-adaptive-cache"), default="off",
                         help="off runs an A/A precision pilot; adaptive-cache compares the index and cache")
     parser.add_argument("--trace", choices=("original", "alternating", "diverse"), default="original")
     parser.add_argument("--capacity", type=int, choices=range(1, 17), default=1)
@@ -173,7 +173,7 @@ def main() -> None:
     smt_sibling = next((cpu for cpu in siblings if cpu != args.benchmark_cpu), None)
     args.output.mkdir(parents=True, exist_ok=True)
     orders = balanced_orders(("baseline-first", "candidate-first"), args.blocks, args.seed)
-    repeats = 16384 if args.candidate_mode.startswith("combined-to-") else (1024 if args.dataset == "vanilla" else 128)
+    repeats = 16384 if args.candidate_mode.startswith(("combined-to-", "adaptive-to-")) else (1024 if args.dataset == "vanilla" else 128)
     lookups = (13 if args.trace == "original" else 16) * repeats
     spec_runs = []
     for block, order in enumerate(orders):
@@ -195,7 +195,7 @@ def main() -> None:
     plan = {
         "purpose": "Within-JVM paired A/A calibration before the same-server lookup comparison.",
         "candidate_mode": args.candidate_mode,
-        "baseline_mode": "combined" if args.candidate_mode.startswith("combined-to-") else "off",
+        "baseline_mode": "combined" if args.candidate_mode.startswith("combined-to-") else "adaptive-cache" if args.candidate_mode.startswith("adaptive-to-") else "off",
         "trace": args.trace,
         "capacity": args.capacity,
         "dataset": args.dataset,

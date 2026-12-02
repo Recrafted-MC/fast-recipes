@@ -138,11 +138,13 @@ abstract class LookupProbeMixin {
     @Unique
     private static int fastrecipes$measurePair(CommandSourceStack source, String modeName, int repeats,
                                                 boolean candidateFirst, String trace, int capacity) {
-        if (!modeName.startsWith("combined-to-") && repeats > 1024) {
+        if (!modeName.startsWith("combined-to-") && !modeName.startsWith("adaptive-to-") && repeats > 1024) {
             throw new IllegalArgumentException("Long probe windows are restricted to optimized-versus-optimized comparisons");
         }
-        Mode baselineMode = modeName.startsWith("combined-to-") ? Mode.COMBINED : Mode.OFF;
-        String candidateName = modeName.startsWith("combined-to-") ? modeName.substring("combined-to-".length()) : modeName;
+        Mode baselineMode = modeName.startsWith("combined-to-") ? Mode.COMBINED
+                : modeName.startsWith("adaptive-to-") ? Mode.ADAPTIVE_CACHE : Mode.OFF;
+        String candidateName = modeName.startsWith("combined-to-") ? modeName.substring("combined-to-".length())
+                : modeName.startsWith("adaptive-to-") ? modeName.substring("adaptive-to-".length()) : modeName;
         Mode mode = Mode.parse(candidateName);
         if (!mode.id().equals(candidateName) || (mode != Mode.OFF && mode != Mode.COMBINED
                 && mode != Mode.ADAPTIVE_CACHE && mode != Mode.HASH_TREE
@@ -215,7 +217,8 @@ abstract class LookupProbeMixin {
         private PairedLookup(RecipeManager manager, Mode baselineMode, Mode mode, String trace, int capacity) {
             RecipeMap map = ((RecipeManagerAccessor) manager).fastrecipes$getRecipeMap();
             List<RecipeHolder<CraftingRecipe>> ordered = List.copyOf(map.byType(RecipeType.CRAFTING));
-            baseline = new CraftingLookup<>(baselineMode, ordered, RecipeHolder::value);
+            baseline = new CraftingLookup<>(baselineMode, ordered, RecipeHolder::value,
+                    CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, 1);
             candidate = new CraftingLookup<>(mode, ordered, RecipeHolder::value,
                     CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, capacity);
             inputs = fastrecipes$inputs(trace);
