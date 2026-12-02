@@ -158,3 +158,13 @@ transactions, measure menu clicks separately, repeat cold diagnostics
 with separate workers and directly compare combined versus adaptive.
 No production switch has been promoted.
 [Qualification follow-up](research/R-006-decision.md#next-release-qualification-investigations)
+
+
+Direct paired comparison favors adaptive capacity one on four of five
+completed cells, but combined is faster on built-in alternating.
+The amplified A/A gates remain unestablished. Menu CPU reductions
+are strong diagnostic evidence, not release qualification. Targeted
+follow-ups now isolate result-taking, directly compare cache capacity,
+reproduce private correctness checks, and observe natural GC and
+repeated reloads. Keep production switches opt-in.
+[Targeted qualification](research/R-006-decision.md#targeted-december-qualification)

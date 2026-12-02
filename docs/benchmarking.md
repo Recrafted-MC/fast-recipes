@@ -316,3 +316,18 @@ per window to give Linux sibling counters time to advance. All
 unobservable sibling samples are rejected, not treated as zero.
 See [R-006](research/R-006-decision.md#next-release-qualification-investigations)
 for run references and the full decision boundaries.
+
+
+### Targeted December follow-up
+
+The staged crafting workflow times two result-taking subwindows within
+the broad 72-craft transaction, verifies all outputs, and calibrates
+the narrower endpoint before treatment. The capacity workflow directly
+pairs adaptive one against adaptive sixteen; the missing heavy
+alternating cell uses a separate 16-JVM protocol. The natural-GC
+workflow retains fixed exposure and three reload episodes per JVM
+without forced collection, with ZGC logs and phase markers. The
+private qualification independently runs capacity and full parity
+checks before any performance phase. See
+[R-006](research/R-006-decision.md#targeted-december-qualification)
+for assumptions, limitations and exact workflow references.

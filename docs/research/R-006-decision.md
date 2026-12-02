@@ -937,3 +937,96 @@ implementation. Direct comparison informs candidate selection but cannot
 substitute for an off-versus-selected-mode release gate. If combined
 wins, qualify it independently against off under the same margins.
 A larger capacity remains a separate decision. No new default is approved.
+
+
+## Completed direct comparison and menu diagnostics
+
+The longer-window direct combined/adaptive study
+([46546503050](https://github.com/qwasdf-1/fast-recipes/actions/runs/46546503050))
+completed five of six cells. Each completed A/B used twelve fresh
+JVMs, with an exact 96.143% central interval for paired median CPU
+change against combined. Negative changes favor adaptive capacity one.
+
+| Dataset / trace | Median | Interval |
+| --- | ---: | --- |
+| Built-in original | −24.762% | [−28.110%, −24.103%] |
+| Built-in alternating | +2.947% | [+1.748%, +4.407%] |
+| Built-in diverse | −11.178% | [−12.019%, −9.516%] |
+| Heavy original | −24.032% | [−25.053%, −22.664%] |
+| Heavy diverse | −11.777% | [−13.511%, −9.649%] |
+
+Heavy alternating stopped at calibration: +0.269% median,
+[−0.912%, +3.349%]. Adaptive's single-entry cache loses on built-in
+alternating; capacity one is not established as universally optimal.
+Evidence artifacts 15441523148, 15442681892, 15441604444, 15441523445,
+15443748974 and 15442733211 (failed A/A).
+
+The menu probe ([46546843920](https://github.com/qwasdf-1/fast-recipes/actions/runs/46546843920))
+completed both triplet datasets (18 independent JVMs each).
+Median actual-menu CPU change was −61.050% [−65.420%, −55.166%]
+on built-in and −89.291% [−92.120%, −83.494%] on heavy.
+The identical-control menu intervals were respectively
+[−11.453%, +10.603%] and [−22.796%, +7.237%], so neither meets the
+strict precision criterion. Broader transaction median changes were
+−1.004% [−12.309%, +12.380%] and −25.523% [−43.008%, −3.230%].
+Do not treat this instrumented endpoint as a release decision.
+Artifacts 15441056887 and 15440806523.
+
+The amplified calibration ([46546042380](https://github.com/qwasdf-1/fast-recipes/actions/runs/46546042380))
+completed 48 A/A JVMs across both datasets. The built-in interval
+[−6.609%, +10.254%] and heavy interval [−5.217%, +8.337%] both
+missed ±3%; no A/B proceeded. Artifacts 15441012228 and 15439857731.
+
+Corrected cold diagnostics
+([46546042370](https://github.com/qwasdf-1/fast-recipes/actions/runs/46546042370))
+replicated the whole-server dense retained-heap differences
+(+10.156 MiB initially, +10.301 MiB after one reload); built-in
+differences were −0.596 and +0.594 MiB. Some first exposure and
+reload windows remained unqualified. The post-GC histograms do not
+attribute exact retained sizes to the index and the GC logs include
+forced heap-inspection collections. Artifacts 15440265409, 15438813945.
+
+## Targeted December qualification
+
+* Private correctness: reproduce partial inventory capacity independently
+  twice in each mode, reverse mode order in the second round, and run
+  full parity independently for every mode. Record authoritative
+  inventory and exact command replies. Performance requires all nine
+  invocations to pass. Additional snapshots may perturb a timing-sensitive
+  failure; a passing rerun is not proof of root cause. Private logs
+  remain private.
+* [Staged transactions, 46825133447](https://github.com/qwasdf-1/fast-recipes/actions/runs/46825133447):
+  keep the broad window and separately time ordinary result takes/deposit
+  and the shift-click result take. Stage ingredients and validate counts
+  outside those subwindows. Twelve counterbalanced fresh-server pairs
+  calibrate the narrower sum before twelve treatment pairs. Retain the
+  outer and both subwindow records; require outer and subwindow quality
+  (sibling activity is observed over the outer window). This endpoint
+  still includes idle ticks and acknowledgement waits, and is diagnostic,
+  not an automatic substitute for the previous release gate.
+* [Direct capacity comparison and heavy alternating retry, 46824801387](https://github.com/qwasdf-1/fast-recipes/actions/runs/46824801387):
+  use adaptive capacity one as the baseline, calibrate capacity one
+  against itself, and compare capacity sixteen directly on alternating
+  and diverse traces in each dataset. Twelve JVMs per phase. Retry
+  only the missing heavy alternating combined/adaptive cell with
+  sixteen fresh JVMs per phase, retaining the same long windows and
+  ±3% calibration. No previous cells are pooled or discarded.
+* [Natural GC and repeated reloads, 46825368955](https://github.com/qwasdf-1/fast-recipes/actions/runs/46825368955):
+  six counterbalanced off/adaptive fresh-server pairs per built-in,
+  same-slots and dense-pivot dataset. Thirty warmups then 240 fixed
+  measured windows. The crafting fixtures verify 72 crafts per window;
+  dense-pivot verifies 32 invalid grid swaps. Use existing 2 GiB ZGC
+  heap and separate server/worker affinity. Do not force a collection
+  or take a heap histogram. Count completed natural collections in
+  the timestamped steady exposure, pause events and allocation stalls;
+  retain all windows and report quality rather than sampling only quiet
+  GC periods. Then perform three reloads and four checked exposures per
+  reload, preserving readiness timestamps and setup logs. Reload
+  observations within a JVM are dependent; do not count them as
+  independent replicates. The dense miss trace is diagnostic, not a
+  representative crafting distribution. Natural collections crossing
+  phase boundaries are classified by completion timestamp.
+
+These are predeclared diagnostic or candidate-selection studies.
+The ordinary +3% and heavy −5% broader transaction release bounds
+remain unchanged, and no production defaults have changed.
