@@ -441,8 +441,8 @@ def measure(args) -> None:
                            jvm_args=["-Xms2G", "-Xmx2G", *options["jvm_args"], f"-Dfastrecipes.lookup={args.lookup}",
                                      f"-Dfastrecipes.craftingCacheEntries={args.cache_entries}",
                                      f"-Dfastrecipes.batchCrafting={str(args.batch_crafting).lower()}",
-                                     f"-Dfastrecipes.measureSetup={str(args.heap_diagnostic).lower()}",
-                                     *(["-Xlog:gc*:file=gc.log:time,uptimemillis,level,tags"] if args.cold_diagnostic else [])])
+                                     f"-Dfastrecipes.measureSetup={str(args.heap_diagnostic or args.natural_gc).lower()}",
+                                     *(["-Xlog:gc*:file=gc.log:time,uptimemillis,level,tags:filecount=0"] if args.cold_diagnostic or args.natural_gc else [])])
     report = HERE.parent / "results" / session
     report.mkdir(parents=True)
     print(f"Results: {report}; console: {server.directory / 'console.log'}", flush=True)
@@ -467,6 +467,7 @@ def measure(args) -> None:
                     "mixed_shift_count": args.mixed_shift_count,
                     "menu_probe": args.menu_probe, "recrafted_mixed": args.recrafted_mixed,
                     "isolated_transactions": args.isolated_transactions,
+                    "natural_gc": args.natural_gc,
                     "lab": lab.as_dict(), "heap_diagnostic": args.heap_diagnostic}
         if quiet_gate is not None:
             metadata["quiet_host_gate"] = quiet_gate.as_dict()
@@ -567,6 +568,8 @@ def measure(args) -> None:
                 raise RuntimeError("Transaction screen requires one exposed SMT sibling")
         with (report / "windows.jsonl").open("w", encoding="utf-8", buffering=1) as output:
             for index in range(-args.warmup, args.trials):
+                if args.natural_gc and index == 0:
+                    phase_events.append({"phase": "steady-start", "epoch_ns": time.time_ns()})
                 updates = player.result_updates
                 if args.menu_probe:
                     server.rcon("fastrecipes_menu_start")
@@ -600,12 +603,48 @@ def measure(args) -> None:
                 output.write(json.dumps({"batch": index, "crafts": crafted,
                                          "result_updates": player.result_updates - updates,
                                          **window.result, **menu_result, **isolated}) + "\n")
+        if args.natural_gc:
+            phase_events.append({"phase": "steady-end", "epoch_ns": time.time_ns()})
         if args.batch_crafting:
             server.wait_for_log("Fast Recipes crafting (?:update|packet batching) experiment initialized", 5)
         if args.lookup != "off":
             server.wait_for_log(f"Fast Recipes recipe experiment initialized: {args.lookup}", 5)
         if args.profile:
             subprocess.run(["jcmd", str(server.pid), "JFR.stop", "name=recipe-baseline"], check=True)
+        if args.natural_gc:
+            # No explicit GC or heap histogram in this study. Reloads are
+            # separate episodes after the fixed steady exposure.
+            with (report / "natural-reloads.jsonl").open("x", encoding="utf-8") as reload_output:
+                for generation in range(1, 4):
+                    started = time.time_ns()
+                    start_line = len(server.lines)
+                    server.rcon("reload")
+                    server.wait_for_log(r"Loaded \d+ advancements", 45, start=start_line)
+                    await_client_fence(server, player, f"natural-reload-{generation}-ready")
+                    ready = time.time_ns()
+                    for exposure in range(4):
+                        before = read_cpu_counters(sibling_cpus)
+                        with thread.window(max_wait_fraction=args.paired_max_wait_fraction) as sample:
+                            if dense_misses:
+                                crafts = verify_dense_misses(player)
+                            else:
+                                crafts = craft_mixed(server, player, f"natural-{generation}-{exposure}", args.mixed_shift_count)
+                        try:
+                            busy = max(cpu_busy_percent(before, read_cpu_counters(sibling_cpus)).values())
+                        except ValueError:
+                            busy = None
+                        sample.result["smt_sibling_cpu_busy_percent"] = busy
+                        sample.result["quality_pass"] = (sample.result["quality_pass"] and busy is not None
+                                                         and busy <= args.smt_sibling_max_busy_percent)
+                        await_client_fence(server, player, f"natural-reload-{generation}-{exposure}")
+                        reload_output.write(json.dumps({"generation": generation, "exposure": exposure,
+                                                        "reload_start_epoch_ns": started,
+                                                        "reload_ready_epoch_ns": ready,
+                                                        "crafts": crafts, **sample.result}) + "\n")
+                        reload_output.flush()
+            (report / "phase-events.json").write_text(json.dumps(phase_events, indent=2) + "\n")
+            (report / "setup.log").write_text("\n".join(line for line in server.lines
+                if "Fast Recipes setup" in line) + "\n", encoding="utf-8")
         if args.heap_diagnostic:
             for generation in ("initial", "reloaded"):
                 if args.cold_diagnostic:
@@ -660,6 +699,8 @@ def measure(args) -> None:
         finally:
             if server.running:
                 server.kill()
+            if args.natural_gc and (server.directory / "gc.log").is_file():
+                shutil.copy2(server.directory / "gc.log", report / "gc.log")
 
 
     if args.cold_diagnostic:
@@ -707,6 +748,7 @@ def main() -> None:
     parser.add_argument("--cache-entries", type=int, choices=range(1, 17), default=1)
     parser.add_argument("--check-remainders", action="store_true")
     parser.add_argument("--heap-diagnostic", action="store_true")
+    parser.add_argument("--natural-gc", action="store_true", help="steady crafting or dense misses, natural GC logs, three subsequent reloads")
     parser.add_argument("--cold-diagnostic", action="store_true", help="record first exposure, matched reload exposure and GC logs separately")
     parser.add_argument("--profile", action="store_true", help="keep a separate JFR diagnostic recording")
     parser.add_argument("--transaction-quality-cpu", type=int, help="require pinned server thread and qualify SMT activity during transactions")
@@ -735,6 +777,9 @@ def main() -> None:
         parser.error("isolated transaction windows require the stock mixed fixture without menu instrumentation")
     if (args.menu_probe or args.recrafted_mixed) and not args.mixed_crafting:
         parser.error("menu or Recrafted diagnostics require mixed crafting")
+    if args.natural_gc and (args.heap_diagnostic or args.lookup_probe or args.transaction_quality_cpu is None
+                            or not (args.mixed_crafting or args.dataset == "dense-pivot")):
+        parser.error("natural GC requires hosted mixed/dense transactions without heap inspection")
     if args.cold_diagnostic and (not args.heap_diagnostic or args.warmup != 0 or args.lookup_probe):
         parser.error("cold diagnostics require heap diagnostics, zero warmup and transaction fixture")
     if args.separate_transaction_workers and args.transaction_quality_cpu is None:

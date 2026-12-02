@@ -3,6 +3,7 @@
 
 import argparse
 from collections import defaultdict
+from datetime import datetime
 from hashlib import file_digest
 import json
 import os
@@ -39,6 +40,52 @@ def save(path: Path, data) -> None:
     temp = path.with_suffix(".tmp")
     temp.write_text(json.dumps(data, indent=2) + "\n")
     temp.replace(path)
+
+
+def natural_gc_summary(path: Path, spec: dict, rows: list) -> dict:
+    events = json.loads((path / "phase-events.json").read_text())
+    bounds = {event["phase"]: event["epoch_ns"] for event in events}
+    start, end = bounds["steady-start"], bounds["steady-end"]
+    if end <= start:
+        raise RuntimeError("Invalid natural GC phase bounds")
+    log = (path / "gc.log").read_text()
+    if "Using The Z Garbage Collector" not in log:
+        raise RuntimeError("Expected ZGC log")
+    cycles, pauses, stalls = [], [], []
+    for line in log.splitlines():
+        stamp = re.match(r"^\[([^\]]+)\]", line)
+        if not stamp:
+            continue
+        when = int(datetime.fromisoformat(stamp[1]).timestamp() * 1_000_000_000)
+        if not start <= when <= end:
+            continue
+        cycle = re.search(r"\[gc\s*\] GC\((\d+)\) (Minor|Major) Collection \(([^)]*)\).*?->.*? ([\d.]+)s$", line)
+        pause = re.search(r"\[gc,phases\s*\] GC\(\d+\).*?Pause .*? ([\d.]+)ms$", line)
+        stall = re.search(r"Allocation Stall.*? ([\d.]+)ms$", line)
+        if cycle:
+            cycles.append({"id": int(cycle[1]), "kind": cycle[2], "cause": cycle[3], "duration_s": float(cycle[4])})
+        if pause:
+            pauses.append(float(pause[1]))
+        if stall:
+            stalls.append(float(stall[1]))
+    if len({cycle["id"] for cycle in cycles}) != len(cycles):
+        raise RuntimeError("Duplicate completed GC cycles")
+    if any("Heap Inspection" in cycle["cause"] for cycle in cycles):
+        raise RuntimeError("Unexpected heap-inspection GC during natural exposure")
+    reloads = [json.loads(line) for line in (path / "natural-reloads.jsonl").read_text().splitlines()]
+    expected = 0 if spec["dataset"] == "dense-pivot" else 72
+    if [(row["generation"], row["exposure"]) for row in reloads] != [(g, e) for g in range(1, 4) for e in range(4)] or any(
+            row["crafts"] != expected for row in reloads):
+        raise RuntimeError("Incomplete or incorrect natural reload transactions")
+    elapsed = (end - start) / 1e9
+    return {"steady_seconds": elapsed, "completed_cycles": cycles, "cycles_per_minute": len(cycles) * 60 / elapsed,
+            "pause_count": len(pauses), "pause_total_ms": sum(pauses), "pause_max_ms": max(pauses, default=0),
+            "allocation_stalls_ms": stalls, "measured_windows": len(rows),
+            "steady_work_units": len(rows) * (32 if expected == 0 else expected),
+            "steady_work_unit": "invalid grid swaps" if expected == 0 else "crafts",
+            "cycles_per_1000_work_units": len(cycles) * 1000 / (len(rows) * (32 if expected == 0 else expected)),
+            "steady_quality_passing_windows": sum(row["quality_pass"] for row in rows),
+            "reloads": reloads, "setup": (path / "setup.log").read_text().splitlines()}
 
 
 def collect(path: Path, spec: dict) -> dict:
@@ -120,6 +167,13 @@ def collect(path: Path, spec: dict) -> dict:
             contents = (path / f"heap-{stage}.txt").read_text()
             result[f"live_heap_{stage}_bytes"] = int(re.search(r"^Total\s+\d+\s+(\d+)", contents, re.M)[1])
         result["setup"] = (path / "setup.log").read_text().splitlines()
+    if spec.get("natural_gc"):
+        meta = json.loads((path / "run.json").read_text())
+        if (not meta.get("natural_gc") or meta.get("observed_transaction_affinity") != {"server_thread": [spec["diagnostic_hosted_cpu"]], "jvm_leader": spec["worker_cpus"]} or not meta.get("quiet_core_gate", {}).get("quiet")):
+            raise RuntimeError(f"Natural GC affinity or gate mismatch under {path}")
+        if [row["batch"] for row in rows] != list(range(-spec["warmup"], spec["trials"])) or any(row["crafts"] != expected for row in rows):
+            raise RuntimeError("Incomplete steady GC exposure")
+        result["natural_gc"] = natural_gc_summary(path, spec, attempted)
     if spec.get("cold"):
         reload_rows = [json.loads(line) for line in (path / "reload-windows.jsonl").read_text().splitlines()]
         if len(reload_rows) != spec["trials"] or any(row["crafts"] != expected for row in reload_rows):
@@ -188,7 +242,7 @@ def summarize(output: Path, plan: dict) -> None:
         checkpoint = output / (spec["id"] + ".json")
         if checkpoint.exists():
             result = json.loads(checkpoint.read_text())
-            if spec["diagnostic"]:
+            if spec["diagnostic"] or spec.get("natural_gc"):
                 diagnostics[spec["id"]] = result
             else:
                 blocks[spec["dataset"]][spec["block"]][spec["arm"]] = result
@@ -272,6 +326,18 @@ def summarize(output: Path, plan: dict) -> None:
                 arm["quality_passes"] == arm["windows"] == arm["reloaded_quality_passes"]
                 for block in complete for arm in block.values())
         summary["cold_diagnostics"] = cold
+    if plan.get("natural_gc"):
+        grouped = defaultdict(lambda: defaultdict(dict))
+        for spec in plan["runs"]:
+            if spec["id"] in diagnostics:
+                grouped[spec["dataset"]][spec["block"]][spec["arm"]] = diagnostics[spec["id"]]["natural_gc"]
+        summary["natural_gc"] = {}
+        for dataset, blocks in grouped.items():
+            complete = [block for block in blocks.values() if set(block) == {"off", "adaptive-cache"}]
+            summary["natural_gc"][dataset] = {"complete_pairs": len(complete), "diagnostic_only": True}
+            for metric in ("cycles_per_minute", "cycles_per_1000_work_units", "pause_total_ms", "pause_max_ms"):
+                differences = [block["adaptive-cache"][metric] - block["off"][metric] for block in complete]
+                summary["natural_gc"][dataset][metric] = {"candidate_minus_off": differences, "median_difference": median(differences) if differences else None}
     if "calibration_margins_percent" in plan or plan.get("hosted_release_screen", {}).get("phase") == "calibration":
         summary["calibration"] = calibration
     if plan.get("isolated_transactions"):
@@ -298,6 +364,7 @@ def main() -> None:
     study.add_argument("--adaptive-release", action="store_true", help="apply the ordinary and heavy crafting CPU gates")
     study.add_argument("--calibrate", action="store_true", help="compare identical mixed crafting controls")
     study.add_argument("--batching", action="store_true", help="compare repeated adaptive controls and 3×3 batching")
+    study.add_argument("--natural-gc", action="store_true", help="sustained natural GC exposure and repeated reload diagnostics")
     study.add_argument("--cold-only", action="store_true", help="replicated first-use, reload, heap and GC diagnostics")
     parser.add_argument("--extra-mod", action="append", type=Path, default=[])
     parser.add_argument("--lookup-probe", type=Path, help="run calibration with the local server lookup probe JAR")
@@ -305,7 +372,9 @@ def main() -> None:
     args = parser.parse_args()
     if args.blocks < 1:
         parser.error("--blocks must be at least one")
-    if args.dataset and not (args.adaptive_release or args.cold_only):
+    if args.natural_gc and args.hosted_cpu is None:
+        parser.error("natural GC requires hosted CPU qualification")
+    if args.dataset and not (args.adaptive_release or args.cold_only or args.natural_gc):
         parser.error("--dataset requires adaptive-release or cold-only")
     if args.adaptive_release and args.dataset == "dense-pivot":
         parser.error("mixed release supports built-in and same-slots only")
@@ -322,7 +391,7 @@ def main() -> None:
     if (args.hosted_phase != "triplet" or args.amplified) and (not args.adaptive_release or args.hosted_cpu is None):
         parser.error("amplified/phased protocol requires hosted adaptive-release")
     if args.hosted_cpu is not None:
-        if not (args.adaptive_release or args.cold_only) or args.blocks < 6:
+        if not (args.adaptive_release or args.cold_only or args.natural_gc) or args.blocks < 6:
             parser.error("--hosted-cpu requires adaptive-release or cold-only and at least six blocks")
         if len(cpu_thread_siblings(args.hosted_cpu)) != 2:
             parser.error("hosted release screen requires an exposed two-thread core")
@@ -365,6 +434,16 @@ def main() -> None:
         diagnostic_arms = ()
     if args.dataset:
         scenarios = tuple((dataset, arms) for dataset, arms in scenarios if dataset == args.dataset)
+    if args.natural_gc:
+        scenarios = ()
+        diagnostic_arms = ()
+        for dataset in ([args.dataset] if args.dataset else ["vanilla", "same-slots", "dense-pivot"]):
+            for block, order in enumerate(balanced_orders(("off", "adaptive-cache"), args.blocks, 263)):
+                for arm in order:
+                    runs.append(dict(id=f"natural-{dataset}-{block:02d}-{arm}", dataset=dataset, block=block,
+                                     arm=arm, trials=240, warmup=30, diagnostic=False, natural_gc=True,
+                                     mixed=dataset != "dense-pivot", mixed_shift_count=64,
+                                     diagnostic_hosted_cpu=args.hosted_cpu, worker_cpus=workers))
     if args.cold_only:
         scenarios = ()
         diagnostic_arms = ()
@@ -418,6 +497,11 @@ def main() -> None:
             "vanilla": {"kind": "non_inferiority", "max_cpu_change_percent": 3},
             "same-slots": {"kind": "minimum_gain", "max_cpu_change_percent": -5},
         }
+    if args.natural_gc:
+        plan["natural_gc"] = True
+        plan["inputs"]["runner"] = sha256(Path(__file__))
+        plan["natural_gc_protocol"] = {"warmup_windows": 30, "measured_windows": 240, "reloads": 3,
+                                       "exposures_per_reload": 4, "worker_cpus": workers, "server_thread": [args.hosted_cpu]}
     if args.cold_only:
         plan["cold_diagnostics"] = True
         if args.hosted_cpu is not None:
@@ -479,6 +563,8 @@ def main() -> None:
             command.append("--heap-diagnostic")
         if spec.get("cold"):
             command.append("--cold-diagnostic")
+        if spec.get("natural_gc"):
+            command.append("--natural-gc")
         if "hosted_cpu" in spec or "diagnostic_hosted_cpu" in spec:
             cpu = str(spec.get("hosted_cpu", spec.get("diagnostic_hosted_cpu")))
             command.append("--separate-transaction-workers")
