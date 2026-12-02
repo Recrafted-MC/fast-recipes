@@ -192,6 +192,46 @@ def craft_mixed(server: ServerProcess, player: InventoryClient, batch: int, shif
     return 8 + craft_stack(server, player, four_slots=True, count=shift_count)
 
 
+def craft_mixed_isolated(server, player, batch, shift_count, thread, wait_limit):
+    """Time actual result-taking phases, with staging and validation outside.
+    The outer window still measures the entire original transaction.
+    """
+    fill_crafting_slot(server, player, 1, "oak_log", 8, 4)
+    with thread.window(max_wait_fraction=wait_limit) as ordinary:
+        for remaining in range(7, -1, -1):
+            updates = player.result_updates
+            player.click(0, 0, 0)
+            player.await_result(updates, 4 if remaining else 0)
+        player.click(9, 0, 0)
+        marker = f"fast-recipes-mixed-{batch}-deposit"
+        player.command(f"tellraw {player.name} " + json.dumps({"text": marker}))
+        player.wait_for_message(marker, 10)
+    reply = server.rcon(f"clear {player.name} minecraft:oak_planks")
+    if not reply.startswith("Removed 32 "):
+        raise RuntimeError(f"Unexpected ordinary crafting output: {reply}")
+
+    slots = player.four_slot_grid()
+    for slot in slots:
+        fill_crafting_slot(server, player, slot, "oak_planks", shift_count, 1 if slot == slots[-1] else None)
+    with thread.window(max_wait_fraction=wait_limit) as shift:
+        updates = player.result_updates
+        player.click(0, 0, 1)
+        player.await_result(updates, 0)
+    reply = server.rcon(f"clear {player.name} minecraft:crafting_table 0")
+    if not reply.startswith(f"Found {shift_count} "):
+        raise RuntimeError(f"Unexpected crafting output: {reply}")
+    reply = server.rcon(f"clear {player.name} minecraft:crafting_table")
+    if not reply.startswith(f"Removed {shift_count} "):
+        raise RuntimeError(f"Unexpected cleared output: {reply}")
+    segments = {"ordinary": ordinary.result, "shift": shift.result}
+    return 8 + shift_count, {
+        "isolated_segments": segments,
+        "isolated_cpu_ns": sum(segment["cpu_ns"] for segment in segments.values()),
+        "isolated_wall_ns": sum(segment["wall_ns"] for segment in segments.values()),
+        "isolated_quality_pass": all(segment["quality_pass"] for segment in segments.values()),
+    }
+
+
 def craft_recrafted_shears(server: ServerProcess, player: InventoryClient) -> int:
     """Use the native packaged copper-shears recipe, not a synthetic overlap."""
     for slot in (2, 3):
@@ -426,6 +466,7 @@ def measure(args) -> None:
                     "batch_crafting": args.batch_crafting, "table_menu": args.table_craft,
                     "mixed_shift_count": args.mixed_shift_count,
                     "menu_probe": args.menu_probe, "recrafted_mixed": args.recrafted_mixed,
+                    "isolated_transactions": args.isolated_transactions,
                     "lab": lab.as_dict(), "heap_diagnostic": args.heap_diagnostic}
         if quiet_gate is not None:
             metadata["quiet_host_gate"] = quiet_gate.as_dict()
@@ -531,8 +572,11 @@ def measure(args) -> None:
                     server.rcon("fastrecipes_menu_start")
                 sibling_before = read_cpu_counters(sibling_cpus) if sibling_cpus else None
                 wait_limit = args.paired_max_wait_fraction if quality_cpu is not None else lab.max_wait_fraction()
+                isolated = {}
                 with thread.window(max_wait_fraction=wait_limit) as window:
-                    if args.mixed_crafting:
+                    if args.isolated_transactions:
+                        crafted, isolated = craft_mixed_isolated(server, player, index, args.mixed_shift_count, thread, wait_limit)
+                    elif args.mixed_crafting:
                         crafted = craft_mixed(server, player, index, args.mixed_shift_count)
                         if args.recrafted_mixed:
                             crafted += craft_recrafted_shears(server, player)
@@ -555,7 +599,7 @@ def measure(args) -> None:
                         raise RuntimeError(f"Unexpected menu timing result: {menu_result}")
                 output.write(json.dumps({"batch": index, "crafts": crafted,
                                          "result_updates": player.result_updates - updates,
-                                         **window.result, **menu_result}) + "\n")
+                                         **window.result, **menu_result, **isolated}) + "\n")
         if args.batch_crafting:
             server.wait_for_log("Fast Recipes crafting (?:update|packet batching) experiment initialized", 5)
         if args.lookup != "off":
@@ -641,6 +685,7 @@ def main() -> None:
                         help="craft tables instead of planks on the built-in or mixed-slot pack")
     parser.add_argument("--table-craft", action="store_true", help="use a 3×3 crafting table menu")
     parser.add_argument("--mixed-crafting", action="store_true", help="alternate ordinary clicks and shift-click runs")
+    parser.add_argument("--isolated-transactions", action="store_true", help="also time result-taking phases with staging outside")
     parser.add_argument("--menu-probe", action="store_true", help="measure menu-click CPU and allocation with the companion JAR")
     parser.add_argument("--recrafted-mixed", action="store_true", help="append eight packaged Recrafted copper-shears crafts per mixed window")
     parser.add_argument("--mixed-shift-count", type=int, choices=(4, 64), default=4)
@@ -686,6 +731,8 @@ def main() -> None:
     if args.server_thread_cpu is not None and not ((args.lookup_probe and args.profile)
                                                    or args.paired_lookup_mode is not None):
         parser.error("--server-thread-cpu requires a profiled or paired lookup probe")
+    if args.isolated_transactions and (not args.mixed_crafting or args.menu_probe or args.recrafted_mixed):
+        parser.error("isolated transaction windows require the stock mixed fixture without menu instrumentation")
     if (args.menu_probe or args.recrafted_mixed) and not args.mixed_crafting:
         parser.error("menu or Recrafted diagnostics require mixed crafting")
     if args.cold_diagnostic and (not args.heap_diagnostic or args.warmup != 0 or args.lookup_probe):

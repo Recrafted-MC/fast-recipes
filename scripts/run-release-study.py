@@ -71,7 +71,10 @@ def collect(path: Path, spec: dict) -> dict:
             raise RuntimeError(f"Incorrect warmup or measured crafts under {path}")
         if any("smt_sibling_cpu_busy_percent" not in row or row["max_wait_fraction"] != 0.25 for row in rows):
             raise RuntimeError(f"Missing transaction host diagnostics under {path}")
-        measured = [row for row in attempted if row["quality_pass"]][:spec["valid_trials"]]
+        if spec.get("isolated_transactions"):
+            if any(row.get("isolated_cpu_ns", 0) <= 0 or set(row.get("isolated_segments", {})) != {"ordinary", "shift"} for row in rows):
+                raise RuntimeError(f"Missing isolated timing samples under {path}")
+        measured = [row for row in attempted if row["quality_pass"] and (not spec.get("isolated_transactions") or row["isolated_quality_pass"])][:spec["valid_trials"]]
         if len(measured) != spec["valid_trials"]:
             raise RuntimeError(f"Insufficient passing transaction windows under {path}")
     result = {
@@ -85,6 +88,11 @@ def collect(path: Path, spec: dict) -> dict:
         "result_path": str(path),
         "datapack_sha256": json.loads((path / "run.json").read_text())["datapack_sha256"],
     }
+    if spec.get("isolated_transactions"):
+        result["isolated_cpu_ns"] = median(row["isolated_cpu_ns"] for row in measured)
+        result["isolated_rejected_windows"] = sum(not row["isolated_quality_pass"] for row in attempted)
+        for segment in ("ordinary", "shift"):
+            result[f"{segment}_cpu_ns"] = median(row["isolated_segments"][segment]["cpu_ns"] for row in measured)
     if spec.get("menu_probe"):
         if any(row.get("menu_clicks") != (18 if spec.get("recrafted_mixed") else 15)
                or row.get("menu_cpu_ns", 0) <= 0 or row.get("menu_allocated_bytes", -1) < 0 for row in rows):
@@ -187,6 +195,7 @@ def summarize(output: Path, plan: dict) -> None:
 
     effects = {}
     calibration = {}
+    isolated_calibration = {}
     for dataset, dataset_blocks in blocks.items():
         expected = {spec["arm"] for spec in plan["runs"] if spec["dataset"] == dataset and not spec["diagnostic"]}
         full = [arms for arms in dataset_blocks.values() if set(arms) == expected]
@@ -200,6 +209,10 @@ def summarize(output: Path, plan: dict) -> None:
             quality = len(full) == plan["hosted_release_screen"]["required_blocks"] and all(
                 run["quality_passes"] == run["windows"] for block in full for run in block.values())
             calibration[dataset] = assess_paired_precision(aa, [3, 5], quality_pass=quality)
+            if plan.get("isolated_transactions"):
+                isolated_calibration[dataset] = assess_paired_precision(
+                    [percent_change(block["off-repeat"]["isolated_cpu_ns"], block["off"]["isolated_cpu_ns"]) for block in full],
+                    [3, 5], quality_pass=quality)
         baseline = "adaptive-cache" if plan.get("table_craft") else "off"
         for arm in sorted(expected - {baseline}):
             control = "adaptive-cache" if arm in ("adaptive-batch", "adaptive-repeat") else "off"
@@ -209,6 +222,10 @@ def summarize(output: Path, plan: dict) -> None:
                 "control": control,
                 "paired_deltas": delta,
             }
+            if plan.get("isolated_transactions"):
+                for metric in ("isolated_cpu_ns", "ordinary_cpu_ns", "shift_cpu_ns"):
+                    effects[dataset][arm][metric] = summarize_paired_changes(
+                        [percent_change(block[arm][metric], block[control][metric]) for block in full], confidence=0.90)
             if plan.get("menu_diagnostic"):
                 for metric in ("menu_cpu_ns", "menu_allocated_bytes"):
                     changes = [percent_change(block[arm][metric], block[control][metric])
@@ -233,7 +250,7 @@ def summarize(output: Path, plan: dict) -> None:
                         release_gate["identical_control_precision"] = precision
                         if precision["margin_decisions"]["3"] != "within_margin":
                             release_gate["decision"] = "calibration_unestablished"
-                if plan.get("menu_diagnostic"):
+                if plan.get("menu_diagnostic") or plan.get("isolated_transactions"):
                     release_gate["decision"] = "diagnostic_only"
                 effects[dataset][arm]["release_gate"] = release_gate
     summary = {"effects": effects, "diagnostics": diagnostics}
@@ -257,6 +274,8 @@ def summarize(output: Path, plan: dict) -> None:
         summary["cold_diagnostics"] = cold
     if "calibration_margins_percent" in plan or plan.get("hosted_release_screen", {}).get("phase") == "calibration":
         summary["calibration"] = calibration
+    if plan.get("isolated_transactions"):
+        summary["isolated_calibration"] = isolated_calibration
     save(output / "summary.json", summary)
 
 
@@ -268,6 +287,7 @@ def main() -> None:
     parser.add_argument("--blocks", type=int, default=6)
     parser.add_argument("--dataset", choices=("vanilla", "same-slots", "dense-pivot"), help="restrict adaptive release or cold diagnostics to one dataset")
     parser.add_argument("--hosted-phase", choices=("triplet", "calibration", "treatment"), default="triplet")
+    parser.add_argument("--isolated-transactions", action="store_true", help="diagnostic staged result-taking CPU endpoint")
     parser.add_argument("--menu-probe", type=Path, help="companion JAR for diagnostic-only menu timing")
     parser.add_argument("--recrafted-mixed", action="store_true", help="append native copper-shears transactions")
     parser.add_argument("--amplified", action="store_true", help="eight ordinary takes and 64 shift-click crafts per window")
@@ -291,6 +311,8 @@ def main() -> None:
         parser.error("mixed release supports built-in and same-slots only")
     if args.cold_only and args.dataset == "same-slots":
         parser.error("cold diagnostics support built-in and dense-pivot only")
+    if args.isolated_transactions and (not args.adaptive_release or args.hosted_cpu is None or args.menu_probe or args.recrafted_mixed):
+        parser.error("isolated transaction study requires hosted stock adaptive-release without companion probe")
     if args.menu_probe:
         if not args.adaptive_release or args.hosted_cpu is None or args.hosted_phase != "triplet":
             parser.error("menu diagnostics require hosted triplet adaptive-release")
@@ -367,6 +389,8 @@ def main() -> None:
                         spec["mixed_shift_count"] = 64
                     if args.menu_probe:
                         spec["menu_probe"] = True
+                    if args.isolated_transactions:
+                        spec["isolated_transactions"] = True
                     if args.recrafted_mixed:
                         spec["recrafted_mixed"] = True
                 if args.adaptive_release:
@@ -410,6 +434,8 @@ def main() -> None:
             "selection": "first 16 passing measured windows from 32 scheduled per JVM",
         }
         plan["inputs"]["mc_lab_host"] = sha256(ROOT.parent / "mc-tooling/mc-lab/mc_lab/host.py")
+    if args.isolated_transactions:
+        plan["isolated_transactions"] = True
     if args.menu_probe:
         plan["menu_diagnostic"] = True
     if args.recrafted_mixed:
@@ -445,6 +471,8 @@ def main() -> None:
             command.append("--four-slot-craft")
         if spec.get("menu_probe"):
             command.append("--menu-probe")
+        if spec.get("isolated_transactions"):
+            command.append("--isolated-transactions")
         if spec.get("recrafted_mixed"):
             command.append("--recrafted-mixed")
         if spec["diagnostic"]:
