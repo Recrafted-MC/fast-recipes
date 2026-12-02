@@ -104,7 +104,7 @@ def ordinary(server, player) -> None:
 
 
 def click_fence(player: CraftingClient, name: str) -> None:
-    marker = "fast-recipes-confirm-" + name
+    marker = "fast-recipes-confirm-" + name + "-" + uuid4().hex
     player.command(f"tellraw {player.name} " + json.dumps({"text": marker}))
     player.wait_for_message(marker, 10)
 
@@ -120,6 +120,15 @@ def wait_inventory(server, command: str, predicate) -> str:
         time.sleep(0.05)
 
 
+def capacity_snapshot(server, player, phase: str, **details) -> None:
+    # Authoritative inventory and client preview are separate observations.
+    print(json.dumps({"capacity_phase": phase, "inventory": server.rcon(
+        f"data get entity {player.name} Inventory"),
+        "preview_count": player.result_count, "state_id": player.inventory_state,
+        "result_updates": player.result_updates, "inventory_updates": player.inventory_updates,
+        "hotbar7_count": player.partial_hotbar_count, **details}), flush=True)
+
+
 def capacity(server, player) -> None:
     fill_crafting_slot(server, player, 1, "oak_log", 2, 4)
     for slot in [*(f"hotbar.{index}" for index in range(9)), *(f"inventory.{index}" for index in range(27))]:
@@ -127,20 +136,29 @@ def capacity(server, player) -> None:
         if not reply.startswith("Replaced 1 slot(s)"):
             raise RuntimeError(reply)
     player.wait_for(lambda _: player.partial_hotbar_count == 64, 10, "receive the full inventory")
+    capacity_snapshot(server, player, "full-before-click")
     player.click(0, 0, 1)
     click_fence(player, "full-result")
-    if player.result_count != 4 or not server.rcon(f"clear {player.name} minecraft:oak_planks 0").startswith("No items"):
+    full_query = server.rcon(f"clear {player.name} minecraft:oak_planks 0")
+    capacity_snapshot(server, player, "full-after-click", planks_query=full_query)
+    if player.result_count != 4 or not full_query.startswith("No items"):
         raise RuntimeError("Full inventory unexpectedly accepted a craft")
     server.rcon(f"item replace entity {player.name} hotbar.7 with minecraft:oak_planks 60")
     player.wait_for(lambda _: player.partial_hotbar_count == 60, 10, "receive partial-capacity stack")
+    capacity_snapshot(server, player, "partial-before-click")
     player.click(0, 0, 1)
     click_fence(player, "partial-result")
-    wait_inventory(server, f"clear {player.name} minecraft:oak_planks 0", lambda reply: reply.startswith("Found 64 "))
+    capacity_snapshot(server, player, "partial-after-click")
+    query = wait_inventory(server, f"clear {player.name} minecraft:oak_planks 0", lambda reply: reply.startswith("Found 64 "))
+    capacity_snapshot(server, player, "partial-before-clear-iron", planks_query=query)
     if player.result_count != 4:
         raise RuntimeError(f"Partial capacity changed the remaining preview: {player.result_count}")
-    server.rcon(f"clear {player.name} minecraft:iron_ingot")
-    if not server.rcon(f"clear {player.name} minecraft:oak_planks").startswith("Removed 64 "):
-        raise RuntimeError("Partial-capacity inventory changed before clearing its output")
+    iron_reply = server.rcon(f"clear {player.name} minecraft:iron_ingot")
+    # Preserve the original command order: do not insert a fence or a poll here.
+    planks_reply = server.rcon(f"clear {player.name} minecraft:oak_planks")
+    capacity_snapshot(server, player, "partial-after-clears", iron_reply=iron_reply, planks_reply=planks_reply)
+    if not planks_reply.startswith("Removed 64 "):
+        raise RuntimeError(f"Partial-capacity inventory changed before clearing its output: {planks_reply!r}; iron: {iron_reply!r}")
     # Closing the inventory returns the remaining grid contents to the player.
     player.close_inventory()
     click_fence(player, "partial-remainder")
@@ -261,6 +279,7 @@ def main() -> None:
         parser.add_argument(f"--{flag}", type=Path, required=True)
     parser.add_argument("--lookup", choices=("off", "combined", "adaptive-cache"), required=True)
     parser.add_argument("--extra-mod", action="append", type=Path, default=[])
+    parser.add_argument("--capacity-only", action="store_true", help="run ordinary and capacity checks only in a fresh server")
     parser.add_argument("--recrafted", action="store_true", help="exercise Recrafted predicates and serializer")
     parser.add_argument("--batch-crafting", action="store_true")
     parser.add_argument("--fabric-reload", action="store_true",
@@ -290,16 +309,17 @@ def main() -> None:
         player.connect()
         player.wait_for(lambda _: player.inventory_state is not None, 10, "receive inventory")
         server.rcon(f"op {player.name}")
-        checks = (ordinary, capacity, dynamic, inventory_remainders)
-        if args.recrafted:
+        checks = (ordinary, capacity) if args.capacity_only else (ordinary, capacity, dynamic, inventory_remainders)
+        if args.recrafted and not args.capacity_only:
             checks += (recrafted_components,)
         for check in checks:
             check(server, player)
             print(f"Passed {check.__name__}", flush=True)
-        shift_click_transition(server, player, "barrier" if args.recrafted else "bedrock")
-        print("Passed shift-click recipe transition", flush=True)
-        book(server, player)
-        print("Passed book", flush=True)
+        if not args.capacity_only:
+            shift_click_transition(server, player, "barrier" if args.recrafted else "bedrock")
+            print("Passed shift-click recipe transition", flush=True)
+            book(server, player)
+            print("Passed book", flush=True)
         player.assert_connected()
         if args.batch_crafting:
             kind = "packet batching" if args.recrafted else "update"
