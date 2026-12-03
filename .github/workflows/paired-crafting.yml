@@ -104,7 +104,7 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as out:
               print(f"BENCHMARK_CPU={cpu}", file=out)
           PY
-      - name: Paired real transactions (A/A then A/B)
+      - name: Paired real transactions (verified server API, A/A then A/B)
         shell: bash
         run: |
           set -euo pipefail

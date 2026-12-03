@@ -4,7 +4,7 @@ import com.mojang.logging.LogUtils;
 import java.util.ArrayDeque;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 
 /** Diagnostic-only server-thread trace. Never used by the production mod. */
 public final class ClickTrace {
@@ -27,7 +27,7 @@ public final class ClickTrace {
         return out.append(']').toString();
     }
 
-    public static void enter(AbstractContainerMenu menu, int slot, int button, ClickType type, Player player) {
+    public static void enter(AbstractContainerMenu menu, int slot, int button, ContainerInput type, Player player) {
         var trace = ACTIVE.get();
         if (trace == null) return;
         long id = ++trace.sequence;
@@ -36,13 +36,13 @@ public final class ClickTrace {
                 id, player.getName().getString(), menu.getClass().getSimpleName(), slot, button, type, snapshot(menu));
     }
 
-    public static void exit(AbstractContainerMenu menu, int slot, int button, ClickType type, Player player) {
+    public static void exit(AbstractContainerMenu menu, int slot, int button, ContainerInput type, Player player) {
         var trace = ACTIVE.get();
         if (trace == null) return;
         if (trace.pending.isEmpty()) throw new IllegalStateException("Unmatched click return");
         long id = trace.pending.pop();
         trace.completed++;
-        if (slot == 0 && type == ClickType.QUICK_MOVE) trace.resultClicks++;
+        if (slot == 0 && type.ordinal() == 1) trace.resultClicks++;
         LogUtils.getLogger().info("FR_CLICK return id={} player={} menu={} slot={} button={} action={} {}",
                 id, player.getName().getString(), menu.getClass().getSimpleName(), slot, button, type, snapshot(menu));
     }

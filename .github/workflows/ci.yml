@@ -26,15 +26,5 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew build
-      - name: Inspect actual server click API
-        shell: bash
-        run: |
-          set -euo pipefail
-          outer="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.3/minecraft-server.jar"
-          jar tf "$outer" | grep -E 'META-INF/versions/.*\.jar$' > "$RUNNER_TEMP/server-inner.txt"
-          test "$(wc -l < "$RUNNER_TEMP/server-inner.txt")" -eq 1
-          unzip -p "$outer" "$(cat "$RUNNER_TEMP/server-inner.txt")" > "$RUNNER_TEMP/server-inner.jar"
-          javap -classpath "$RUNNER_TEMP/server-inner.jar" -p net.minecraft.world.inventory.AbstractContainerMenu
-          javap -classpath "$RUNNER_TEMP/server-inner.jar" -p net.minecraft.network.protocol.game.ServerboundContainerClickPacket
-          jar tf "$RUNNER_TEMP/server-inner.jar" | grep -Ei '(ClickType|ContainerInput|ContainerClick|ClickAction)' || true
+      - run: ./gradlew build lookupProbeJar
+      - run: python3 -m py_compile benchmarks/server_baseline.py benchmarks/crafting_parity.py scripts/run-release-study.py scripts/run-paired-lookup-study.py scripts/run-paired-crafting-study.py
