@@ -104,7 +104,7 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as out:
               print(f"BENCHMARK_CPU={cpu}", file=out)
           PY
-      - name: Functional crossover smoke (no performance claims)
+      - name: Functional crossover smoke (lazy arm initialization)
         shell: bash
         run: |
           set -euo pipefail

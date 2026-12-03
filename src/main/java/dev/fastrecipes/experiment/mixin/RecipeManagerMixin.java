@@ -61,12 +61,11 @@ abstract class RecipeManagerMixin implements StonecuttingIndexAccess, PairedCraf
     @Unique
     private int fastrecipes$benchmarkArm = -1;
     @Unique
-    private final Mode[] fastrecipes$benchmarkModes = fastrecipes$benchmarkInterleave ? new Mode[2] : null;
+    private Mode[] fastrecipes$benchmarkModes;
     @Unique
-    private final int[] fastrecipes$benchmarkCapacities = fastrecipes$benchmarkInterleave ? new int[2] : null;
+    private int[] fastrecipes$benchmarkCapacities;
     @Unique
-    private final java.util.Map<Integer, CraftingLookup<RecipeHolder<CraftingRecipe>>> fastrecipes$benchmarkLookups =
-            fastrecipes$benchmarkInterleave ? new java.util.HashMap<>() : null;
+    private java.util.Map<Integer, CraftingLookup<RecipeHolder<CraftingRecipe>>> fastrecipes$benchmarkLookups;
     @Unique
     private long fastrecipes$benchmarkCalls;
 
@@ -76,6 +75,11 @@ abstract class RecipeManagerMixin implements StonecuttingIndexAccess, PairedCraf
                 || arm < 0 || arm > 1 || capacity < 1 || capacity > 16
                 || (mode != Mode.OFF && mode != Mode.ADAPTIVE_CACHE && mode != Mode.COMBINED)) {
             throw new IllegalStateException("Invalid or disabled benchmark arm");
+        }
+        if (fastrecipes$benchmarkModes == null) {
+            fastrecipes$benchmarkModes = new Mode[2];
+            fastrecipes$benchmarkCapacities = new int[2];
+            fastrecipes$benchmarkLookups = new java.util.HashMap<>();
         }
         if (fastrecipes$benchmarkModes[arm] != null && (fastrecipes$benchmarkModes[arm] != mode
                 || fastrecipes$benchmarkCapacities[arm] != capacity)) {
@@ -89,7 +93,7 @@ abstract class RecipeManagerMixin implements StonecuttingIndexAccess, PairedCraf
 
     @Override
     public String fastrecipes$benchmarkArmStatus() {
-        if (!fastrecipes$benchmarkInterleave || fastrecipes$benchmarkArm < 0) {
+        if (!fastrecipes$benchmarkInterleave || fastrecipes$benchmarkModes == null || fastrecipes$benchmarkArm < 0) {
             throw new IllegalStateException("No active benchmark arm");
         }
         int arm = fastrecipes$benchmarkArm;
@@ -125,7 +129,7 @@ abstract class RecipeManagerMixin implements StonecuttingIndexAccess, PairedCraf
             RecipeType<T> type, I input, Level level, CallbackInfoReturnable<Optional<RecipeHolder<T>>> callback) {
         boolean smithing = fastrecipes$smithingEnabled && type == RecipeType.SMITHING
                 && input instanceof SmithingRecipeInput;
-        boolean benchmark = fastrecipes$benchmarkInterleave && fastrecipes$benchmarkArm >= 0;
+        boolean benchmark = fastrecipes$benchmarkInterleave && fastrecipes$benchmarkModes != null && fastrecipes$benchmarkArm >= 0;
         Mode mode = benchmark ? fastrecipes$benchmarkModes[fastrecipes$benchmarkArm] : fastrecipes$mode;
         if (!smithing && ((mode == Mode.OFF && !benchmark)
                 || type != RecipeType.CRAFTING || input.getClass() != CraftingInput.class)) {

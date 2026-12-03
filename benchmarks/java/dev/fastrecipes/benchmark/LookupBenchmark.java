@@ -95,6 +95,7 @@ public final class LookupBenchmark {
         runSynthetic(verifyOnly || cacheQuick || treeQuick ? 1_000 : 10_000, true, measurements, verifyOnly, modes);
         if (verifyOnly) {
             verifyCachePrecedence();
+            verifyHashedCache();
             verifyOverlappingIngredientRequirements();
             verifyAdaptiveSwitch();
             Bootstrap.realStdoutPrintln("Verified lookup parity on built-in, mixed-slot and same-slot recipes");
@@ -460,6 +461,49 @@ public final class LookupBenchmark {
                 }
             }
         }
+    }
+
+    private static void verifyHashedCache() {
+        var common = new CommonInfo(false);
+        var book = new CraftingBookInfo(CraftingBookCategory.MISC, "");
+        var output = new ItemStackTemplate(Items.STONE);
+        var stick = Ingredient.of(Items.STICK);
+        var vanilla = new ShapelessRecipe(common, book, output, List.of(stick));
+        var dynamic = new ShapelessRecipe(common, book, output, List.of(stick)) {
+            @Override public boolean matches(CraftingInput input, Level level) {
+                return input.size() == 1 && input.getItem(0).getItem() == Items.STICK
+                        && input.getItem(0).getCount() > 1;
+            }
+        };
+        List<CraftingRecipe> recipes = List.of(dynamic, vanilla);
+        var ordered = new CraftingLookup<>(Mode.OFF, recipes, Function.identity());
+        var keys = new ArrayList<CraftingInput>();
+        keys.add(input(1, 1, Items.STICK));
+        keys.add(CraftingInput.of(1, 1, List.of(new ItemStack(Items.STICK, 2))));
+        for (var item : BuiltInRegistries.ITEM.stream().filter(item -> item != Items.AIR).limit(64).toList()) {
+            keys.add(input(1, 1, item));
+        }
+        keys.add(input(2, 1, Items.STICK, Items.STICK));
+        keys.add(input(1, 2, Items.STICK, Items.STICK));
+        for (int capacity : new int[] {1, 4, 16}) {
+            var list = new CraftingLookup<>(Mode.ADAPTIVE_CACHE, recipes, Function.identity(),
+                    CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, capacity, false, true);
+            var hashed = new CraftingLookup<>(Mode.ADAPTIVE_CACHE, recipes, Function.identity(),
+                    CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, capacity, true, true);
+            var random = new java.util.Random(263);
+            for (int n = 0; n < 4096; n++) {
+                var key = keys.get(n % 4 == 0 ? n % keys.size() : random.nextInt(keys.size()));
+                var expected = ordered.find(key, null);
+                if (list.find(key, null) != expected || hashed.find(key, null) != expected) {
+                    throw new IllegalStateException("Hashed cache changed result at capacity " + capacity + " step " + n);
+                }
+            }
+            if (hashed.cacheKeyHits() != list.cacheKeyHits() || hashed.cacheKeyMisses() != list.cacheKeyMisses()
+                    || hashed.cacheKeyHits() + hashed.cacheKeyMisses() != 4096) {
+                throw new IllegalStateException("Hashed cache changed LRU hit/miss decisions at capacity " + capacity);
+            }
+        }
+        System.out.println("Verified hashed cache result identity, count-sensitive precedence and LRU decisions");
     }
 
     private static void verifyOverlappingIngredientRequirements() {
