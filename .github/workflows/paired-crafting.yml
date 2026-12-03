@@ -104,7 +104,33 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as out:
               print(f"BENCHMARK_CPU={cpu}", file=out)
           PY
-      - name: Paired real transactions (A/A then A/B; corrected companion)
+      - name: Functional crossover smoke (no performance claims)
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          export MC_LAB_CPUS=$(python3 - "$BENCHMARK_CPU" <<'PY'
+          import sys, os
+          from pathlib import Path
+          sys.path.insert(0, "../mc-tooling/mc-lab")
+          from mc_lab.host import cpu_thread_siblings
+          workers = sorted(os.sched_getaffinity(0) - set(cpu_thread_siblings(int(sys.argv[1]))))
+          assert len(workers) >= 2
+          print(",".join(f"{cpu}-{cpu}" for cpu in workers))
+          PY
+          )
+          common=(--install run/smoke-install --packets run/smoke-install/reports/reports/packets.json
+            --mod "build/libs/fast-recipes-$version.jar" --extra-mod "build/benchmark-libs/fast-recipes-$version-lookup-probe.jar"
+            --dataset "$DATASET" --lookup off --mixed-crafting --mixed-shift-count 64
+            --warmup 1 --trials 2 --transaction-quality-cpu "$BENCHMARK_CPU" --separate-transaction-workers
+            --quiet-core-cpu "$BENCHMARK_CPU" --quiet-core-stable-samples 10
+            --quiet-core-busy-percent 10 --quiet-core-pressure 5 --quiet-timeout 600 --accept-eula)
+          for cell in off:1 adaptive-cache:16; do
+            mode=${cell%:*}; capacity=${cell#*:}
+            python3 benchmarks/server_baseline.py "${common[@]}" --paired-transactions "$mode" --cache-entries "$capacity" 2>&1 | tee "results/hosted/smoke-$mode.log"
+          done
+      - name: Paired real transactions (A/A then A/B; after smoke)
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           set -euo pipefail

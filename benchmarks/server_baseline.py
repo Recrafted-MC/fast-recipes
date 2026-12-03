@@ -440,6 +440,18 @@ def profile_lookup_probe(server, lab: LabConfig, report: Path, args) -> None:
         raise RuntimeError("Failed to collect CPU frequency samples") from errors[0]
 
 
+def record_sibling_quality(result, before, cpus, limit):
+    try:
+        busy = max(cpu_busy_percent(before, read_cpu_counters(cpus)).values())
+        error = None
+    except ValueError as exc:
+        busy, error = None, str(exc)
+    result["smt_sibling_cpu_busy_percent"] = busy
+    result["smt_sibling_cpus"] = list(cpus)
+    result["smt_sibling_counter_error"] = error
+    result["quality_pass"] = result["quality_pass"] and busy is not None and busy <= limit
+
+
 def measure_paired_transactions(server, player, thread, sibling_cpus, report, args):
     """AB/BA real player transactions, one pair per scheduled window."""
     with (report / "windows.jsonl").open("x", encoding="utf-8", buffering=1) as output:
@@ -452,8 +464,9 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                 capacity = 1 if arm == 0 else args.cache_entries
                 label = f"pair-{index}-arm-{arm}"
                 expected = {"arm": arm, "mode": mode, "capacity": capacity, "lookup_calls": 0}
-                if server.rcon_json(f"fastrecipes_select_arm {arm} {mode} {capacity}") != expected:
-                    raise RuntimeError("Arm selection failed")
+                actual = server.rcon_json(f"fastrecipes_select_arm {arm} {mode} {capacity}")
+                if actual != expected:
+                    raise RuntimeError(f"Arm selection failed: expected {expected}; got {actual}")
                 server.rcon("fastrecipes_menu_start")
                 before = read_cpu_counters(sibling_cpus)
                 updates = player.result_updates
@@ -681,11 +694,7 @@ def measure(args) -> None:
                     else:
                         crafted = craft_stack(server, player, four_slots)
                 if sibling_before is not None:
-                    busy = cpu_busy_percent(sibling_before, read_cpu_counters(sibling_cpus))
-                    window.result["smt_sibling_cpu_busy_percent"] = max(busy.values())
-                    window.result["smt_sibling_cpus"] = list(sibling_cpus)
-                    window.result["quality_pass"] = (window.result["quality_pass"] and
-                        max(busy.values()) <= args.smt_sibling_max_busy_percent)
+                    record_sibling_quality(window.result, sibling_before, sibling_cpus, args.smt_sibling_max_busy_percent)
                 await_client_fence(server, player, index)
                 menu_result = server.rcon_json("fastrecipes_menu_finish") if args.menu_probe else {}
                 if args.menu_probe:
@@ -759,9 +768,7 @@ def measure(args) -> None:
                                     else:
                                         crafts = craft_stack(server, player, four_slots)
                                 if sibling_before is not None:
-                                    busy = max(cpu_busy_percent(sibling_before, read_cpu_counters(sibling_cpus)).values())
-                                    sample.result["smt_sibling_cpu_busy_percent"] = busy
-                                    sample.result["quality_pass"] = sample.result["quality_pass"] and busy <= args.smt_sibling_max_busy_percent
+                                    record_sibling_quality(sample.result, sibling_before, sibling_cpus, args.smt_sibling_max_busy_percent)
                                 await_client_fence(server, player, f"reload-{index}")
                                 reload_samples.write(json.dumps({"batch": index, "crafts": crafts, **sample.result}) + "\n")
                         phase_events.append({"phase": "reloaded-pre-histogram", "epoch_ns": time.time_ns()})

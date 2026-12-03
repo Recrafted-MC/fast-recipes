@@ -1,4 +1,4 @@
-name: Capacity sixteen GC and retained heap qualification
+name: Capacity sixteen dense heap retry
 
 on:
   workflow_dispatch:
@@ -23,10 +23,6 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - {dataset: vanilla, study: natural-gc}
-          - {dataset: same-slots, study: natural-gc}
-          - {dataset: dense-pivot, study: natural-gc}
-          - {dataset: vanilla, study: cold-only}
           - {dataset: dense-pivot, study: cold-only}
     defaults:
       run:

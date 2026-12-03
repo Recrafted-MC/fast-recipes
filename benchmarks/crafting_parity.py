@@ -315,7 +315,9 @@ def main() -> None:
         parser.add_argument(f"--{flag}", type=Path, required=True)
     parser.add_argument("--lookup", choices=("off", "combined", "adaptive-cache"), required=True)
     parser.add_argument("--extra-mod", action="append", type=Path, default=[])
-    parser.add_argument("--trace-capacity", action="store_true", help="record server-side click entry/return and inventory states")
+    parser.add_argument("--completion-probe", type=Path, help="companion JAR required for normal parity qualification")
+    parser.add_argument("--observe-only", action="store_true", help="diagnostic reproduction only: do not gate on handler completion")
+    parser.add_argument("--trace-capacity", action="store_true", help="legacy explicit tracing flag")
     parser.add_argument("--require-click-completion", action="store_true", help="require exact completed result-click counts before changing capacity")
     parser.add_argument("--capacity-only", action="store_true", help="run ordinary and capacity checks only in a fresh server")
     parser.add_argument("--recrafted", action="store_true", help="exercise Recrafted predicates and serializer")
@@ -325,8 +327,14 @@ def main() -> None:
     parser.add_argument("--cache-entries", type=int, choices=range(1, 17), default=1)
     parser.add_argument("--accept-eula", action="store_true", required=True)
     args = parser.parse_args()
-    if args.require_click_completion and not args.trace_capacity:
-        parser.error("click completion requires the companion click trace")
+    if args.completion_probe:
+        args.extra_mod.append(args.completion_probe)
+        args.trace_capacity = True
+    if not args.trace_capacity:
+        parser.error("parity requires --completion-probe (or legacy --trace-capacity with companion installed)")
+    if args.observe_only and args.require_click_completion:
+        parser.error("observation-only and required completion are mutually exclusive")
+    args.require_click_completion = not args.observe_only
     if args.fabric_reload and (not args.batch_crafting or args.recrafted):
         parser.error("--fabric-reload requires --batch-crafting on a Fabric API stack without Recrafted")
     session = f"crafting-parity-{uuid4().hex[:10]}"

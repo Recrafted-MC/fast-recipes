@@ -79,12 +79,13 @@ abstract class LookupProbeMixin {
                                 .then(Commands.argument("capacity", IntegerArgumentType.integer(1, 16))
                                         .executes(context -> {
                                             var source = context.getSource();
+                                            try {
                                             var players = source.getServer().getPlayerList().getPlayers();
                                             if (players.size() != 1) throw new IllegalStateException("Expected one benchmark player");
                                             var menu = players.getFirst().containerMenu;
                                             if (!(menu instanceof InventoryMenu) || !menu.getCarried().isEmpty()
                                                     || menu.slots.stream().anyMatch(slot -> !slot.getItem().isEmpty())) {
-                                                throw new IllegalStateException("Arm switch requires an empty inventory menu");
+                                                throw new IllegalStateException("Arm switch requires an empty inventory menu: " + menu.getClass().getName() + " carried=" + menu.getCarried() + " occupied=" + menu.slots.stream().filter(slot -> !slot.getItem().isEmpty()).map(slot -> slot.getItem().toString()).toList());
                                             }
                                             String name = com.mojang.brigadier.arguments.StringArgumentType.getString(context, "mode");
                                             Mode mode = Mode.parse(name);
@@ -94,6 +95,13 @@ abstract class LookupProbeMixin {
                                                     mode, IntegerArgumentType.getInteger(context, "capacity"));
                                             source.sendSuccess(() -> Component.literal(access.fastrecipes$benchmarkArmStatus()), false);
                                             return 1;
+                                            } catch (RuntimeException | LinkageError failure) {
+                                                com.mojang.logging.LogUtils.getLogger().error("FR_ARM selection failed", failure);
+                                                var error = new com.google.gson.JsonObject();
+                                                error.addProperty("error", failure.toString());
+                                                source.sendSuccess(() -> Component.literal(error.toString()), false);
+                                                return 0;
+                                            }
                                         })))));
         getDispatcher().register(Commands.literal("fastrecipes_arm_status")
                 .requires(source -> source.getEntity() == null)
