@@ -107,7 +107,7 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as out:
               print(f"BENCHMARK_CPU={cpu}", file=out)
           PY
-      - name: Calibrate wider working sets (verified server API)
+      - name: Calibrate wider working sets (log/plank keys)
         shell: bash
         run: |
           set -euo pipefail

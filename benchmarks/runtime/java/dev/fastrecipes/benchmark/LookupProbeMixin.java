@@ -24,7 +24,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
@@ -367,10 +366,10 @@ abstract class LookupProbeMixin {
                 for (var plank : planks) inputs.add(CraftingInput.of(1, 2,
                         List.of(new ItemStack(plank), new ItemStack(plank))));
             }
-            var colors = List.of(Blocks.WHITE_CONCRETE.asItem(), Blocks.ORANGE_CONCRETE.asItem(), Blocks.MAGENTA_CONCRETE.asItem(),
-                    Blocks.LIGHT_BLUE_CONCRETE.asItem(), Blocks.YELLOW_CONCRETE.asItem(), Blocks.LIME_CONCRETE.asItem(), Blocks.PINK_CONCRETE.asItem(),
-                    Blocks.GRAY_CONCRETE.asItem(), Blocks.LIGHT_GRAY_CONCRETE.asItem(), Blocks.CYAN_CONCRETE.asItem(), Blocks.PURPLE_CONCRETE.asItem(),
-                    Blocks.BLUE_CONCRETE.asItem(), Blocks.BROWN_CONCRETE.asItem(), Blocks.GREEN_CONCRETE.asItem(), Blocks.RED_CONCRETE.asItem(), Blocks.BLACK_CONCRETE.asItem());
+            // The invalid marker makes these unique log/plank combinations misses.
+            // Reuse item constants already present in the valid fixtures.
+            var colors = new ArrayList<>(logs);
+            colors.addAll(planks);
             for (var marker : trace.equals("wide32") ? List.of(Items.BEDROCK) : List.of(Items.BEDROCK, Items.BARRIER)) {
                 for (var color : colors) inputs.add(CraftingInput.of(2, 2, List.of(new ItemStack(marker),
                         new ItemStack(color), new ItemStack(Items.OAK_PLANKS), new ItemStack(Items.OAK_PLANKS))));
