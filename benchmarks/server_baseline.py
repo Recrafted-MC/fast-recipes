@@ -290,6 +290,41 @@ def prepare_dense_misses(server: ServerProcess, player: InventoryClient) -> None
     await_client_fence(server, player, "setup")
 
 
+def expose_heap_keys(server, player, dense_misses, generation):
+    """Expose sixteen distinct holder-key grids through real menu swaps.
+    This is a matched pre-histogram exposure, not an estimate of cache occupancy.
+    Restore the fixture afterwards so the reload phase can reuse its original workload.
+    """
+    if dense_misses:
+        inputs = [f"{color}_concrete" for color in COLORS]
+        for item in inputs:
+            fill_crafting_slot(server, player, 1, item, 1, 0)
+        fill_crafting_slot(server, player, 1, "oak_planks", 1, 0)
+        updates = player.inventory_updates
+        reply = server.rcon(f"item replace entity {player.name} hotbar.0 with minecraft:barrier")
+        if not reply.startswith("Replaced 1 slot(s)"):
+            raise RuntimeError(reply)
+        player.await_update(updates)
+    else:
+        woods = ("oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry")
+        inputs = [f"{wood}_log" for wood in woods] + [f"stripped_{wood}_log" for wood in woods]
+        for item in inputs:
+            fill_crafting_slot(server, player, 1, item, 1, 4)
+        updates = player.inventory_updates
+        reply = server.rcon(f"item replace entity {player.name} hotbar.0 with minecraft:air")
+        if not reply.startswith("Replaced 1 slot(s)"):
+            raise RuntimeError(reply)
+        player.await_update(updates)
+        updates = player.result_updates
+        player.click(1, 0, 2)
+        player.await_result(updates, 0)
+        reply = server.rcon(f"clear {player.name}")
+        if not reply.startswith("Removed 1 "):
+            raise RuntimeError(f"Unexpected heap exposure remainder: {reply}")
+    await_client_fence(server, player, f"heap-keys-{generation}")
+    return {"generation": generation, "distinct_exposed_keys": len(inputs), "inputs": inputs}
+
+
 def verify_dense_misses(player: InventoryClient) -> int:
     updates, nonempty = player.result_updates, player.nonempty_results
     for _ in range(MISS_SWAPS):
@@ -519,6 +554,7 @@ def measure(args) -> None:
                     "isolated_transactions": args.isolated_transactions,
                     "paired_transactions": args.paired_transactions,
                     "natural_gc": args.natural_gc,
+                    "heap_key_exposure": args.heap_key_exposure,
                     "lab": lab.as_dict(), "heap_diagnostic": args.heap_diagnostic}
         if quiet_gate is not None:
             metadata["quiet_host_gate"] = quiet_gate.as_dict()
@@ -703,6 +739,7 @@ def measure(args) -> None:
             (report / "setup.log").write_text("\n".join(line for line in server.lines
                 if "Fast Recipes setup" in line) + "\n", encoding="utf-8")
         if args.heap_diagnostic:
+            heap_exposures = []
             for generation in ("initial", "reloaded"):
                 if args.cold_diagnostic:
                     phase_events.append({"phase": f"{generation}-pre-histogram" if generation == "initial" else "reload-start",
@@ -732,11 +769,15 @@ def measure(args) -> None:
                         verify_dense_misses(player)
                     else:
                         craft_stack(server, player, four_slots)
+                if args.heap_key_exposure:
+                    heap_exposures.append(expose_heap_keys(server, player, dense_misses, generation))
                 with (report / f"heap-{generation}.txt").open("w", encoding="utf-8") as heap:
                     subprocess.run(["jcmd", str(server.pid), "GC.class_histogram"], stdout=heap,
                                    stderr=subprocess.STDOUT, check=True, timeout=60)
                 if args.cold_diagnostic:
                     phase_events.append({"phase": f"{generation}-post-histogram", "epoch_ns": time.time_ns()})
+            if args.heap_key_exposure:
+                (report / "heap-key-exposure.json").write_text(json.dumps(heap_exposures, indent=2) + "\n")
             if args.cold_diagnostic:
                 (report / "phase-events.json").write_text(json.dumps(phase_events, indent=2) + "\n")
             (report / "setup.log").write_text("\n".join(line for line in server.lines
@@ -806,6 +847,7 @@ def main() -> None:
     parser.add_argument("--cache-entries", type=int, choices=range(1, 17), default=1)
     parser.add_argument("--check-remainders", action="store_true")
     parser.add_argument("--heap-diagnostic", action="store_true")
+    parser.add_argument("--heap-key-exposure", action="store_true", help="matched sixteen-key menu exposure before heap histograms")
     parser.add_argument("--natural-gc", action="store_true", help="steady crafting or dense misses, natural GC logs, three subsequent reloads")
     parser.add_argument("--cold-diagnostic", action="store_true", help="record first exposure, matched reload exposure and GC logs separately")
     parser.add_argument("--profile", action="store_true", help="keep a separate JFR diagnostic recording")
@@ -839,6 +881,8 @@ def main() -> None:
         parser.error("isolated transaction windows require the stock mixed fixture without menu instrumentation")
     if (args.menu_probe or args.recrafted_mixed) and not args.mixed_crafting:
         parser.error("menu or Recrafted diagnostics require mixed crafting")
+    if args.heap_key_exposure and not args.cold_diagnostic:
+        parser.error("heap key exposure requires cold heap diagnostics")
     if args.natural_gc and (args.heap_diagnostic or args.lookup_probe or args.transaction_quality_cpu is None
                             or not (args.mixed_crafting or args.dataset == "dense-pivot")):
         parser.error("natural GC requires hosted mixed/dense transactions without heap inspection")
