@@ -373,6 +373,7 @@ def main() -> None:
     for flag in ("install", "packets", "mod"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
     parser.add_argument("--blocks", type=int, default=6)
+    parser.add_argument("--candidate-capacity", type=int, choices=(1, 16), default=1, help="capacity of fixed-configuration adaptive release arm")
     parser.add_argument("--capacity-study", action="store_true", help="off, adaptive capacity one and adaptive capacity sixteen diagnostic triplets")
     parser.add_argument("--dataset", choices=("vanilla", "same-slots", "dense-pivot"), help="restrict adaptive release or cold diagnostics to one dataset")
     parser.add_argument("--hosted-phase", choices=("triplet", "calibration", "treatment"), default="triplet")
@@ -395,6 +396,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.blocks < 1:
         parser.error("--blocks must be at least one")
+    if args.candidate_capacity != 1 and not args.adaptive_release:
+        parser.error("candidate capacity requires adaptive-release")
     if args.capacity_study and (not (args.cold_only or args.natural_gc) or args.hosted_cpu is None):
         parser.error("capacity study requires hosted cold or natural GC diagnostics")
     if args.natural_gc and args.hosted_cpu is None:
@@ -502,6 +505,7 @@ def main() -> None:
                     if args.recrafted_mixed:
                         spec["recrafted_mixed"] = True
                 if args.adaptive_release:
+                    spec["cache_entries"] = args.candidate_capacity if arm == "adaptive-cache" else 1
                     spec.update(trials=8, warmup=6)
                     if args.hosted_cpu is not None:
                         spec.update(trials=32, warmup=30, valid_trials=16, hosted_cpu=args.hosted_cpu,
@@ -544,6 +548,7 @@ def main() -> None:
             "inherited_worker_cpus": workers, "server_thread_affinity": [args.hosted_cpu],
             "required_blocks": args.blocks, "calibration_margin_percent": 3,
             "phase": args.hosted_phase, "mixed_shift_count": 64 if args.amplified else 4,
+            "candidate_capacity": args.candidate_capacity,
             "quiet_busy_percent": 10, "quiet_pressure_percent": 5, "quiet_samples": 10,
             "max_wait_fraction": 0.25, "max_sibling_busy_percent": 15,
             "selection": "first 16 passing measured windows from 32 scheduled per JVM",
