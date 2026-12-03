@@ -20,10 +20,16 @@ final class RepeatedInputCache<T> {
     private final List<Entry<T>> older;
     private final int olderCapacity;
     private Entry<T> last;
+    private final boolean track;
+    private long hits, misses;
+
+    long hits() { return hits; }
+    long misses() { return misses; }
 
     RepeatedInputCache(List<T> ordered, Function<T, CraftingRecipe> recipeValue,
-                       Predicate<CraftingRecipe> indexable, int capacity) {
+                       Predicate<CraftingRecipe> indexable, int capacity, boolean track) {
         this.recipeValue = recipeValue;
+        this.track = track;
         olderCapacity = capacity - 1;
         older = olderCapacity == 0 ? null : new ArrayList<>(olderCapacity);
         for (int ordinal = 0; ordinal < ordered.size(); ordinal++) {
@@ -43,6 +49,7 @@ final class RepeatedInputCache<T> {
             entry = findOlder(input);
         }
         if (entry != null) {
+            if (track) hits++;
             for (DynamicRecipe<T> candidate : dynamic) {
                 if (candidate.ordinal() >= entry.ordinal()) {
                     break;
@@ -54,6 +61,7 @@ final class RepeatedInputCache<T> {
             return entry.result();
         }
 
+        if (track) misses++;
         T result = search.get();
         Integer ordinal = result == null ? Integer.valueOf(Integer.MAX_VALUE) : ordinals.get(result);
         if (ordinal != null) {

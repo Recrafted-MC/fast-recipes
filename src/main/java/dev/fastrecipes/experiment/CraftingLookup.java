@@ -56,6 +56,7 @@ public final class CraftingLookup<T> {
     private final IngredientIndex<T> ingredients;
     private final IngredientHashTree<T> tree;
     private final RepeatedInputCache<T> cache;
+    private final HashedInputCache<T> hashedCache;
     // Instances are owned by the calling thread. Each query keeps its own merge positions.
     private final List<IngredientIndex<T>> combined;
     private final Map<Integer, IngredientHashTree<T>> adaptiveTrees;
@@ -77,6 +78,13 @@ public final class CraftingLookup<T> {
 
     public CraftingLookup(Mode mode, List<T> recipes, Function<T, CraftingRecipe> recipeValue,
                           int adaptiveCutoff, Predicate<CraftingRecipe> vanillaIngredients, int capacity) {
+        this(mode, recipes, recipeValue, adaptiveCutoff, vanillaIngredients, capacity, false, false);
+    }
+
+    /** Internal research constructor; ordinary configuration continues using the original cache. */
+    public CraftingLookup(Mode mode, List<T> recipes, Function<T, CraftingRecipe> recipeValue,
+                          int adaptiveCutoff, Predicate<CraftingRecipe> vanillaIngredients, int capacity,
+                          boolean hashed, boolean trackCache) {
         if (adaptiveCutoff < 1) {
             throw new IllegalArgumentException("Adaptive cutoff must be positive");
         }
@@ -92,7 +100,8 @@ public final class CraftingLookup<T> {
         occupancy = mode == Mode.OCCUPANCY || mode.isCombined() ? new OccupancyBuckets<>(ordered, recipeValue) : null;
         ingredients = mode == Mode.INGREDIENT ? new IngredientIndex<>(ordered, recipeValue, indexable) : null;
         tree = mode.usesTree() ? new IngredientHashTree<>(ordered, recipeValue, indexable) : null;
-        cache = mode.usesCache() ? new RepeatedInputCache<>(ordered, recipeValue, indexable, capacity) : null;
+        cache = mode.usesCache() && !hashed ? new RepeatedInputCache<>(ordered, recipeValue, indexable, capacity, trackCache) : null;
+        hashedCache = mode.usesCache() && hashed ? new HashedInputCache<>(ordered, recipeValue, indexable, capacity, trackCache) : null;
         combined = new ArrayList<>();
         if (mode.isCombined()) {
             for (int count = 0; count <= 9; count++) {
@@ -105,9 +114,15 @@ public final class CraftingLookup<T> {
         return recipe.getClass() == ShapedRecipe.class || recipe.getClass() == ShapelessRecipe.class;
     }
 
+    public long cacheKeyHits() { return cache != null ? cache.hits() : hashedCache != null ? hashedCache.hits() : 0; }
+    public long cacheKeyMisses() { return cache != null ? cache.misses() : hashedCache != null ? hashedCache.misses() : 0; }
+
     public T find(CraftingInput input, Level level) {
         if (input.isEmpty()) {
             return null;
+        }
+        if (hashedCache != null) {
+            return hashedCache.find(input, level, () -> findUncached(input, level));
         }
         if (cache != null) {
             return cache.find(input, level, () -> findUncached(input, level));
