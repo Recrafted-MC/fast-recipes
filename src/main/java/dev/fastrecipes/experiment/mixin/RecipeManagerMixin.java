@@ -3,6 +3,7 @@ package dev.fastrecipes.experiment.mixin;
 import dev.fastrecipes.FastRecipesConfig;
 import com.mojang.logging.LogUtils;
 import dev.fastrecipes.experiment.CraftingLookup;
+import dev.fastrecipes.experiment.PairedCraftingAccess;
 import dev.fastrecipes.experiment.CraftingLookup.Mode;
 import dev.fastrecipes.experiment.FabricRecipePredicates;
 import dev.fastrecipes.experiment.SmithingLookup;
@@ -34,7 +35,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(RecipeManager.class)
-abstract class RecipeManagerMixin implements StonecuttingIndexAccess {
+abstract class RecipeManagerMixin implements StonecuttingIndexAccess, PairedCraftingAccess {
     @Shadow
     @Final
     private RecipeMap recipes;
@@ -53,6 +54,50 @@ abstract class RecipeManagerMixin implements StonecuttingIndexAccess {
     private static final boolean fastrecipes$smithingEnabled = FastRecipesConfig.current().smithingIndex();
     @Unique
     private CraftingLookup<RecipeHolder<CraftingRecipe>> fastrecipes$lookup;
+    // Constant false for ordinary launches; the companion is also required.
+    @Unique
+    private static final boolean fastrecipes$benchmarkInterleave = Boolean.getBoolean("fastrecipes.benchmarkInterleave")
+            && FabricLoader.getInstance().isModLoaded("fast_recipes_lookup_probe");
+    @Unique
+    private int fastrecipes$benchmarkArm = -1;
+    @Unique
+    private final Mode[] fastrecipes$benchmarkModes = fastrecipes$benchmarkInterleave ? new Mode[2] : null;
+    @Unique
+    private final int[] fastrecipes$benchmarkCapacities = fastrecipes$benchmarkInterleave ? new int[2] : null;
+    @Unique
+    private final java.util.Map<Integer, CraftingLookup<RecipeHolder<CraftingRecipe>>> fastrecipes$benchmarkLookups =
+            fastrecipes$benchmarkInterleave ? new java.util.HashMap<>() : null;
+    @Unique
+    private long fastrecipes$benchmarkCalls;
+
+    @Override
+    public void fastrecipes$selectBenchmarkArm(int arm, Mode mode, int capacity) {
+        if (!fastrecipes$benchmarkInterleave || fastrecipes$mode != Mode.OFF
+                || arm < 0 || arm > 1 || capacity < 1 || capacity > 16
+                || (mode != Mode.OFF && mode != Mode.ADAPTIVE_CACHE && mode != Mode.COMBINED)) {
+            throw new IllegalStateException("Invalid or disabled benchmark arm");
+        }
+        if (fastrecipes$benchmarkModes[arm] != null && (fastrecipes$benchmarkModes[arm] != mode
+                || fastrecipes$benchmarkCapacities[arm] != capacity)) {
+            throw new IllegalStateException("Cannot change a configured arm within a recipe manager");
+        }
+        fastrecipes$benchmarkModes[arm] = mode;
+        fastrecipes$benchmarkCapacities[arm] = capacity;
+        fastrecipes$benchmarkArm = arm;
+        fastrecipes$benchmarkCalls = 0;
+    }
+
+    @Override
+    public String fastrecipes$benchmarkArmStatus() {
+        if (!fastrecipes$benchmarkInterleave || fastrecipes$benchmarkArm < 0) {
+            throw new IllegalStateException("No active benchmark arm");
+        }
+        int arm = fastrecipes$benchmarkArm;
+        return "{\"arm\":" + arm + ",\"mode\":\"" + fastrecipes$benchmarkModes[arm].id()
+                + "\",\"capacity\":" + fastrecipes$benchmarkCapacities[arm] + ",\"lookup_calls\":"
+                + fastrecipes$benchmarkCalls + "}";
+    }
+
     @Unique
     private SmithingLookup fastrecipes$smithing;
 
@@ -80,7 +125,9 @@ abstract class RecipeManagerMixin implements StonecuttingIndexAccess {
             RecipeType<T> type, I input, Level level, CallbackInfoReturnable<Optional<RecipeHolder<T>>> callback) {
         boolean smithing = fastrecipes$smithingEnabled && type == RecipeType.SMITHING
                 && input instanceof SmithingRecipeInput;
-        if (!smithing && (fastrecipes$mode == Mode.OFF
+        boolean benchmark = fastrecipes$benchmarkInterleave && fastrecipes$benchmarkArm >= 0;
+        Mode mode = benchmark ? fastrecipes$benchmarkModes[fastrecipes$benchmarkArm] : fastrecipes$mode;
+        if (!smithing && ((mode == Mode.OFF && !benchmark)
                 || type != RecipeType.CRAFTING || input.getClass() != CraftingInput.class)) {
             return;
         }
@@ -99,26 +146,33 @@ abstract class RecipeManagerMixin implements StonecuttingIndexAccess {
             return;
         }
 
+        if (benchmark) fastrecipes$benchmarkCalls++;
+        if (mode == Mode.OFF) return; // actual vanilla path, not the experimental ordered loop
         CraftingInput craftingInput = (CraftingInput) input;
         if (craftingInput.isEmpty()) {
             callback.setReturnValue(Optional.empty());
             return;
         }
-        if (fastrecipes$lookup == null) {
+        CraftingLookup<RecipeHolder<CraftingRecipe>> lookup = benchmark
+                ? fastrecipes$benchmarkLookups.get(fastrecipes$benchmarkArm) : fastrecipes$lookup;
+        if (lookup == null) {
             long start = fastrecipes$measureSetup ? System.nanoTime() : 0;
             var ordered = List.copyOf(recipes.byType(RecipeType.CRAFTING));
             Predicate<CraftingRecipe> vanillaIngredients = fastrecipes$fabricRecipeApi
                     ? FabricRecipePredicates::hasOnlyVanillaIngredients : recipe -> true;
-            fastrecipes$lookup = new CraftingLookup<>(fastrecipes$mode, ordered, RecipeHolder::value,
-                    CraftingLookup.ADAPTIVE_CUTOFF, vanillaIngredients, fastrecipes$cacheEntries);
+            int capacity = benchmark ? fastrecipes$benchmarkCapacities[fastrecipes$benchmarkArm] : fastrecipes$cacheEntries;
+            lookup = new CraftingLookup<>(mode, ordered, RecipeHolder::value,
+                    CraftingLookup.ADAPTIVE_CUTOFF, vanillaIngredients, capacity);
+            if (benchmark) fastrecipes$benchmarkLookups.put(fastrecipes$benchmarkArm, lookup);
+            else fastrecipes$lookup = lookup;
             if (fastrecipes$measureSetup) {
                 LogUtils.getLogger().info("Fast Recipes setup lookup mode={} recipes={} wall_ns={}",
-                        fastrecipes$modeName, ordered.size(), System.nanoTime() - start);
+                        mode.id(), ordered.size(), System.nanoTime() - start);
             }
             LogUtils.getLogger().info("Fast Recipes recipe experiment initialized: {} ({} crafting recipes)",
-                    fastrecipes$modeName, ordered.size());
+                    mode.id(), ordered.size());
         }
-        RecipeHolder<CraftingRecipe> holder = fastrecipes$lookup.find(craftingInput, level);
+        RecipeHolder<CraftingRecipe> holder = lookup.find(craftingInput, level);
         callback.setReturnValue(Optional.ofNullable((RecipeHolder<T>) (RecipeHolder<?>) holder));
     }
 }

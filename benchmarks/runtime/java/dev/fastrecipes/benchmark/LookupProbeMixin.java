@@ -2,6 +2,8 @@ package dev.fastrecipes.benchmark;
 
 import dev.fastrecipes.probe.MenuTiming;
 import dev.fastrecipes.probe.ClickTrace;
+import dev.fastrecipes.experiment.PairedCraftingAccess;
+import net.minecraft.world.inventory.InventoryMenu;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -70,6 +72,37 @@ abstract class LookupProbeMixin {
                                                         com.mojang.brigadier.arguments.StringArgumentType.getString(context, "trace"),
                                                         IntegerArgumentType.getInteger(context, "capacity"))))))));
         getDispatcher().register(pair);
+        getDispatcher().register(Commands.literal("fastrecipes_select_arm")
+                .requires(source -> source.getEntity() == null)
+                .then(Commands.argument("arm", IntegerArgumentType.integer(0, 1))
+                        .then(Commands.argument("mode", com.mojang.brigadier.arguments.StringArgumentType.word())
+                                .then(Commands.argument("capacity", IntegerArgumentType.integer(1, 16))
+                                        .executes(context -> {
+                                            var source = context.getSource();
+                                            var players = source.getServer().getPlayerList().getPlayers();
+                                            if (players.size() != 1) throw new IllegalStateException("Expected one benchmark player");
+                                            var menu = players.getFirst().containerMenu;
+                                            if (!(menu instanceof InventoryMenu) || !menu.getCarried().isEmpty()
+                                                    || menu.slots.stream().anyMatch(slot -> !slot.getItem().isEmpty())) {
+                                                throw new IllegalStateException("Arm switch requires an empty inventory menu");
+                                            }
+                                            String name = com.mojang.brigadier.arguments.StringArgumentType.getString(context, "mode");
+                                            Mode mode = Mode.parse(name);
+                                            if (!mode.id().equals(name)) throw new IllegalArgumentException("Unknown mode");
+                                            var access = (PairedCraftingAccess) source.getServer().getRecipeManager();
+                                            access.fastrecipes$selectBenchmarkArm(IntegerArgumentType.getInteger(context, "arm"),
+                                                    mode, IntegerArgumentType.getInteger(context, "capacity"));
+                                            source.sendSuccess(() -> Component.literal(access.fastrecipes$benchmarkArmStatus()), false);
+                                            return 1;
+                                        })))));
+        getDispatcher().register(Commands.literal("fastrecipes_arm_status")
+                .requires(source -> source.getEntity() == null)
+                .executes(context -> {
+                    var source = context.getSource();
+                    var access = (PairedCraftingAccess) source.getServer().getRecipeManager();
+                    source.sendSuccess(() -> Component.literal(access.fastrecipes$benchmarkArmStatus()), false);
+                    return 1;
+                }));
         getDispatcher().register(Commands.literal("fastrecipes_click_trace_start")
                 .requires(source -> source.getEntity() == null)
                 .executes(context -> { ClickTrace.start(); return 1; }));

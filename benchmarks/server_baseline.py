@@ -405,6 +405,52 @@ def profile_lookup_probe(server, lab: LabConfig, report: Path, args) -> None:
         raise RuntimeError("Failed to collect CPU frequency samples") from errors[0]
 
 
+def measure_paired_transactions(server, player, thread, sibling_cpus, report, args):
+    """AB/BA real player transactions, one pair per scheduled window."""
+    with (report / "windows.jsonl").open("x", encoding="utf-8", buffering=1) as output:
+        for index in range(-args.warmup, args.trials):
+            candidate_first = (index % 2 == 0) == args.paired_candidate_first
+            arms = (1, 0) if candidate_first else (0, 1)
+            samples = {}
+            for arm in arms:
+                mode = "off" if arm == 0 else args.paired_transactions
+                capacity = 1 if arm == 0 else args.cache_entries
+                label = f"pair-{index}-arm-{arm}"
+                expected = {"arm": arm, "mode": mode, "capacity": capacity, "lookup_calls": 0}
+                if server.rcon_json(f"fastrecipes_select_arm {arm} {mode} {capacity}") != expected:
+                    raise RuntimeError("Arm selection failed")
+                server.rcon("fastrecipes_menu_start")
+                before = read_cpu_counters(sibling_cpus)
+                updates = player.result_updates
+                with thread.window(args.paired_max_wait_fraction) as window:
+                    crafted = craft_mixed(server, player, label, args.mixed_shift_count)
+                try:
+                    busy = max(cpu_busy_percent(before, read_cpu_counters(sibling_cpus)).values())
+                except ValueError:
+                    busy = None
+                await_client_fence(server, player, label)
+                menu = server.rcon_json("fastrecipes_menu_finish")
+                status = server.rcon_json("fastrecipes_arm_status")
+                if (crafted != 8 + args.mixed_shift_count or menu["menu_clicks"] != 15
+                        or menu["menu_cpu_ns"] <= 0 or menu["menu_allocated_bytes"] < 0
+                        or any(status[key] != expected[key] for key in ("arm", "mode", "capacity"))
+                        or status["lookup_calls"] <= 0 or player.result_updates <= updates):
+                    raise RuntimeError(f"Invalid paired transaction: {crafted}, {menu}, {status}")
+                samples[arm] = {**window.result, **menu, **status, "crafts": crafted,
+                                "result_updates": player.result_updates - updates,
+                                "smt_sibling_cpu_busy_percent": busy,
+                                "quality_pass": window.result["quality_pass"] and busy is not None
+                                    and busy <= args.smt_sibling_max_busy_percent}
+            a, b = samples[0], samples[1]
+            if a["lookup_calls"] != b["lookup_calls"]:
+                raise RuntimeError(f"Lookup invocation count changed within pair {index}: {a['lookup_calls']} != {b['lookup_calls']}")
+            output.write(json.dumps({"batch": index, "candidate_first": candidate_first,
+                                     "baseline": a, "candidate": b,
+                                     "quality_pass": a["quality_pass"] and b["quality_pass"]}) + "\n")
+    # Confirm the last transaction also left an empty menu.
+    server.rcon_json("fastrecipes_select_arm 0 off 1")
+
+
 def measure(args) -> None:
     quiet_gate = None
     if args.require_quiet_host:
@@ -443,6 +489,7 @@ def measure(args) -> None:
                            command_prefix=options["command_prefix"],
                            jvm_args=["-Xms2G", "-Xmx2G", *options["jvm_args"], f"-Dfastrecipes.lookup={args.lookup}",
                                      f"-Dfastrecipes.craftingCacheEntries={args.cache_entries}",
+                                     f"-Dfastrecipes.benchmarkInterleave={str(args.paired_transactions is not None).lower()}",
                                      f"-Dfastrecipes.batchCrafting={str(args.batch_crafting).lower()}",
                                      f"-Dfastrecipes.measureSetup={str(args.heap_diagnostic or args.natural_gc).lower()}",
                                      *(["-Xlog:gc*:file=gc.log:time,uptimemillis,level,tags:filecount=0"] if args.cold_diagnostic or args.natural_gc else [])])
@@ -470,6 +517,7 @@ def measure(args) -> None:
                     "mixed_shift_count": args.mixed_shift_count,
                     "menu_probe": args.menu_probe, "recrafted_mixed": args.recrafted_mixed,
                     "isolated_transactions": args.isolated_transactions,
+                    "paired_transactions": args.paired_transactions,
                     "natural_gc": args.natural_gc,
                     "lab": lab.as_dict(), "heap_diagnostic": args.heap_diagnostic}
         if quiet_gate is not None:
@@ -569,6 +617,12 @@ def measure(args) -> None:
             sibling_cpus = tuple(cpu for cpu in cpu_thread_siblings(quality_cpu) if cpu != quality_cpu)
             if len(sibling_cpus) != 1:
                 raise RuntimeError("Transaction screen requires one exposed SMT sibling")
+        if args.paired_transactions is not None:
+            measure_paired_transactions(server, player, thread, sibling_cpus, report, args)
+            player.assert_connected()
+            if server.suspicious_lines():
+                raise RuntimeError(f"Unexpected server diagnostics: {server.suspicious_lines()}")
+            return
         with (report / "windows.jsonl").open("w", encoding="utf-8", buffering=1) as output:
             for index in range(-args.warmup, args.trials):
                 if args.natural_gc and index == 0:
@@ -729,6 +783,7 @@ def main() -> None:
                         help="craft tables instead of planks on the built-in or mixed-slot pack")
     parser.add_argument("--table-craft", action="store_true", help="use a 3×3 crafting table menu")
     parser.add_argument("--mixed-crafting", action="store_true", help="alternate ordinary clicks and shift-click runs")
+    parser.add_argument("--paired-transactions", choices=("off", "adaptive-cache"), help="alternate production lookup arms inside one experimental server")
     parser.add_argument("--isolated-transactions", action="store_true", help="also time result-taking phases with staging outside")
     parser.add_argument("--menu-probe", action="store_true", help="measure menu-click CPU and allocation with the companion JAR")
     parser.add_argument("--recrafted-mixed", action="store_true", help="append eight packaged Recrafted copper-shears crafts per mixed window")
@@ -776,6 +831,10 @@ def main() -> None:
     if args.server_thread_cpu is not None and not ((args.lookup_probe and args.profile)
                                                    or args.paired_lookup_mode is not None):
         parser.error("--server-thread-cpu requires a profiled or paired lookup probe")
+    if args.paired_transactions is not None and (args.lookup != "off" or not args.mixed_crafting
+            or not args.separate_transaction_workers or args.transaction_quality_cpu is None or args.menu_probe
+            or args.isolated_transactions or args.natural_gc or args.recrafted_mixed):
+        parser.error("paired transactions require off launch, stock mixed fixture and separate worker affinity")
     if args.isolated_transactions and (not args.mixed_crafting or args.menu_probe or args.recrafted_mixed):
         parser.error("isolated transaction windows require the stock mixed fixture without menu instrumentation")
     if (args.menu_probe or args.recrafted_mixed) and not args.mixed_crafting:
