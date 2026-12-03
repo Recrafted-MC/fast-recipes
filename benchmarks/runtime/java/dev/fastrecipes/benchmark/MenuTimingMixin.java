@@ -1,6 +1,9 @@
 package dev.fastrecipes.benchmark;
 
 import dev.fastrecipes.probe.MenuTiming;
+import dev.fastrecipes.probe.ClickTrace;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.entity.player.Player;
 
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.CraftingMenu;
@@ -14,14 +17,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(AbstractContainerMenu.class)
 abstract class MenuTimingMixin {
     @Inject(method = "clicked", at = @At("HEAD"))
-    private void fastrecipes$beginClick(CallbackInfo callback) {
+    private void fastrecipes$beginClick(int slot, int button, ClickType type, Player player, CallbackInfo callback) {
         Object menu = this;
-        if (menu instanceof InventoryMenu || menu instanceof CraftingMenu) MenuTiming.enter();
+        if (menu instanceof InventoryMenu || menu instanceof CraftingMenu) {
+            ClickTrace.enter((AbstractContainerMenu) menu, slot, button, type, player);
+            MenuTiming.enter();
+        }
     }
 
     @Inject(method = "clicked", at = @At("RETURN"))
-    private void fastrecipes$endClick(CallbackInfo callback) {
+    private void fastrecipes$endClick(int slot, int button, ClickType type, Player player, CallbackInfo callback) {
         Object menu = this;
-        if (menu instanceof InventoryMenu || menu instanceof CraftingMenu) MenuTiming.exit();
+        if (menu instanceof InventoryMenu || menu instanceof CraftingMenu) {
+            MenuTiming.exit();
+            ClickTrace.exit((AbstractContainerMenu) menu, slot, button, type, player);
+        }
     }
 }

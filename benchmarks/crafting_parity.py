@@ -130,6 +130,36 @@ def capacity_snapshot(server, player, phase: str, **details) -> None:
 
 
 def capacity(server, player) -> None:
+    if getattr(player, "trace_capacity", False):
+        server.rcon("fastrecipes_click_trace_start")
+    try:
+        capacity_body(server, player)
+    finally:
+        if getattr(player, "trace_capacity", False):
+            print(json.dumps({"click_trace_finish": server.rcon_json("fastrecipes_click_trace_finish")}), flush=True)
+
+
+def capacity_mark(server, player, phase, expected=None):
+    if not getattr(player, "trace_capacity", False):
+        return
+    # A completed handler counter, not a sleep or a client preview, is the acknowledgement.
+    deadline = time.monotonic() + 5
+    while True:
+        state = server.rcon_json(f"fastrecipes_click_trace_mark {phase}")
+        print(json.dumps({"click_trace_phase": phase, **state}), flush=True)
+        if expected is None or not getattr(player, "require_click_completion", False):
+            return
+        if state["result_clicks"] > expected:
+            raise RuntimeError(f"Extra result click at {phase}: {state}")
+        if state["result_clicks"] == expected and state["pending"] == 0 and state["entered"] == state["completed"]:
+            return
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"Result handler did not complete at {phase}: {state}")
+        # Poll an explicit server-side predicate; do not assume completion after a delay.
+        time.sleep(0.02)
+
+
+def capacity_body(server, player) -> None:
     fill_crafting_slot(server, player, 1, "oak_log", 2, 4)
     for slot in [*(f"hotbar.{index}" for index in range(9)), *(f"inventory.{index}" for index in range(27))]:
         reply = server.rcon(f"item replace entity {player.name} {slot} with minecraft:iron_ingot 64")
@@ -137,8 +167,10 @@ def capacity(server, player) -> None:
             raise RuntimeError(reply)
     player.wait_for(lambda _: player.partial_hotbar_count == 64, 10, "receive the full inventory")
     capacity_snapshot(server, player, "full-before-click")
+    capacity_mark(server, player, "full-before-click", 0)
     player.click(0, 0, 1)
     click_fence(player, "full-result")
+    capacity_mark(server, player, "full-after-click", 1)
     full_query = server.rcon(f"clear {player.name} minecraft:oak_planks 0")
     capacity_snapshot(server, player, "full-after-click", planks_query=full_query)
     if player.result_count != 4 or not full_query.startswith("No items"):
@@ -146,16 +178,20 @@ def capacity(server, player) -> None:
     server.rcon(f"item replace entity {player.name} hotbar.7 with minecraft:oak_planks 60")
     player.wait_for(lambda _: player.partial_hotbar_count == 60, 10, "receive partial-capacity stack")
     capacity_snapshot(server, player, "partial-before-click")
+    capacity_mark(server, player, "partial-before-click", 1)
     player.click(0, 0, 1)
     click_fence(player, "partial-result")
+    capacity_mark(server, player, "partial-after-click", 2)
     capacity_snapshot(server, player, "partial-after-click")
     query = wait_inventory(server, f"clear {player.name} minecraft:oak_planks 0", lambda reply: reply.startswith("Found 64 "))
     capacity_snapshot(server, player, "partial-before-clear-iron", planks_query=query)
     if player.result_count != 4:
         raise RuntimeError(f"Partial capacity changed the remaining preview: {player.result_count}")
+    capacity_mark(server, player, "before-clear-iron", 2)
     iron_reply = server.rcon(f"clear {player.name} minecraft:iron_ingot")
     # Preserve the original command order: do not insert a fence or a poll here.
     planks_reply = server.rcon(f"clear {player.name} minecraft:oak_planks")
+    capacity_mark(server, player, "after-clears", 2)
     capacity_snapshot(server, player, "partial-after-clears", iron_reply=iron_reply, planks_reply=planks_reply)
     if not planks_reply.startswith("Removed 64 "):
         raise RuntimeError(f"Partial-capacity inventory changed before clearing its output: {planks_reply!r}; iron: {iron_reply!r}")
@@ -279,6 +315,8 @@ def main() -> None:
         parser.add_argument(f"--{flag}", type=Path, required=True)
     parser.add_argument("--lookup", choices=("off", "combined", "adaptive-cache"), required=True)
     parser.add_argument("--extra-mod", action="append", type=Path, default=[])
+    parser.add_argument("--trace-capacity", action="store_true", help="record server-side click entry/return and inventory states")
+    parser.add_argument("--require-click-completion", action="store_true", help="require exact completed result-click counts before changing capacity")
     parser.add_argument("--capacity-only", action="store_true", help="run ordinary and capacity checks only in a fresh server")
     parser.add_argument("--recrafted", action="store_true", help="exercise Recrafted predicates and serializer")
     parser.add_argument("--batch-crafting", action="store_true")
@@ -287,6 +325,8 @@ def main() -> None:
     parser.add_argument("--cache-entries", type=int, choices=range(1, 17), default=1)
     parser.add_argument("--accept-eula", action="store_true", required=True)
     args = parser.parse_args()
+    if args.require_click_completion and not args.trace_capacity:
+        parser.error("click completion requires the companion click trace")
     if args.fabric_reload and (not args.batch_crafting or args.recrafted):
         parser.error("--fabric-reload requires --batch-crafting on a Fabric API stack without Recrafted")
     session = f"crafting-parity-{uuid4().hex[:10]}"
@@ -301,6 +341,8 @@ def main() -> None:
                                      f"-Dfastrecipes.craftingCacheEntries={args.cache_entries}",
                                      f"-Dfastrecipes.batchCrafting={str(args.batch_crafting).lower()}"])
     player = CraftingClient("RecipeParity", "127.0.0.1", server.port, packets, protocol_version=777)
+    player.trace_capacity = args.trace_capacity
+    player.require_click_completion = args.require_click_completion
     print(f"Console: {server.directory / 'console.log'}", flush=True)
     try:
         data = install_overlap(server.world, args.recrafted)

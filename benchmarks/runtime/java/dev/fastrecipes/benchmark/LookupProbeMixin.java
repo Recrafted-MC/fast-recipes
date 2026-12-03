@@ -1,6 +1,7 @@
 package dev.fastrecipes.benchmark;
 
 import dev.fastrecipes.probe.MenuTiming;
+import dev.fastrecipes.probe.ClickTrace;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -69,6 +70,24 @@ abstract class LookupProbeMixin {
                                                         com.mojang.brigadier.arguments.StringArgumentType.getString(context, "trace"),
                                                         IntegerArgumentType.getInteger(context, "capacity"))))))));
         getDispatcher().register(pair);
+        getDispatcher().register(Commands.literal("fastrecipes_click_trace_start")
+                .requires(source -> source.getEntity() == null)
+                .executes(context -> { ClickTrace.start(); return 1; }));
+        getDispatcher().register(Commands.literal("fastrecipes_click_trace_mark")
+                .requires(source -> source.getEntity() == null)
+                .then(Commands.argument("phase", com.mojang.brigadier.arguments.StringArgumentType.word())
+                        .executes(context -> {
+                            String result = ClickTrace.status(com.mojang.brigadier.arguments.StringArgumentType.getString(context, "phase"));
+                            context.getSource().sendSuccess(() -> Component.literal(result), false);
+                            return 1;
+                        })));
+        getDispatcher().register(Commands.literal("fastrecipes_click_trace_finish")
+                .requires(source -> source.getEntity() == null)
+                .executes(context -> {
+                    String result = ClickTrace.finish();
+                    context.getSource().sendSuccess(() -> Component.literal(result), false);
+                    return 1;
+                }));
         getDispatcher().register(Commands.literal("fastrecipes_menu_start")
                 .requires(source -> source.getEntity() == null)
                 .executes(context -> { MenuTiming.start(); return 1; }));
