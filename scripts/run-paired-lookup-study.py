@@ -66,15 +66,23 @@ def collect(log: Path, spec: dict, args) -> dict:
             or gate["stable_samples_required"] != args.quiet_core_stable_samples
             or gate["consecutive_quiet_samples"] < args.quiet_core_stable_samples):
         raise RuntimeError(f"Quiet-core gate missing or failed in {report}")
-    if metadata["paired_lookup_probe"].get("baseline_mode") != ("combined" if args.candidate_mode.startswith("combined-to-") else "adaptive-cache" if args.candidate_mode.startswith("adaptive-to-") else "off"):
+    if metadata["paired_lookup_probe"].get("baseline_mode") != ("combined" if args.candidate_mode.startswith("combined-to-") else "adaptive-cache" if args.candidate_mode.startswith(("adaptive-to-", "adaptive16-to-")) else "off"):
         raise RuntimeError(f"Probe baseline did not match plan in {report}")
     if metadata["paired_lookup_probe"].get("trace") != args.trace or metadata["paired_lookup_probe"].get("capacity") != args.capacity:
         raise RuntimeError(f"Probe workload or cache capacity did not match plan in {report}")
     if metadata["lab"].get("cpus") != [args.benchmark_cpu]:
         raise RuntimeError(f"JVM CPU affinity did not match the single-core study plan in {report}")
+    cache_replay = None
+    if args.candidate_mode.startswith("adaptive16-to-"):
+        fields = ("baseline_key_hits", "baseline_key_misses", "candidate_key_hits", "candidate_key_misses")
+        replay = [tuple(row[key] for key in fields) for row in rows]
+        if len(set(replay)) != 1 or replay[0][:2] != replay[0][2:]:
+            raise RuntimeError("Cache replay decisions differ")
+        cache_replay = dict(zip(fields, replay[0]))
     deltas = [percent_change(row["candidate_cpu_ns"], row["baseline_cpu_ns"]) for row in measured]
     return {
         "id": spec["id"],
+        "cache_replay": cache_replay,
         "candidate_first_initially": spec["candidate_first"],
         "result_path": str(report),
         "quiet_core_gate": gate,
@@ -112,7 +120,7 @@ def summarize(output: Path, plan: dict, args) -> None:
         run["quality_passes"] == run["windows"] for run in runs)
     summary = {
         "candidate_mode": args.candidate_mode,
-        "baseline_mode": "combined" if args.candidate_mode.startswith("combined-to-") else "adaptive-cache" if args.candidate_mode.startswith("adaptive-to-") else "off",
+        "baseline_mode": "combined" if args.candidate_mode.startswith("combined-to-") else "adaptive-cache" if args.candidate_mode.startswith(("adaptive-to-", "adaptive16-to-")) else "off",
         "trace": args.trace,
         "capacity": args.capacity,
         "dataset": args.dataset,
@@ -133,9 +141,9 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     for flag in ("install", "packets", "mod", "probe"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
-    parser.add_argument("--candidate-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache", "adaptive-to-adaptive-cache"), default="off",
+    parser.add_argument("--candidate-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache", "adaptive-to-adaptive-cache", "adaptive16-to-adaptive-cache", "adaptive16-to-hashed"), default="off",
                         help="off runs an A/A precision pilot; adaptive-cache compares the index and cache")
-    parser.add_argument("--trace", choices=("original", "alternating", "diverse", "wide32", "wide64"), default="original")
+    parser.add_argument("--trace", choices=("original", "alternating", "diverse", "wide32", "wide64", "wide64-burst", "wide64-hot"), default="original")
     parser.add_argument("--capacity", type=int, choices=range(1, 17), default=1)
     parser.add_argument("--dataset", choices=("vanilla", "same-slots"), default="same-slots")
     parser.add_argument("--blocks", type=int, default=6, help="independent fresh JVMs")
@@ -173,10 +181,10 @@ def main() -> None:
     smt_sibling = next((cpu for cpu in siblings if cpu != args.benchmark_cpu), None)
     args.output.mkdir(parents=True, exist_ok=True)
     orders = balanced_orders(("baseline-first", "candidate-first"), args.blocks, args.seed)
-    repeats = 16384 if args.candidate_mode.startswith(("combined-to-", "adaptive-to-")) else (1024 if args.dataset == "vanilla" else 128)
-    trace_length = {"original": 13, "alternating": 16, "diverse": 16, "wide32": 32, "wide64": 64}[args.trace]
+    repeats = 16384 if args.candidate_mode.startswith(("combined-to-", "adaptive-to-", "adaptive16-to-")) else (1024 if args.dataset == "vanilla" else 128)
+    trace_length = {"original": 13, "alternating": 16, "diverse": 16, "wide32": 32, "wide64": 64, "wide64-burst": 256, "wide64-hot": 128}[args.trace]
     if args.trace.startswith("wide"):
-        if not args.candidate_mode.startswith(("combined-to-", "adaptive-to-")):
+        if not args.candidate_mode.startswith(("combined-to-", "adaptive-to-", "adaptive16-to-")):
             parser.error("wide traces require optimized-versus-optimized modes")
         repeats = 262144 // trace_length
     lookups = trace_length * repeats
@@ -200,7 +208,7 @@ def main() -> None:
     plan = {
         "purpose": "Within-JVM paired A/A calibration before the same-server lookup comparison.",
         "candidate_mode": args.candidate_mode,
-        "baseline_mode": "combined" if args.candidate_mode.startswith("combined-to-") else "adaptive-cache" if args.candidate_mode.startswith("adaptive-to-") else "off",
+        "baseline_mode": "combined" if args.candidate_mode.startswith("combined-to-") else "adaptive-cache" if args.candidate_mode.startswith(("adaptive-to-", "adaptive16-to-")) else "off",
         "trace": args.trace,
         "capacity": args.capacity,
         "dataset": args.dataset,
