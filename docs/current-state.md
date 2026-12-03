@@ -177,3 +177,13 @@ dense invalid-grid diagnostic. The next qualification uses actual
 click traces, same-JVM real crafting crossover, 32/64-key traces and
 capacity-specific heap/GC triplets. Capacity sixteen is a candidate,
 not a default.
+
+
+The 64-key overflow cell completed and confirms that the original
+capacity-16 LRU regresses versus adaptive-1 and combined in cyclic
+overflow. Explicit handler completion resolves the reproduced
+private parity timing race. The same-JVM crossover smoke passes
+after lazy arm-state initialization. A fixed-storage hash LRU
+prototype and locality screen are underway; the ordinary configured
+cache remains unchanged. The dense heap retry and private native
+qualification are separate gated studies.

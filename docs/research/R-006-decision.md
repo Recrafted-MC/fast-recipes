@@ -1108,3 +1108,62 @@ also reproducible with lookup disabled.
 
 No production defaults change. Verify the benchmark companion build
 and live transactions before relying on the new protocol.
+
+
+## Overflow results and December 3 targeted corrections
+
+The full wider-working-set campaign (47172926434) completed all four
+cells. At 64 keys on the heavy fixture, adaptive-16 incurred +12.376%
+[+12.067%, +13.367%] versus adaptive-1 and +7.841%
+[+6.975%, +9.184%] versus combined, with both calibrations passing.
+Median allocated bytes/lookup were 317.75 vs 341.75 for the adaptive
+comparison, and 161 vs 341.75 for the combined comparison (artifact
+15767485898). The larger cyclic working sets expose linear-search and
+replacement overhead in the original LRU. They do not establish a
+representative gameplay locality distribution.
+
+The private click trace reproduced the earlier 68-plank failure
+under observation-only tracing, while explicit completed-handler
+checks passed in every tested configuration. Two intended shift
+clicks executed after the test had changed inventory capacity.
+This identifies a harness ordering problem in that reproduction;
+it is not evidence of an incorrect recipe result. Normal parity
+now requires the completion probe; observation-only is a deliberate
+diagnostic policy. The private workflow uses a fixed native 80-craft
+trace with twelve fresh A/A pairs before conditional capacity-16
+treatment. The private stack and raw evidence remain private.
+
+The crossover pilot originally failed on first arm selection.
+Structured error capture identified a NullPointerException for the
+Mixin-added arm-state array. Explicit lazy initialization fixed
+this. Run 47195017254 passed four fresh-JVM functional invocations
+(off/off and off/adaptive-16 per dataset), each with one warmup
+pair and two measured pairs. Every arm completed 72 crafts, 15 menu
+clicks, and 343 lookup invocations. Artifacts 15769351811 and
+15769022547. One of eight measured pairs failed host quality in
+the smoke; these are functional checks, not performance results.
+Proceed with the original twelve-JVM-per-phase crossover design,
+with 30 warmup and 32 scheduled measured pairs, selecting eight
+passing pairs of each order. Preserve the ±3% calibration margin
+and the diagnostic-only classification.
+
+The first fixed-storage cache prototype uses fully associative
+hash buckets, intrusive LRU links and reusable holder arrays,
+preserving exact holder-identity comparisons and dynamic-recipe
+precedence. Ordinary configuration still selects the existing
+list cache. Differential verification compares result identities
+and cache-key hit/miss decisions at capacities 1, 4 and 16.
+The hashed-cache campaign compares the existing capacity-16 LRU
+with itself for calibration and then with the hash LRU at capacity
+16, across both recipe datasets and three 64-key distributions:
+cyclic, four-lookup bursts, and hot keys interleaved with cold
+keys. Equal 262,144 lookups per arm/window. Diagnostic hit/miss
+counts come from separate untimed replay on fresh lookup objects,
+after two replay warmups, not from the timed loop. Hash collision
+chains and identity-hash overhead remain possible costs. No
+admission policy or production cache change is selected.
+
+The dense heap retry preserves unobservable sibling-CPU counter
+samples as explicit quality failures instead of aborting or
+treating them as idle. It repeats only the incomplete dense cell.
+No production default or release criterion changes.

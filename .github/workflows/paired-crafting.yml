@@ -104,7 +104,7 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as out:
               print(f"BENCHMARK_CPU={cpu}", file=out)
           PY
-      - name: Functional crossover smoke (lazy arm initialization)
+      - name: Functional crossover smoke before full calibrated study
         shell: bash
         run: |
           set -euo pipefail
@@ -124,13 +124,12 @@ jobs:
             --dataset "$DATASET" --lookup off --mixed-crafting --mixed-shift-count 64
             --warmup 1 --trials 2 --transaction-quality-cpu "$BENCHMARK_CPU" --separate-transaction-workers
             --quiet-core-cpu "$BENCHMARK_CPU" --quiet-core-stable-samples 10
-            --quiet-core-busy-percent 10 --quiet-core-pressure 5 --quiet-timeout 600 --accept-eula)
+            --quiet-core-busy-percent 10 --quiet-core-pressure 5 --quiet-timeout 600 --paired-max-wait-fraction 0.25 --smt-sibling-max-busy-percent 15 --accept-eula)
           for cell in off:1 adaptive-cache:16; do
             mode=${cell%:*}; capacity=${cell#*:}
             python3 benchmarks/server_baseline.py "${common[@]}" --paired-transactions "$mode" --cache-entries "$capacity" 2>&1 | tee "results/hosted/smoke-$mode.log"
           done
       - name: Paired real transactions (A/A then A/B; after smoke)
-        if: github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           set -euo pipefail

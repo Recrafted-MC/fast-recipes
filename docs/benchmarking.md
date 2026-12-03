@@ -344,3 +344,12 @@ diagnostics directly compare off, adaptive-1 and adaptive-16 under
 the natural-GC and retained-heap protocols. See
 [R-006](research/R-006-decision.md#december-targeted-results-and-crossover-qualification)
 for boundaries and limitations.
+
+
+Normal crafting parity requires the companion via
+`--completion-probe`; `--observe-only` is for reproducing ordering
+failures, not qualification. The crossover study begins with
+functional smoke checks before the predeclared calibrated run.
+The hash-LRU comparison uses untimed replay for cache-key counts
+and measures CPU/allocations with counters disabled. See
+[R-006](research/R-006-decision.md#overflow-results-and-december-3-targeted-corrections).
