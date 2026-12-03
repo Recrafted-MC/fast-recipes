@@ -1030,3 +1030,81 @@ forced heap-inspection collections. Artifacts 15440265409, 15438813945.
 These are predeclared diagnostic or candidate-selection studies.
 The ordinary +3% and heavy −5% broader transaction release bounds
 remain unchanged, and no production defaults have changed.
+
+
+## December targeted results and crossover qualification
+
+The targeted lookup run 46824801387 completed all five cells. Direct
+capacity-16-versus-capacity-1 warmed paired median CPU reductions were
+20.451% (built-in alternating), 34.400% (built-in diverse), 24.437%
+(heavy alternating), and 33.713% (heavy diverse). Alternating median
+allocation fell from 216 to 40 bytes per lookup; diverse from 306 to
+48. All four capacity cells used 12 independent JVMs per phase.
+The heavy alternating 16-JVM index retry measured adaptive-1 vs
+combined +4.107% [2.973%, 4.800%], with A/A [−1.013%, +0.719%].
+Artifacts 15579540809, 15578458278, 15579452703, 15578606946,
+15581330285. Capacity 16 becomes the leading candidate, not an
+approved default: the existing 16-key diverse trace fits in it.
+
+The staged transaction run 46825133447 completed all 48 A/A JVMs
+and 1530/1536 scheduled windows passed both quality checks. Neither
+isolated interval ([−6.146%, +9.015%] built-in; [+0.701%, +12.367%]
+heavy) fits ±3%. Broad intervals also failed. No A/B was performed.
+Artifacts 15579865240, 15579121501. Further fixed-configuration
+A/A replication alone is unlikely to resolve the measurement issue.
+
+Natural GC run 46825368955 completed 36 JVMs and 108 reload episodes.
+Total completed steady collections off/adaptive-1 were 16/17 built-in,
+15/16 same-slots and 112/7 dense-pivot. No allocation stalls were
+reported. Dense-pivot median collection rate changed −89.58%, and
+collections per unit of work −94.74%; this is an invalid-grid
+diagnostic, not representative gameplay. Ordinary workloads did not
+establish a GC benefit or regression. Setup maxima were 1.45 ms
+built-in postings, 20.06 ms same-slots postings, 28.37 ms dense
+postings, 36.54 ms dense initialization, and 2.51 ms adaptive-tree
+step. Artifacts 15580940317, 15579991708, 15578256837.
+
+Private compatibility evidence is deliberately retained in its own
+repository. Capacity completion assertions need a causal investigation;
+no production correctness conclusion follows from a failure that is
+also reproducible with lookup disabled.
+
+### Predeclared follow-up
+
+* Click trace: companion-only handler entry/return sequence IDs,
+  menu-slot and carried-stack snapshots, state IDs and phase markers.
+  The private campaign contrasts observation and exact completed
+  result-click-count gating in off, combined, adaptive-1 and adaptive-16.
+  Full parity for all four is gated separately. Additional observation
+  changes timing; a pass does not itself explain the previous failure.
+  No arbitrary fixed delay or relaxed output-count assertion.
+* Real crafting crossover: actual production manager lookup path with
+  an explicitly enabled internal benchmark interface and companion
+  mod; arm-specific lookup instances; off uses the vanilla path.
+  Server requires an empty inventory menu before switches. Each arm
+  uses 72 verified crafts, 15 measured menu clicks, matched lookup
+  invocation counts and separate quality checks. Twelve fresh JVMs,
+  30 warmup pairs, 32 scheduled and 16 balanced selected pairs per
+  phase on each dataset. A/A uses off/off; proceed to off/adaptive-16
+  if at least one of broad CPU or menu CPU passes ±3%. Only calibrated
+  endpoints support qualified comparisons. Both arms share JIT and
+  JVM state; timing hooks and experimental dispatch affect the
+  measurement. This is diagnostic, not a new release gate.
+* Wider lookup traces: 32 and 64 distinct holder/dimension keys,
+  half valid and half invalid, interleaved cyclically. Equal 262,144
+  lookups per arm/window, 12 fresh JVMs per phase. Separate
+  combined/combined and adaptive-1/adaptive-1 calibrations precede
+  direct combined/adaptive-16 and adaptive-1/adaptive-16 comparisons.
+  These overflow traces deliberately stress churn, not all possible
+  locality distributions.
+* Capacity diagnostics: six counterbalanced off/adaptive-1/adaptive-16
+  blocks per built-in, same-slots and dense-pivot natural-GC dataset;
+  the previous sustained workload and reload protocol remain intact.
+  Separate heap diagnostics for built-in and dense-pivot expose sixteen
+  distinct grids before each post-GC histogram, using the same exposure
+  in all three arms. This does not prove exactly sixteen retained
+  entries, nor attribute whole-server heap differences to the cache
+  alone. No forced collections in natural-GC runs.
+
+No production defaults change. Verify the benchmark companion build
+and live transactions before relying on the new protocol.

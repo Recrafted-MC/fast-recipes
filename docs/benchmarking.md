@@ -331,3 +331,16 @@ private qualification independently runs capacity and full parity
 checks before any performance phase. See
 [R-006](research/R-006-decision.md#targeted-december-qualification)
 for assumptions, limitations and exact workflow references.
+
+
+### Crossover and wider capacity follow-up
+
+The paired crafting harness alternates verified player transactions
+inside one JVM through an explicitly gated benchmark interface in the
+recipe-manager mixin. It keeps both broad CPU and companion-only menu
+CPU and allocations; only calibrated endpoints support diagnostic
+effects. Wider lookup traces exceed capacity sixteen. The capacity
+diagnostics directly compare off, adaptive-1 and adaptive-16 under
+the natural-GC and retained-heap protocols. See
+[R-006](research/R-006-decision.md#december-targeted-results-and-crossover-qualification)
+for boundaries and limitations.

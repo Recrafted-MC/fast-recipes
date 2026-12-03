@@ -168,3 +168,12 @@ follow-ups now isolate result-taking, directly compare cache capacity,
 reproduce private correctness checks, and observe natural GC and
 repeated reloads. Keep production switches opt-in.
 [Targeted qualification](research/R-006-decision.md#targeted-december-qualification)
+
+
+Capacity sixteen outperformed capacity one in all four paired
+alternating/diverse comparisons. The staged transaction calibration
+remains unresolved, while natural GC improves substantially on the
+dense invalid-grid diagnostic. The next qualification uses actual
+click traces, same-JVM real crafting crossover, 32/64-key traces and
+capacity-specific heap/GC triplets. Capacity sixteen is a candidate,
+not a default.
