@@ -135,7 +135,7 @@ def main() -> None:
         parser.add_argument(f"--{flag}", type=Path, required=True)
     parser.add_argument("--candidate-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache", "adaptive-to-adaptive-cache"), default="off",
                         help="off runs an A/A precision pilot; adaptive-cache compares the index and cache")
-    parser.add_argument("--trace", choices=("original", "alternating", "diverse"), default="original")
+    parser.add_argument("--trace", choices=("original", "alternating", "diverse", "wide32", "wide64"), default="original")
     parser.add_argument("--capacity", type=int, choices=range(1, 17), default=1)
     parser.add_argument("--dataset", choices=("vanilla", "same-slots"), default="same-slots")
     parser.add_argument("--blocks", type=int, default=6, help="independent fresh JVMs")
@@ -174,7 +174,12 @@ def main() -> None:
     args.output.mkdir(parents=True, exist_ok=True)
     orders = balanced_orders(("baseline-first", "candidate-first"), args.blocks, args.seed)
     repeats = 16384 if args.candidate_mode.startswith(("combined-to-", "adaptive-to-")) else (1024 if args.dataset == "vanilla" else 128)
-    lookups = (13 if args.trace == "original" else 16) * repeats
+    trace_length = {"original": 13, "alternating": 16, "diverse": 16, "wide32": 32, "wide64": 64}[args.trace]
+    if args.trace.startswith("wide"):
+        if not args.candidate_mode.startswith(("combined-to-", "adaptive-to-")):
+            parser.error("wide traces require optimized-versus-optimized modes")
+        repeats = 262144 // trace_length
+    lookups = trace_length * repeats
     spec_runs = []
     for block, order in enumerate(orders):
         spec_runs.append({

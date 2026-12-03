@@ -326,6 +326,9 @@ def measure_paired_lookup_probe(server, lab: LabConfig, output: Path, args) -> N
         raise RuntimeError("The heavy recipe pack is not enabled")
     thread = ServerThread.of(server.pid)
     repeats = 16384 if args.paired_lookup_mode.startswith(("combined-to-", "adaptive-to-")) else (1024 if args.dataset == "vanilla" else 128)
+    trace_length = {"original": 13, "alternating": 16, "diverse": 16, "wide32": 32, "wide64": 64}[args.paired_trace]
+    if args.paired_trace.startswith("wide"):
+        repeats = 262144 // trace_length
     siblings = cpu_thread_siblings(args.server_thread_cpu)
     sibling_cpus = tuple(cpu for cpu in siblings if cpu != args.server_thread_cpu)
     with output.open("x", encoding="utf-8", buffering=1) as stream:
@@ -352,7 +355,7 @@ def measure_paired_lookup_probe(server, lab: LabConfig, output: Path, args) -> N
             window.result["smt_sibling_cpu_busy_percent"] = max_sibling_busy
             window.result["quality_pass"] = (window.result["quality_pass"] and max_sibling_busy is not None
                                               and max_sibling_busy <= args.smt_sibling_max_busy_percent)
-            expected = (13 if args.paired_trace == "original" else 16) * repeats
+            expected = trace_length * repeats
             if (result["lookups_per_arm"] != expected or result["baseline_cpu_ns"] <= 0
                     or result["candidate_cpu_ns"] <= 0 or result["baseline_allocated_bytes"] < 0
                     or result["candidate_allocated_bytes"] < 0
@@ -731,7 +734,7 @@ def main() -> None:
     parser.add_argument("--recrafted-mixed", action="store_true", help="append eight packaged Recrafted copper-shears crafts per mixed window")
     parser.add_argument("--mixed-shift-count", type=int, choices=(4, 64), default=4)
     parser.add_argument("--lookup-probe", action="store_true", help="measure direct lookups with the local probe JAR")
-    parser.add_argument("--paired-trace", choices=("original", "alternating", "diverse"), default="original")
+    parser.add_argument("--paired-trace", choices=("original", "alternating", "diverse", "wide32", "wide64"), default="original")
     parser.add_argument("--paired-lookup-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache", "adaptive-to-adaptive-cache"),
                         help="compare two lookup instances in the same server JVM")
     parser.add_argument("--paired-candidate-first", action="store_true",

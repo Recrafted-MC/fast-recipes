@@ -255,6 +255,8 @@ abstract class LookupProbeMixin {
                 case "original" -> 12;
                 case "alternating" -> 16;
                 case "diverse" -> 12;
+                case "wide32" -> 16;
+                case "wide64" -> 32;
                 default -> throw new IllegalArgumentException("Unknown trace: " + trace);
             };
             if (hits != expectedHits) {
@@ -313,6 +315,40 @@ abstract class LookupProbeMixin {
                         new ItemStack(Items.OAK_PLANKS), new ItemStack(Items.OAK_PLANKS))));
             }
             return inputs.toArray(CraftingInput[]::new);
+        }
+        if (trace.equals("wide32") || trace.equals("wide64")) {
+            var logs = List.of(Items.OAK_LOG, Items.SPRUCE_LOG, Items.BIRCH_LOG, Items.JUNGLE_LOG,
+                    Items.ACACIA_LOG, Items.DARK_OAK_LOG, Items.MANGROVE_LOG, Items.CHERRY_LOG);
+            var planks = List.of(Items.OAK_PLANKS, Items.SPRUCE_PLANKS, Items.BIRCH_PLANKS, Items.JUNGLE_PLANKS,
+                    Items.ACACIA_PLANKS, Items.DARK_OAK_PLANKS, Items.MANGROVE_PLANKS, Items.CHERRY_PLANKS);
+            for (var log : logs) inputs.add(CraftingInput.of(1, 1, List.of(new ItemStack(log))));
+            for (var plank : planks) inputs.add(CraftingInput.of(2, 2, List.of(new ItemStack(plank),
+                    new ItemStack(plank), new ItemStack(plank), new ItemStack(plank))));
+            if (trace.equals("wide64")) {
+                for (var log : List.of(Items.STRIPPED_OAK_LOG, Items.STRIPPED_SPRUCE_LOG, Items.STRIPPED_BIRCH_LOG,
+                        Items.STRIPPED_JUNGLE_LOG, Items.STRIPPED_ACACIA_LOG, Items.STRIPPED_DARK_OAK_LOG,
+                        Items.STRIPPED_MANGROVE_LOG, Items.STRIPPED_CHERRY_LOG)) {
+                    inputs.add(CraftingInput.of(1, 1, List.of(new ItemStack(log))));
+                }
+                for (var plank : planks) inputs.add(CraftingInput.of(1, 2,
+                        List.of(new ItemStack(plank), new ItemStack(plank))));
+            }
+            var colors = List.of(Items.WHITE_CONCRETE, Items.ORANGE_CONCRETE, Items.MAGENTA_CONCRETE,
+                    Items.LIGHT_BLUE_CONCRETE, Items.YELLOW_CONCRETE, Items.LIME_CONCRETE, Items.PINK_CONCRETE,
+                    Items.GRAY_CONCRETE, Items.LIGHT_GRAY_CONCRETE, Items.CYAN_CONCRETE, Items.PURPLE_CONCRETE,
+                    Items.BLUE_CONCRETE, Items.BROWN_CONCRETE, Items.GREEN_CONCRETE, Items.RED_CONCRETE, Items.BLACK_CONCRETE);
+            for (var marker : trace.equals("wide32") ? List.of(Items.BEDROCK) : List.of(Items.BEDROCK, Items.BARRIER)) {
+                for (var color : colors) inputs.add(CraftingInput.of(2, 2, List.of(new ItemStack(marker),
+                        new ItemStack(color), new ItemStack(Items.OAK_PLANKS), new ItemStack(Items.OAK_PLANKS))));
+            }
+            // Interleave hits and misses in a cyclic trace; all keys differ by dimensions or holder identity.
+            var interleaved = new ArrayList<CraftingInput>();
+            int half = inputs.size() / 2;
+            for (int i = 0; i < half; i++) {
+                interleaved.add(inputs.get(i));
+                interleaved.add(inputs.get(i + half));
+            }
+            return interleaved.toArray(CraftingInput[]::new);
         }
         if (!trace.equals("original")) throw new IllegalArgumentException("Unknown trace: " + trace);
         for (int count = 8; count > 0; count--) {
