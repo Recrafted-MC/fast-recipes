@@ -30,13 +30,19 @@ final class HashedInputCache<T> {
     private final int[] recentHashes;
     private final long[] recentMisses;
     private long missClock;
+    // One exact, replaceable probationary entry; periodically rotate a resident.
+    private final boolean probationary;
+    private int probation = -1, probationReplacements;
+    private static final int MAX_PROBATION_REPLACEMENTS = 16;
+    private long probationReuse;
     private int size, newest = -1, oldest = -1;
 
     @SuppressWarnings("unchecked")
     HashedInputCache(List<T> ordered, Function<T, CraftingRecipe> recipeValue,
-                     Predicate<CraftingRecipe> indexable, int capacity, boolean track, boolean admitSecondTouch) {
+                     Predicate<CraftingRecipe> indexable, int capacity, boolean track, boolean admitSecondTouch, boolean probationary) {
         this.recipeValue = recipeValue;
         this.track = track;
+        this.probationary = probationary;
         recentHashes = admitSecondTouch ? new int[64] : null;
         recentMisses = admitSecondTouch ? new long[64] : null;
         entries = (Entry<T>[]) new Entry<?>[capacity];
@@ -55,6 +61,25 @@ final class HashedInputCache<T> {
     long hits() { return hits; }
     long misses() { return misses; }
     long bypasses() { return bypasses; }
+    long probationReuse() { return probationReuse; }
+
+    private void promote(int index) {
+        if (probationary && probation == index) {
+            probation = -1;
+            probationReplacements = 0;
+        }
+    }
+
+    private int victim() {
+        if (!probationary) return oldest;
+        if (probation >= 0 && probationReplacements < MAX_PROBATION_REPLACEMENTS) {
+            probationReplacements++;
+            if (track) probationReuse++;
+            return probation;
+        }
+        probationReplacements = 0;
+        return oldest;
+    }
 
     private boolean admit(int hash) {
         if (recentHashes == null) return true;
@@ -80,6 +105,7 @@ final class HashedInputCache<T> {
         }
         if (index >= 0) {
             if (track) hits++;
+            promote(index);
             touch(index);
             // Snapshot mutable entry fields before calling any potentially reentrant predicate.
             int ordinal = entries[index].ordinal;
@@ -101,6 +127,7 @@ final class HashedInputCache<T> {
             if (index >= 0) {
                 entries[index].ordinal = ordinal;
                 entries[index].result = result;
+                promote(index);
                 touch(index);
             } else {
                 if (!admitted) {
@@ -109,9 +136,10 @@ final class HashedInputCache<T> {
                 }
                 if (size < entries.length) index = size++;
                 else {
-                    index = oldest;
+                    index = victim();
                     unlinkBucket(index);
                     detach(index);
+                    if (probationary) probation = index;
                 }
                 Entry<T> entry = entries[index];
                 entry.write(input, hash, ordinal, result);

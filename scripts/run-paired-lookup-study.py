@@ -75,9 +75,10 @@ def collect(log: Path, spec: dict, args) -> dict:
     cache_replay = None
     if args.candidate_mode.startswith(("adaptive16-to-", "hashed16-to-")):
         fields = ("baseline_key_hits", "baseline_key_misses", "candidate_key_hits", "candidate_key_misses",
-                  "baseline_admission_bypasses", "candidate_admission_bypasses")
+                  "baseline_admission_bypasses", "candidate_admission_bypasses",
+                  "baseline_probation_replacements", "candidate_probation_replacements")
         replay = [tuple(row[key] for key in fields) for row in rows]
-        if len(set(replay)) != 1 or (args.candidate_mode != "hashed16-to-admission" and replay[0][:2] != replay[0][2:4]) or sum(replay[0][:2]) != sum(replay[0][2:4]) or replay[0][4] != 0 or replay[0][5] > replay[0][3]:
+        if len(set(replay)) != 1 or (args.candidate_mode not in ("hashed16-to-admission", "hashed16-to-probation") and replay[0][:2] != replay[0][2:4]) or sum(replay[0][:2]) != sum(replay[0][2:4]) or replay[0][4] != 0 or replay[0][5] > replay[0][3] or replay[0][6] != 0 or not 0 <= replay[0][7] <= replay[0][3]:
             raise RuntimeError("Cache replay decisions differ")
         cache_replay = dict(zip(fields, replay[0]))
     deltas = [percent_change(row["candidate_cpu_ns"], row["baseline_cpu_ns"]) for row in measured]
@@ -142,7 +143,7 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     for flag in ("install", "packets", "mod", "probe"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
-    parser.add_argument("--candidate-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache", "adaptive-to-adaptive-cache", "adaptive16-to-adaptive-cache", "adaptive16-to-hashed", "hashed16-to-hashed", "hashed16-to-admission", "combined-to-hashed", "adaptive-to-hashed"), default="off",
+    parser.add_argument("--candidate-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache", "adaptive-to-adaptive-cache", "adaptive16-to-adaptive-cache", "adaptive16-to-hashed", "hashed16-to-hashed", "hashed16-to-admission", "hashed16-to-probation", "combined-to-hashed", "adaptive-to-hashed"), default="off",
                         help="off runs an A/A precision pilot; adaptive-cache compares the index and cache")
     parser.add_argument("--trace", choices=("original", "alternating", "diverse", "wide32", "wide64", "wide64-burst", "wide64-hot"), default="original")
     parser.add_argument("--capacity", type=int, choices=range(1, 17), default=1)

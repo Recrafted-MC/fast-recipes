@@ -492,13 +492,18 @@ public final class LookupBenchmark {
                     CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, capacity, true, true);
             var admission = new CraftingLookup<>(Mode.ADAPTIVE_CACHE, recipes, Function.identity(),
                     CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, capacity, true, true, true);
+            var probation = new CraftingLookup<>(Mode.ADAPTIVE_CACHE, recipes, Function.identity(),
+                    CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, capacity, true, true, false, true);
             var random = new java.util.Random(263);
             for (int n = 0; n < 4096; n++) {
                 var key = keys.get(n % 4 == 0 ? n % keys.size() : random.nextInt(keys.size()));
                 var expected = ordered.find(key, null);
-                if (list.find(key, null) != expected || hashed.find(key, null) != expected || admission.find(key, null) != expected) {
+                if (list.find(key, null) != expected || hashed.find(key, null) != expected || admission.find(key, null) != expected || probation.find(key, null) != expected) {
                     throw new IllegalStateException("Hashed cache changed result at capacity " + capacity + " step " + n);
                 }
+            }
+            if (probation.cacheKeyHits() + probation.cacheKeyMisses() != 4096 || probation.cacheAdmissionBypasses() != 0) {
+                throw new IllegalStateException("Probation counters inconsistent");
             }
             if (admission.cacheKeyHits() + admission.cacheKeyMisses() != 4096 || admission.cacheAdmissionBypasses() == 0) {
                 throw new IllegalStateException("Admission counters not exercised");
@@ -508,7 +513,34 @@ public final class LookupBenchmark {
                 throw new IllegalStateException("Hashed cache changed LRU hit/miss decisions at capacity " + capacity);
             }
         }
-        System.out.println("Verified hashed cache result identity, count-sensitive precedence and LRU decisions");
+        // Two disjoint 16-key phases, then a scan. The policy must fill spare
+        // capacity, keep immediate reuse, and eventually forget old residents.
+        var phaseKeys = BuiltInRegistries.ITEM.stream().filter(item -> item != Items.AIR).limit(64)
+                .map(item -> input(1, 1, item)).toList();
+        var probation = new CraftingLookup<>(Mode.ADAPTIVE_CACHE, recipes, Function.identity(),
+                CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, 16, true, true, false, true);
+        for (int i = 0; i < 16; i++) probation.find(phaseKeys.get(i), null);
+        long before = probation.cacheKeyMisses();
+        for (int i = 0; i < 16; i++) probation.find(phaseKeys.get(i), null);
+        if (probation.cacheKeyMisses() != before) throw new IllegalStateException("Probation failed to fill cache");
+        for (int i = 16; i < 64; i++) {
+            var key = phaseKeys.get(i);
+            probation.find(key, null);
+            before = probation.cacheKeyMisses();
+            probation.find(key, null);
+            if (probation.cacheKeyMisses() != before) throw new IllegalStateException("Immediate reuse missed");
+        }
+        for (int round = 0; round < 64; round++) {
+            for (int i = 16; i < 32; i++) {
+                var key = phaseKeys.get(i);
+                if (probation.find(key, null) != ordered.find(key, null)) throw new IllegalStateException("Phase parity");
+            }
+        }
+        before = probation.cacheKeyMisses();
+        for (int i = 16; i < 32; i++) probation.find(phaseKeys.get(i), null);
+        if (probation.cacheKeyMisses() != before) throw new IllegalStateException("Probation failed phase adaptation");
+        if (probation.cacheProbationReplacements() == 0) throw new IllegalStateException("Probation reuse not exercised");
+        System.out.println("Verified hash policies: result identity, precedence, LRU decisions, fill, immediate reuse and phase adaptation");
     }
 
     private static void verifyOverlappingIngredientRequirements() {

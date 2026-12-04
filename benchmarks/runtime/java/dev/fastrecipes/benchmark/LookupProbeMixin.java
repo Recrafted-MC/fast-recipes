@@ -206,6 +206,7 @@ abstract class LookupProbeMixin {
         boolean directHash = modeName.equals("combined-to-hashed") || modeName.equals("adaptive-to-hashed");
         boolean hashed = modeName.equals("adaptive16-to-hashed") || admissionStudy || directHash;
         boolean admission = modeName.equals("hashed16-to-admission");
+        boolean probationary = modeName.equals("hashed16-to-probation");
         if ((hashStudy || directHash) && capacity != 16) throw new IllegalArgumentException("Hash study requires capacity sixteen");
         Mode baselineMode = modeName.startsWith("combined-to-") ? Mode.COMBINED
                 : (modeName.startsWith("adaptive-to-") || hashStudy) ? Mode.ADAPTIVE_CACHE : Mode.OFF;
@@ -224,7 +225,7 @@ abstract class LookupProbeMixin {
             paired = fastrecipes$pairedLookups
                     .computeIfAbsent(manager, ignored -> new HashMap<>())
                     .computeIfAbsent(modeName + ":" + trace + ":" + capacity,
-                            ignored -> new PairedLookup(manager, baselineMode, mode, trace, capacity, hashStudy, hashed, admissionStudy, admission));
+                            ignored -> new PairedLookup(manager, baselineMode, mode, trace, capacity, hashStudy, hashed, admissionStudy, admission, probationary));
         }
 
         long baselineCpu;
@@ -281,13 +282,13 @@ abstract class LookupProbeMixin {
         private final String cacheReport;
 
         @SuppressWarnings("unchecked")
-        private PairedLookup(RecipeManager manager, Mode baselineMode, Mode mode, String trace, int capacity, boolean hashStudy, boolean hashed, boolean admissionStudy, boolean admission) {
+        private PairedLookup(RecipeManager manager, Mode baselineMode, Mode mode, String trace, int capacity, boolean hashStudy, boolean hashed, boolean admissionStudy, boolean admission, boolean probationary) {
             RecipeMap map = ((RecipeManagerAccessor) manager).fastrecipes$getRecipeMap();
             List<RecipeHolder<CraftingRecipe>> ordered = List.copyOf(map.byType(RecipeType.CRAFTING));
             baseline = new CraftingLookup<>(baselineMode, ordered, RecipeHolder::value,
                     CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, hashStudy ? 16 : 1, admissionStudy, false);
             candidate = new CraftingLookup<>(mode, ordered, RecipeHolder::value,
-                    CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, capacity, hashed, false, admission);
+                    CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, capacity, hashed, false, admission, probationary);
             inputs = fastrecipes$inputs(trace);
             expected = new RecipeHolder[inputs.length];
             int hits = 0;
@@ -312,23 +313,25 @@ abstract class LookupProbeMixin {
             if (hits != expectedHits) {
                 throw new IllegalStateException("Trace " + trace + " expected " + expectedHits + " hits; got " + hits);
             }
-            cacheReport = hashStudy ? cacheReplay(ordered, hashed, admissionStudy, admission) : "";
+            cacheReport = hashStudy ? cacheReplay(ordered, hashed, admissionStudy, admission, probationary) : "";
             measurements = (ThreadMXBean) ManagementFactory.getThreadMXBean();
             measurements.setThreadCpuTimeEnabled(true);
             measurements.setThreadAllocatedMemoryEnabled(true);
         }
 
-        private String cacheReplay(List<RecipeHolder<CraftingRecipe>> ordered, boolean hashed, boolean admissionStudy, boolean admission) {
+        private String cacheReplay(List<RecipeHolder<CraftingRecipe>> ordered, boolean hashed, boolean admissionStudy, boolean admission, boolean probationary) {
             long[] counts = new long[4];
             long[] bypasses = new long[2];
+            long[] replacements = new long[2];
             for (int arm = 0; arm < 2; arm++) {
                 var lookup = new CraftingLookup<>(Mode.ADAPTIVE_CACHE, ordered, RecipeHolder::value,
-                        CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, 16, admissionStudy || arm == 1 && hashed, true, arm == 1 && admission);
+                        CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, 16, admissionStudy || arm == 1 && hashed, true, arm == 1 && admission, arm == 1 && probationary);
                 for (int repeat = 0; repeat < 10; repeat++) {
                     if (repeat == 2) {
                         counts[2 * arm] = -lookup.cacheKeyHits();
                         counts[2 * arm + 1] = -lookup.cacheKeyMisses();
                         bypasses[arm] = -lookup.cacheAdmissionBypasses();
+                        replacements[arm] = -lookup.cacheProbationReplacements();
                     }
                     for (int n = 0; n < inputs.length; n++) {
                         if (lookup.find(inputs[n], null) != expected[n]) throw new IllegalStateException("Cache replay parity");
@@ -337,15 +340,17 @@ abstract class LookupProbeMixin {
                 counts[2 * arm] += lookup.cacheKeyHits();
                 counts[2 * arm + 1] += lookup.cacheKeyMisses();
                 bypasses[arm] += lookup.cacheAdmissionBypasses();
+                replacements[arm] += lookup.cacheProbationReplacements();
             }
-            if ((!admission && (counts[0] != counts[2] || counts[1] != counts[3]))
+            if ((!admission && !probationary && (counts[0] != counts[2] || counts[1] != counts[3]))
                     || counts[0] + counts[1] != inputs.length * 8L || counts[2] + counts[3] != inputs.length * 8L
                     || bypasses[0] != 0 || bypasses[1] > counts[3]) {
                 throw new IllegalStateException("Hash LRU changed cache-key decisions");
             }
             return ",\"baseline_key_hits\":" + counts[0] + ",\"baseline_key_misses\":" + counts[1]
                     + ",\"candidate_key_hits\":" + counts[2] + ",\"candidate_key_misses\":" + counts[3]
-                    + ",\"baseline_admission_bypasses\":" + bypasses[0] + ",\"candidate_admission_bypasses\":" + bypasses[1];
+                    + ",\"baseline_admission_bypasses\":" + bypasses[0] + ",\"candidate_admission_bypasses\":" + bypasses[1]
+                    + ",\"baseline_probation_replacements\":" + replacements[0] + ",\"candidate_probation_replacements\":" + replacements[1];
         }
 
         private Measurement measure(CraftingLookup<RecipeHolder<CraftingRecipe>> lookup,
