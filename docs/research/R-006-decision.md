@@ -1167,3 +1167,77 @@ The dense heap retry preserves unobservable sibling-CPU counter
 samples as explicit quality failures instead of aborting or
 treating them as idle. It repeats only the incomplete dense cell.
 No production default or release criterion changes.
+
+
+## December 4 crossover, hash-LRU and admission research
+
+The full real-transaction crossover (47195736100, artifacts
+15773184540 and 15772953855) completed 12 A/A and 12 A/B JVMs per
+dataset. Both broad and menu CPU endpoints passed ±3% A/A:
+
+| Dataset | Broad A/A interval | Menu A/A interval | Broad A/B | Menu A/B |
+| --- | --- | --- | --- | --- |
+| Built-in | [−2.244%, +2.674%] | [−1.263%, +0.894%] | −8.907% [−9.904%, −8.110%] | −75.490% [−75.975%, −74.872%] |
+| Heavy | [−2.168%, +0.487%] | [−2.446%, +0.624%] | −27.801% [−28.909%, −25.429%] | −92.313% [−92.658%, −91.852%] |
+
+Menu allocation fell 27.944% and 27.901%. Exact central intervals
+achieve 96.143% coverage. This is calibrated diagnostic crossover
+evidence with production lookup routing, not automatic promotion
+under fixed-configuration release gates.
+
+Hash LRU vs list LRU at capacity sixteen (47195207652): all six
+cells passed A/A and treatment. The separate replay agreed on
+cache decisions, and all CPU treatment intervals exclude zero.
+
+| Dataset / locality | CPU change | Interval | B/lookup off-list -> hash | Replay hit rate |
+| --- | --- | --- | --- | --- |
+| Built-in cyclic | −7.337% | [−7.733%, −6.616%] | 341.75 -> 269.75 | 0% |
+| Heavy cyclic | −7.719% | [−8.020%, −7.514%] | 341.75 -> 269.75 | 0% |
+| Built-in burst | −2.635% | [−4.839%, −1.460%] | 134.4375 -> 114.4375 | 75% |
+| Heavy burst | −2.564% | [−3.505%, −1.784%] | 134.4375 -> 114.4375 | 75% |
+| Built-in hot/cold | −6.642% | [−7.894%, −5.005%] | 187.875 -> 147.875 | 56.25% |
+| Heavy hot/cold | −6.659% | [−7.697%, −5.080%] | 187.875 -> 147.875 | 56.25% |
+
+Artifacts 15776615547, 15774184182, 15772976182, 15772971895,
+15771961386, 15771619933. These are direct comparisons against
+list capacity sixteen, not against combined or capacity one.
+
+Dense heap retry 47194581492 (artifact 15771170785) completed all
+six triplets. Whole-server paired live-heap differences for
+adaptive-1 versus off were +12.245/+10.916 MiB initial/reloaded;
+adaptive-16 versus off +1.101/+1.827 MiB, and adaptive-16 versus
+adaptive-1 −11.943/−9.777 MiB. Setup logs show substantially fewer
+adaptive tree steps at capacity sixteen. Avoided construction,
+rather than smaller cache storage, is a plausible explanation;
+do not attribute whole-server differences to cache retained size.
+Some exposure windows remain unqualified.
+
+Private parity passed all four corrected configurations. Native
+performance did not start because the private hosted runner exposed
+only two sibling logical CPUs, with no separate worker core. Do
+not relax the affinity gate; private workflow is manual with
+parity-only and explicitly selected qualified runner options.
+
+### New studies
+
+* Second-touch admission (47422445296): hash LRU 16 versus identical
+  hash LRU 16 for A/A, then hash LRU 16 with a fixed 64-slot direct
+  mapped admission history and 32-miss recency horizon. A recent
+  matching fingerprint permits insertion; otherwise return the
+  authoritative uncached result without inserting. Fingerprint
+  collisions affect admission only, never recipe identity. No
+  change to replacement policy. Compare diverse (16 distinct),
+  wide64 cyclic, four-touch bursts and hot/cold on both datasets;
+  12 independent JVMs per phase, same quality and calibration gates.
+  Record hit/miss/bypass counters in untimed replay, retaining
+  per-JVM variation from identity-hash collisions. The second-touch
+  policy may cost one additional miss on new recurring keys.
+* Direct hash LRU comparisons (47422561450): on diverse and wide64
+  traces in each dataset, independently calibrate combined and
+  adaptive-1 before comparing each to hash LRU 16. This closes
+  the indirect-comparison gap without pooling prior arms.
+
+Both are research-only. The configured list cache and all
+production defaults remain unchanged. Candidate selection depends
+on both studies, followed by real-transaction, component-sensitive
+parity, reload and retained-memory/GC qualification.

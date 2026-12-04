@@ -187,3 +187,13 @@ after lazy arm-state initialization. A fixed-storage hash LRU
 prototype and locality screen are underway; the ordinary configured
 cache remains unchanged. The dense heap retry and private native
 qualification are separate gated studies.
+
+
+The same-JVM real crafting crossover now passes both CPU calibration
+endpoints on both datasets; broad CPU reductions are 8.91% built-in
+and 27.80% heavy for the existing adaptive-16 implementation.
+Hash LRU reduces CPU and allocation versus list LRU across cyclic,
+bursty and hot/cold traces. Direct hash-vs-combined/adaptive-one and
+second-touch admission studies are underway. Private parity passes;
+private runner topology blocks qualified performance. No defaults
+change.

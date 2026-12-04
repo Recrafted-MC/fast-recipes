@@ -353,3 +353,11 @@ functional smoke checks before the predeclared calibrated run.
 The hash-LRU comparison uses untimed replay for cache-key counts
 and measures CPU/allocations with counters disabled. See
 [R-006](research/R-006-decision.md#overflow-results-and-december-3-targeted-corrections).
+
+
+The second-touch study keeps the hashed LRU replacement policy and
+compares insertion eligibility only. The bounded fingerprint history
+is not a result cache; every miss runs the authoritative search.
+Replay reports key hits, misses and eligible insertion bypasses
+outside timing. See
+[R-006](research/R-006-decision.md#december-4-crossover-hash-lru-and-admission-research).
