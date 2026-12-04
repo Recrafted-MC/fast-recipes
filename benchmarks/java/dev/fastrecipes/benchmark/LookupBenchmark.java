@@ -490,13 +490,18 @@ public final class LookupBenchmark {
                     CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, capacity, false, true);
             var hashed = new CraftingLookup<>(Mode.ADAPTIVE_CACHE, recipes, Function.identity(),
                     CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, capacity, true, true);
+            var admission = new CraftingLookup<>(Mode.ADAPTIVE_CACHE, recipes, Function.identity(),
+                    CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, capacity, true, true, true);
             var random = new java.util.Random(263);
             for (int n = 0; n < 4096; n++) {
                 var key = keys.get(n % 4 == 0 ? n % keys.size() : random.nextInt(keys.size()));
                 var expected = ordered.find(key, null);
-                if (list.find(key, null) != expected || hashed.find(key, null) != expected) {
+                if (list.find(key, null) != expected || hashed.find(key, null) != expected || admission.find(key, null) != expected) {
                     throw new IllegalStateException("Hashed cache changed result at capacity " + capacity + " step " + n);
                 }
+            }
+            if (admission.cacheKeyHits() + admission.cacheKeyMisses() != 4096 || admission.cacheAdmissionBypasses() == 0) {
+                throw new IllegalStateException("Admission counters not exercised");
             }
             if (hashed.cacheKeyHits() != list.cacheKeyHits() || hashed.cacheKeyMisses() != list.cacheKeyMisses()
                     || hashed.cacheKeyHits() + hashed.cacheKeyMisses() != 4096) {

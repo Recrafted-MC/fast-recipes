@@ -25,14 +25,20 @@ final class HashedInputCache<T> {
     private final Entry<T>[] entries;
     private final int[] buckets;
     private final boolean track;
-    private long hits, misses;
+    private long hits, misses, bypasses;
+    // Bounded approximate history, used ONLY to choose whether to store a verified result.
+    private final int[] recentHashes;
+    private final long[] recentMisses;
+    private long missClock;
     private int size, newest = -1, oldest = -1;
 
     @SuppressWarnings("unchecked")
     HashedInputCache(List<T> ordered, Function<T, CraftingRecipe> recipeValue,
-                     Predicate<CraftingRecipe> indexable, int capacity, boolean track) {
+                     Predicate<CraftingRecipe> indexable, int capacity, boolean track, boolean admitSecondTouch) {
         this.recipeValue = recipeValue;
         this.track = track;
+        recentHashes = admitSecondTouch ? new int[64] : null;
+        recentMisses = admitSecondTouch ? new long[64] : null;
         entries = (Entry<T>[]) new Entry<?>[capacity];
         for (int i = 0; i < capacity; i++) entries[i] = new Entry<>();
         int bucketsCount = 1;
@@ -48,6 +54,18 @@ final class HashedInputCache<T> {
 
     long hits() { return hits; }
     long misses() { return misses; }
+    long bypasses() { return bypasses; }
+
+    private boolean admit(int hash) {
+        if (recentHashes == null) return true;
+        long now = ++missClock;
+        int index = (hash ^ (hash >>> 11)) & (recentHashes.length - 1);
+        long previous = recentMisses[index];
+        boolean seen = previous != 0 && now - previous <= 32 && recentHashes[index] == hash;
+        recentHashes[index] = hash;
+        recentMisses[index] = now;
+        return seen;
+    }
 
     T find(CraftingInput input, Level level, Supplier<T> search) {
         if (input.size() > 9) {
@@ -74,6 +92,7 @@ final class HashedInputCache<T> {
         }
 
         if (track) misses++;
+        boolean admitted = admit(hash);
         T result = search.get();
         Integer ordinal = result == null ? Integer.valueOf(Integer.MAX_VALUE) : ordinals.get(result);
         if (ordinal != null) {
@@ -84,6 +103,10 @@ final class HashedInputCache<T> {
                 entries[index].result = result;
                 touch(index);
             } else {
+                if (!admitted) {
+                    if (track) bypasses++;
+                    return result;
+                }
                 if (size < entries.length) index = size++;
                 else {
                     index = oldest;

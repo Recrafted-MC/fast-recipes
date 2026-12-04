@@ -85,6 +85,14 @@ public final class CraftingLookup<T> {
     public CraftingLookup(Mode mode, List<T> recipes, Function<T, CraftingRecipe> recipeValue,
                           int adaptiveCutoff, Predicate<CraftingRecipe> vanillaIngredients, int capacity,
                           boolean hashed, boolean trackCache) {
+        this(mode, recipes, recipeValue, adaptiveCutoff, vanillaIngredients, capacity, hashed, trackCache, false);
+    }
+
+    /** Research-only second-touch admission, isolated from normal configuration. */
+    public CraftingLookup(Mode mode, List<T> recipes, Function<T, CraftingRecipe> recipeValue,
+                          int adaptiveCutoff, Predicate<CraftingRecipe> vanillaIngredients, int capacity,
+                          boolean hashed, boolean trackCache, boolean admitSecondTouch) {
+        if (admitSecondTouch && !hashed) throw new IllegalArgumentException("Admission requires hash cache");
         if (adaptiveCutoff < 1) {
             throw new IllegalArgumentException("Adaptive cutoff must be positive");
         }
@@ -101,7 +109,7 @@ public final class CraftingLookup<T> {
         ingredients = mode == Mode.INGREDIENT ? new IngredientIndex<>(ordered, recipeValue, indexable) : null;
         tree = mode.usesTree() ? new IngredientHashTree<>(ordered, recipeValue, indexable) : null;
         cache = mode.usesCache() && !hashed ? new RepeatedInputCache<>(ordered, recipeValue, indexable, capacity, trackCache) : null;
-        hashedCache = mode.usesCache() && hashed ? new HashedInputCache<>(ordered, recipeValue, indexable, capacity, trackCache) : null;
+        hashedCache = mode.usesCache() && hashed ? new HashedInputCache<>(ordered, recipeValue, indexable, capacity, trackCache, admitSecondTouch) : null;
         combined = new ArrayList<>();
         if (mode.isCombined()) {
             for (int count = 0; count <= 9; count++) {
@@ -114,6 +122,7 @@ public final class CraftingLookup<T> {
         return recipe.getClass() == ShapedRecipe.class || recipe.getClass() == ShapelessRecipe.class;
     }
 
+    public long cacheAdmissionBypasses() { return hashedCache == null ? 0 : hashedCache.bypasses(); }
     public long cacheKeyHits() { return cache != null ? cache.hits() : hashedCache != null ? hashedCache.hits() : 0; }
     public long cacheKeyMisses() { return cache != null ? cache.misses() : hashedCache != null ? hashedCache.misses() : 0; }
 
