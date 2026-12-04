@@ -838,7 +838,7 @@ def main() -> None:
     parser.add_argument("--mixed-shift-count", type=int, choices=(4, 64), default=4)
     parser.add_argument("--lookup-probe", action="store_true", help="measure direct lookups with the local probe JAR")
     parser.add_argument("--paired-trace", choices=("original", "alternating", "diverse", "wide32", "wide64", "wide64-burst", "wide64-hot"), default="original")
-    parser.add_argument("--paired-lookup-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache", "adaptive-to-adaptive-cache", "adaptive16-to-adaptive-cache", "adaptive16-to-hashed", "hashed16-to-hashed", "hashed16-to-admission"),
+    parser.add_argument("--paired-lookup-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache", "adaptive-to-adaptive-cache", "adaptive16-to-adaptive-cache", "adaptive16-to-hashed", "hashed16-to-hashed", "hashed16-to-admission", "combined-to-hashed", "adaptive-to-hashed"),
                         help="compare two lookup instances in the same server JVM")
     parser.add_argument("--paired-candidate-first", action="store_true",
                         help="start the paired window schedule with the candidate first")

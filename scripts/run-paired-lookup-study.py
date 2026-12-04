@@ -142,7 +142,7 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     for flag in ("install", "packets", "mod", "probe"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
-    parser.add_argument("--candidate-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache", "adaptive-to-adaptive-cache", "adaptive16-to-adaptive-cache", "adaptive16-to-hashed", "hashed16-to-hashed", "hashed16-to-admission"), default="off",
+    parser.add_argument("--candidate-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache", "adaptive-to-adaptive-cache", "adaptive16-to-adaptive-cache", "adaptive16-to-hashed", "hashed16-to-hashed", "hashed16-to-admission", "combined-to-hashed", "adaptive-to-hashed"), default="off",
                         help="off runs an A/A precision pilot; adaptive-cache compares the index and cache")
     parser.add_argument("--trace", choices=("original", "alternating", "diverse", "wide32", "wide64", "wide64-burst", "wide64-hot"), default="original")
     parser.add_argument("--capacity", type=int, choices=range(1, 17), default=1)

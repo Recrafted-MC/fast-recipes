@@ -203,12 +203,13 @@ abstract class LookupProbeMixin {
         }
         boolean admissionStudy = modeName.startsWith("hashed16-to-");
         boolean hashStudy = modeName.startsWith("adaptive16-to-") || admissionStudy;
-        boolean hashed = modeName.equals("adaptive16-to-hashed") || admissionStudy;
+        boolean directHash = modeName.equals("combined-to-hashed") || modeName.equals("adaptive-to-hashed");
+        boolean hashed = modeName.equals("adaptive16-to-hashed") || admissionStudy || directHash;
         boolean admission = modeName.equals("hashed16-to-admission");
-        if (hashStudy && capacity != 16) throw new IllegalArgumentException("Hash study requires capacity sixteen");
+        if ((hashStudy || directHash) && capacity != 16) throw new IllegalArgumentException("Hash study requires capacity sixteen");
         Mode baselineMode = modeName.startsWith("combined-to-") ? Mode.COMBINED
                 : (modeName.startsWith("adaptive-to-") || hashStudy) ? Mode.ADAPTIVE_CACHE : Mode.OFF;
-        String candidateName = hashStudy ? "adaptive-cache" : modeName.startsWith("combined-to-") ? modeName.substring("combined-to-".length())
+        String candidateName = (hashStudy || directHash) ? "adaptive-cache" : modeName.startsWith("combined-to-") ? modeName.substring("combined-to-".length())
                 : modeName.startsWith("adaptive-to-") ? modeName.substring("adaptive-to-".length()) : modeName;
         Mode mode = Mode.parse(candidateName);
         if (!mode.id().equals(candidateName) || (mode != Mode.OFF && mode != Mode.COMBINED
