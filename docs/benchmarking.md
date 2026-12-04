@@ -361,3 +361,10 @@ is not a result cache; every miss runs the authoritative search.
 Replay reports key hits, misses and eligible insertion bypasses
 outside timing. See
 [R-006](research/R-006-decision.md#december-4-crossover-hash-lru-and-admission-research).
+
+
+The probationary pilot compares unconditional hash LRU against a
+single replaceable probationary entry, preserving exact keys and
+total capacity. It records replacement counts in untimed replay.
+Two JVMs per trace are functional verification only; do not report
+a qualified performance effect. See R-006 for the interim decision.

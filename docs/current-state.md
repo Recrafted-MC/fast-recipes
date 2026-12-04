@@ -197,3 +197,11 @@ bursty and hot/cold traces. Direct hash-vs-combined/adaptive-one and
 second-touch admission studies are underway. Private parity passes;
 private runner topology blocks qualified performance. No defaults
 change.
+
+
+Interim second-touch evidence is unfavorable on fitting and bursty
+traces, despite modest gains on cyclic and hot/cold traces.
+Unconditional hashed LRU remains the lead. A research-only
+probationary replacement alternative is in a short functional
+pilot; full policy screening depends on the outstanding direct
+comparisons. No configuration or default changes.

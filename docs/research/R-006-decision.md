@@ -1241,3 +1241,54 @@ Both are research-only. The configured list cache and all
 production defaults remain unchanged. Candidate selection depends
 on both studies, followed by real-transaction, component-sensitive
 parity, reload and retained-memory/GC qualification.
+
+
+### Second-touch interim decision and probationary pilot
+
+At the December 4 interim read of 47422445296, all four built-in
+cells completed A/A and A/B. Relative to unconditional hash LRU 16,
+second-touch CPU effects were:
+
+| Trace | Median CPU change | Exact 96.143% interval |
+| --- | ---: | --- |
+| Cyclic 64 | −4.106% | [−4.602%, −3.577%] |
+| Hot/cold | −3.028% | [−3.585%, −2.673%] |
+| Diverse 16 | +6.195% | [+1.077%, +18.017%] |
+| Burst | +14.483% | [+13.561%, +15.664%] |
+
+Artifacts 15889079843, 15891008671, 15890009327, 15891595354.
+The diverse fit regression reflects direct-mapped admission history
+collisions that can repeatedly prevent insertion; bursts lose the
+second lookup in each four-lookup run. The heavy diverse A/A
+interval [−3.271%, +1.714%] misses ±3%; no treatment
+(artifact 15892472058). Remaining heavy and direct hash comparisons
+were in flight at this read. Do not retry the superseded
+second-touch candidate or infer missing treatment results.
+
+Unconditional hash LRU remains the leading candidate. The new
+experimental policy (commit bca40ae) changes replacement rather
+than bypassing admissions. It fills spare slots unconditionally;
+on a full-cache insertion the result becomes the probationary
+entry. If that exact entry receives a cache hit, promote it to
+ordinary LRU state. Otherwise a subsequent miss can replace that
+entry rather than evicting another resident. After sixteen such
+replacements, force an ordinary LRU eviction to allow adaptation
+to changing workloads. The newest-entry fast path remains. All
+results are stored with the same exact dimension/holder key and
+the same dynamic predicate rechecks; no admission fingerprint
+is involved. Capacity is unchanged. The sixteen-replacement cap
+is a candidate value, not a tuned or approved default.
+
+Differential tests cover three capacities, dynamic precedence,
+fill, immediate reuse and a disjoint 16-key phase after a burst
+sequence. The functional pilot 47430624255 exercises the four
+built-in locality traces with two JVMs per trace, two warmup and
+eight scheduled windows (two balanced passing windows selected).
+This is live wiring/result-identity/replay verification, **not**
+an effect estimate or qualified A/A/A/B experiment. Report
+probation-slot replacements separately from insertion bypasses.
+The policy may preserve stale residents too long or incur extra
+bookkeeping; the bounded periodic eviction does not guarantee a
+particular adaptation time for arbitrary traces. Wait for the
+direct comparisons and functional results before committing to
+a full calibrated policy screen or candidate promotion.
