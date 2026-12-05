@@ -203,10 +203,11 @@ abstract class LookupProbeMixin {
         }
         boolean admissionStudy = modeName.startsWith("hashed16-to-");
         boolean hashStudy = modeName.startsWith("adaptive16-to-") || admissionStudy;
-        boolean directHash = modeName.equals("combined-to-hashed") || modeName.equals("adaptive-to-hashed");
+        boolean directHash = modeName.equals("combined-to-hashed") || modeName.equals("adaptive-to-hashed")
+                || modeName.equals("combined-to-probation") || modeName.equals("adaptive-to-probation");
         boolean hashed = modeName.equals("adaptive16-to-hashed") || admissionStudy || directHash;
         boolean admission = modeName.equals("hashed16-to-admission");
-        boolean probationary = modeName.equals("hashed16-to-probation");
+        boolean probationary = modeName.endsWith("-to-probation");
         if ((hashStudy || directHash) && capacity != 16) throw new IllegalArgumentException("Hash study requires capacity sixteen");
         Mode baselineMode = modeName.startsWith("combined-to-") ? Mode.COMBINED
                 : (modeName.startsWith("adaptive-to-") || hashStudy) ? Mode.ADAPTIVE_CACHE : Mode.OFF;
@@ -308,21 +309,24 @@ abstract class LookupProbeMixin {
                 case "wide64" -> 32;
                 case "wide64-burst" -> 128;
                 case "wide64-hot" -> 96;
+                case "wide64-mixed" -> 128;
+                case "wide64-phase" -> 512;
                 default -> throw new IllegalArgumentException("Unknown trace: " + trace);
             };
             if (hits != expectedHits) {
                 throw new IllegalStateException("Trace " + trace + " expected " + expectedHits + " hits; got " + hits);
             }
-            cacheReport = hashStudy ? cacheReplay(ordered, hashed, admissionStudy, admission, probationary) : "";
+            cacheReport = hashStudy ? cacheReplay(ordered, hashed, admissionStudy, admission, probationary, trace.equals("wide64-phase")) : "";
             measurements = (ThreadMXBean) ManagementFactory.getThreadMXBean();
             measurements.setThreadCpuTimeEnabled(true);
             measurements.setThreadAllocatedMemoryEnabled(true);
         }
 
-        private String cacheReplay(List<RecipeHolder<CraftingRecipe>> ordered, boolean hashed, boolean admissionStudy, boolean admission, boolean probationary) {
+        private String cacheReplay(List<RecipeHolder<CraftingRecipe>> ordered, boolean hashed, boolean admissionStudy, boolean admission, boolean probationary, boolean phaseTrace) {
             long[] counts = new long[4];
             long[] bypasses = new long[2];
             long[] replacements = new long[2];
+            long[][] sweepMisses = phaseTrace ? new long[2][64] : null;
             for (int arm = 0; arm < 2; arm++) {
                 var lookup = new CraftingLookup<>(Mode.ADAPTIVE_CACHE, ordered, RecipeHolder::value,
                         CraftingLookup.ADAPTIVE_CUTOFF, recipe -> true, 16, admissionStudy || arm == 1 && hashed, true, arm == 1 && admission, arm == 1 && probationary);
@@ -334,7 +338,9 @@ abstract class LookupProbeMixin {
                         replacements[arm] = -lookup.cacheProbationReplacements();
                     }
                     for (int n = 0; n < inputs.length; n++) {
+                        long before = phaseTrace && repeat >= 2 ? lookup.cacheKeyMisses() : 0;
                         if (lookup.find(inputs[n], null) != expected[n]) throw new IllegalStateException("Cache replay parity");
+                        if (phaseTrace && repeat >= 2) sweepMisses[arm][n / 16] += lookup.cacheKeyMisses() - before;
                     }
                 }
                 counts[2 * arm] += lookup.cacheKeyHits();
@@ -347,10 +353,16 @@ abstract class LookupProbeMixin {
                     || bypasses[0] != 0 || bypasses[1] > counts[3]) {
                 throw new IllegalStateException("Hash LRU changed cache-key decisions");
             }
+            if (phaseTrace && (java.util.Arrays.stream(sweepMisses[0]).sum() != counts[1]
+                    || java.util.Arrays.stream(sweepMisses[1]).sum() != counts[3])) {
+                throw new IllegalStateException("Phase sweep totals differ from replay misses");
+            }
             return ",\"baseline_key_hits\":" + counts[0] + ",\"baseline_key_misses\":" + counts[1]
                     + ",\"candidate_key_hits\":" + counts[2] + ",\"candidate_key_misses\":" + counts[3]
                     + ",\"baseline_admission_bypasses\":" + bypasses[0] + ",\"candidate_admission_bypasses\":" + bypasses[1]
-                    + ",\"baseline_probation_replacements\":" + replacements[0] + ",\"candidate_probation_replacements\":" + replacements[1];
+                    + ",\"baseline_probation_replacements\":" + replacements[0] + ",\"candidate_probation_replacements\":" + replacements[1]
+                    + (phaseTrace ? ",\"baseline_phase_sweep_misses\":" + java.util.Arrays.toString(sweepMisses[0])
+                    + ",\"candidate_phase_sweep_misses\":" + java.util.Arrays.toString(sweepMisses[1]) : "");
         }
 
         private Measurement measure(CraftingLookup<RecipeHolder<CraftingRecipe>> lookup,
@@ -399,6 +411,26 @@ abstract class LookupProbeMixin {
             for (var invalid : List.of(Items.BEDROCK, Items.BARRIER, Items.COMMAND_BLOCK, Items.STRUCTURE_BLOCK)) {
                 inputs.add(CraftingInput.of(2, 2, List.of(new ItemStack(invalid), new ItemStack(Items.OAK_PLANKS),
                         new ItemStack(Items.OAK_PLANKS), new ItemStack(Items.OAK_PLANKS))));
+            }
+            return inputs.toArray(CraftingInput[]::new);
+        }
+        if (trace.equals("wide64-mixed") || trace.equals("wide64-phase")) {
+            var base = fastrecipes$inputs("wide64");
+            if (trace.equals("wide64-mixed")) {
+                // Each adjacent valid/invalid pair receives the same burst length.
+                // 1, 2, 4 and 9 give 256 requests and 128 recipe hits.
+                int[] lengths = {1, 2, 4, 9};
+                for (int i = 0; i < base.length; i++) {
+                    for (int n = 0; n < lengths[(i / 2) % lengths.length]; n++) inputs.add(base[i]);
+                }
+            } else {
+                // Four disjoint fitting sets, sixteen consecutive sweeps per set.
+                // Retain cache state at every boundary; no synthetic cache resets.
+                for (int phase = 0; phase < 4; phase++) {
+                    for (int sweep = 0; sweep < 16; sweep++) {
+                        for (int i = 0; i < 16; i++) inputs.add(base[16 * phase + i]);
+                    }
+                }
             }
             return inputs.toArray(CraftingInput[]::new);
         }

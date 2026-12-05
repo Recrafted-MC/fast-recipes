@@ -81,6 +81,15 @@ def collect(log: Path, spec: dict, args) -> dict:
         if len(set(replay)) != 1 or (args.candidate_mode not in ("hashed16-to-admission", "hashed16-to-probation") and replay[0][:2] != replay[0][2:4]) or sum(replay[0][:2]) != sum(replay[0][2:4]) or replay[0][4] != 0 or replay[0][5] > replay[0][3] or replay[0][6] != 0 or not 0 <= replay[0][7] <= replay[0][3]:
             raise RuntimeError("Cache replay decisions differ")
         cache_replay = dict(zip(fields, replay[0]))
+        if args.trace == "wide64-phase":
+            for arm in ("baseline", "candidate"):
+                key = f"{arm}_phase_sweep_misses"
+                sweeps = [tuple(row[key]) for row in rows]
+                if (len(set(sweeps)) != 1 or len(sweeps[0]) != 64
+                        or any(not isinstance(n, int) or not 0 <= n <= 128 for n in sweeps[0])
+                        or sum(sweeps[0]) != cache_replay[f"{arm}_key_misses"]):
+                    raise RuntimeError(f"Invalid phase adaptation replay: {arm}")
+                cache_replay[key] = list(sweeps[0])
     deltas = [percent_change(row["candidate_cpu_ns"], row["baseline_cpu_ns"]) for row in measured]
     return {
         "id": spec["id"],
@@ -143,9 +152,9 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     for flag in ("install", "packets", "mod", "probe"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
-    parser.add_argument("--candidate-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache", "adaptive-to-adaptive-cache", "adaptive16-to-adaptive-cache", "adaptive16-to-hashed", "hashed16-to-hashed", "hashed16-to-admission", "hashed16-to-probation", "combined-to-hashed", "adaptive-to-hashed"), default="off",
+    parser.add_argument("--candidate-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache", "adaptive-to-adaptive-cache", "adaptive16-to-adaptive-cache", "adaptive16-to-hashed", "hashed16-to-hashed", "hashed16-to-admission", "hashed16-to-probation", "combined-to-hashed", "adaptive-to-hashed", "combined-to-probation", "adaptive-to-probation"), default="off",
                         help="off runs an A/A precision pilot; adaptive-cache compares the index and cache")
-    parser.add_argument("--trace", choices=("original", "alternating", "diverse", "wide32", "wide64", "wide64-burst", "wide64-hot"), default="original")
+    parser.add_argument("--trace", choices=("original", "alternating", "diverse", "wide32", "wide64", "wide64-burst", "wide64-hot", "wide64-mixed", "wide64-phase"), default="original")
     parser.add_argument("--capacity", type=int, choices=range(1, 17), default=1)
     parser.add_argument("--dataset", choices=("vanilla", "same-slots"), default="same-slots")
     parser.add_argument("--blocks", type=int, default=6, help="independent fresh JVMs")
@@ -184,7 +193,7 @@ def main() -> None:
     args.output.mkdir(parents=True, exist_ok=True)
     orders = balanced_orders(("baseline-first", "candidate-first"), args.blocks, args.seed)
     repeats = 16384 if args.candidate_mode.startswith(("combined-to-", "adaptive-to-", "adaptive16-to-", "hashed16-to-")) else (1024 if args.dataset == "vanilla" else 128)
-    trace_length = {"original": 13, "alternating": 16, "diverse": 16, "wide32": 32, "wide64": 64, "wide64-burst": 256, "wide64-hot": 128}[args.trace]
+    trace_length = {"original": 13, "alternating": 16, "diverse": 16, "wide32": 32, "wide64": 64, "wide64-burst": 256, "wide64-hot": 128, "wide64-mixed": 256, "wide64-phase": 1024}[args.trace]
     if args.trace.startswith("wide"):
         if not args.candidate_mode.startswith(("combined-to-", "adaptive-to-", "adaptive16-to-", "hashed16-to-")):
             parser.error("wide traces require optimized-versus-optimized modes")

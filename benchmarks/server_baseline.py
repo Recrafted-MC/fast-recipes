@@ -361,7 +361,7 @@ def measure_paired_lookup_probe(server, lab: LabConfig, output: Path, args) -> N
         raise RuntimeError("The heavy recipe pack is not enabled")
     thread = ServerThread.of(server.pid)
     repeats = 16384 if args.paired_lookup_mode.startswith(("combined-to-", "adaptive-to-", "adaptive16-to-", "hashed16-to-")) else (1024 if args.dataset == "vanilla" else 128)
-    trace_length = {"original": 13, "alternating": 16, "diverse": 16, "wide32": 32, "wide64": 64, "wide64-burst": 256, "wide64-hot": 128}[args.paired_trace]
+    trace_length = {"original": 13, "alternating": 16, "diverse": 16, "wide32": 32, "wide64": 64, "wide64-burst": 256, "wide64-hot": 128, "wide64-mixed": 256, "wide64-phase": 1024}[args.paired_trace]
     if args.paired_trace.startswith("wide"):
         repeats = 262144 // trace_length
     siblings = cpu_thread_siblings(args.server_thread_cpu)
@@ -837,8 +837,8 @@ def main() -> None:
     parser.add_argument("--recrafted-mixed", action="store_true", help="append eight packaged Recrafted copper-shears crafts per mixed window")
     parser.add_argument("--mixed-shift-count", type=int, choices=(4, 64), default=4)
     parser.add_argument("--lookup-probe", action="store_true", help="measure direct lookups with the local probe JAR")
-    parser.add_argument("--paired-trace", choices=("original", "alternating", "diverse", "wide32", "wide64", "wide64-burst", "wide64-hot"), default="original")
-    parser.add_argument("--paired-lookup-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache", "adaptive-to-adaptive-cache", "adaptive16-to-adaptive-cache", "adaptive16-to-hashed", "hashed16-to-hashed", "hashed16-to-admission", "hashed16-to-probation", "combined-to-hashed", "adaptive-to-hashed"),
+    parser.add_argument("--paired-trace", choices=("original", "alternating", "diverse", "wide32", "wide64", "wide64-burst", "wide64-hot", "wide64-mixed", "wide64-phase"), default="original")
+    parser.add_argument("--paired-lookup-mode", choices=("off", "combined", "hash-tree", "cache", "combined-cache", "adaptive-cache", "combined-to-combined", "combined-to-adaptive-cache", "adaptive-to-adaptive-cache", "adaptive16-to-adaptive-cache", "adaptive16-to-hashed", "hashed16-to-hashed", "hashed16-to-admission", "hashed16-to-probation", "combined-to-hashed", "adaptive-to-hashed", "combined-to-probation", "adaptive-to-probation"),
                         help="compare two lookup instances in the same server JVM")
     parser.add_argument("--paired-candidate-first", action="store_true",
                         help="start the paired window schedule with the candidate first")
