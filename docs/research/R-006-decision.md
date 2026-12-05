@@ -1292,3 +1292,75 @@ bookkeeping; the bounded periodic eviction does not guarantee a
 particular adaptation time for arbitrary traces. Wait for the
 direct comparisons and functional results before committing to
 a full calibrated policy screen or candidate promotion.
+
+
+### Completed direct hash comparisons and probationary qualification
+
+All eight direct hash LRU comparisons in 47422561450 passed calibration
+and completed treatment. Paired median CPU changes of unconditional
+hash16, with exact 96.143% intervals:
+
+| Dataset / trace | vs adaptive1 | vs combined |
+| --- | --- | --- |
+| Built-in diverse | −42.616% [−45.349%, −40.773%] | −42.895% [−46.664%, −42.521%] |
+| Heavy diverse | −39.017% [−40.696%, −36.024%] | −40.456% [−42.790%, −38.345%] |
+| Built-in cyclic64 | +4.544% [+4.121%, +5.012%] | +0.040% [−0.285%, +0.617%] |
+| Heavy cyclic64 | +5.187% [+4.017%, +5.401%] | −2.108% [−2.916%, −1.006%] |
+
+Artifacts 15894475350, 15893044937, 15893985583, 15896685017.
+Typical median allocation per lookup was 48 B hash vs 266 B
+adaptive1 and 124 B combined for diverse; 269.75 B hash vs
+309.75 B adaptive1 and 161 B combined for cyclic64. The remaining
+overflow CPU penalty versus adaptive1 is measurable. The built-in
+combined interval includes zero; do not claim an established gain.
+
+Second-touch heavy cyclic, hot/cold and burst treatments completed:
+−3.472% [−3.736%, −3.081%], −2.584% [−2.925%, −2.087%], and
++14.147% [+13.059%, +15.306%], respectively (artifacts 15891074914,
+15890824932, 15894805172). Heavy diverse remains unqualified. Retire
+this candidate; preserve its implementation as a research control.
+
+The probationary functional pilot 47430624255 completed all eight
+JVMs. Identical replay counts across both JVMs per trace:
+
+| Trace | Requests | Hash hits | Probation hits | Probation slot replacements |
+| --- | ---: | ---: | ---: | ---: |
+| Diverse | 128 | 128 | 128 | 0 |
+| Cyclic64 | 512 | 0 | 104 | 384 |
+| Burst | 2048 | 1536 | 1536 | 0 |
+| Hot/cold | 1024 | 576 | 616 | 384 |
+
+Artifacts 15893552375, 15893162833, 15892408031, 15893227865.
+The two-JVM CPU observations (−0.301%, −8.296%, +0.609%,
+−3.439% respectively) are descriptive, not calibrated effects.
+
+Predeclared follow-up (commit 6045156):
+* 47471458636: both datasets, the four pilot traces plus mixed bursts
+  and changing working sets. Compare unconditional hash16 against
+  itself, then against probation16. The mixed trace visits all 64
+  keys with burst lengths 1, 2, 4 and 9 repeated over adjacent
+  valid/invalid pairs (256 requests, half successful recipe matches).
+  The phase trace visits four disjoint sets of 16 keys, with sixteen
+  consecutive sweeps per set (1024 requests, half successful matches).
+  State persists across phase boundaries and repeated traces. Untimed
+  replay aggregates miss counts for each of 64 sweeps over eight
+  repetitions after two warmups; each sweep has 128 opportunities.
+  Validate the sum against total misses. This is a periodic phase
+  workload, not evidence about every possible distribution or initial
+  cold-start behavior.
+* 47471458634: direct probation16 versus combined and adaptive1 on
+  diverse and cyclic64 in both datasets; separately calibrate each
+  baseline. Do not substitute chained estimates for these comparisons.
+  No cache replay claim for the combined/one direct arms.
+* All phases: twelve independent fresh JVMs, 30 warmup windows,
+  32 scheduled measured windows, first eight passing of each order
+  selected, 262144 requests per arm/window, actual recipe holder
+  identity checks, ±3% A/A interval gate, same host and cgroup checks.
+  No optional stopping or pooling. Full campaign size if all gates
+  pass: 20 treatment comparisons and 480 JVMs across A/A and A/B.
+
+Use the results to select a single candidate, with a preference for
+unconditional hash LRU if the extra policy fails to justify its cost.
+Then qualify the selected implementation in actual crafting,
+component-sensitive parity, reload, retained heap and natural GC.
+No production configuration or default changes.

@@ -368,3 +368,13 @@ single replaceable probationary entry, preserving exact keys and
 total capacity. It records replacement counts in untimed replay.
 Two JVMs per trace are functional verification only; do not report
 a qualified performance effect. See R-006 for the interim decision.
+
+
+The calibrated probationary screen adds `wide64-mixed` (1/2/4/9
+bursts) and `wide64-phase` (four disjoint 16-key sets, sixteen
+sweeps per phase). Both preserve equal measured request counts.
+Phase replay records per-sweep cache misses outside timing,
+allowing recovery across boundaries to be assessed. The direct
+probation study independently calibrates combined and adaptive1.
+See R-006 for decision boundaries; no two-JVM smoke estimate is
+a release result.

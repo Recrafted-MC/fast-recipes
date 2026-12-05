@@ -205,3 +205,12 @@ Unconditional hashed LRU remains the lead. A research-only
 probationary replacement alternative is in a short functional
 pilot; full policy screening depends on the outstanding direct
 comparisons. No configuration or default changes.
+
+
+The direct hash16 studies completed: large benefits on fitting
+traces, near parity with combined on overflow, and a residual
+4–5% penalty versus adaptive1. The probationary pilot passed all
+four traces; its higher overflow/hot-cold hit counts justify
+calibrated screening. The new qualified and direct studies cover
+mixed bursts and phase transitions as well as the previous traces.
+Second-touch is retired from candidate selection.
