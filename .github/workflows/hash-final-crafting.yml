@@ -147,7 +147,7 @@ jobs:
             --mod "build/libs/fast-recipes-$version.jar" --probe "build/benchmark-libs/fast-recipes-$version-lookup-probe.jar"
             --dataset "$DATASET" --benchmark-cpu "$BENCHMARK_CPU" --blocks 12 --accept-eula)
           python3 scripts/check-hosted-cgroup.py results/hosted/cgroup-before-aa.json
-          python3 scripts/run-hash-final-crafting-study.py results/hosted/aa "${common[@]}" --candidate-mode off --capacity 1
+          python3 scripts/run-paired-crafting-study.py results/hosted/aa "${common[@]}" --candidate-mode off --capacity 1
           python3 scripts/check-hosted-cgroup.py results/hosted/cgroup-after-aa.json --compare results/hosted/cgroup-before-aa.json
           python3 - <<'PY'
           import json
@@ -160,7 +160,7 @@ jobs:
               raise SystemExit("Neither broad nor menu A/A precision established")
           PY
           python3 scripts/check-hosted-cgroup.py results/hosted/cgroup-before-ab.json
-          python3 scripts/run-hash-final-crafting-study.py results/hosted/ab "${common[@]}" --candidate-mode adaptive-hashed --capacity 16
+          python3 scripts/run-paired-crafting-study.py results/hosted/ab "${common[@]}" --candidate-mode adaptive-hashed --capacity 16
           python3 scripts/check-hosted-cgroup.py results/hosted/cgroup-after-ab.json --compare results/hosted/cgroup-before-ab.json
           python3 - <<'PY'
           import json

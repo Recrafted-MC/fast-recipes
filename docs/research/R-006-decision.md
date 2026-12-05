@@ -1364,3 +1364,41 @@ unconditional hash LRU if the extra policy fails to justify its cost.
 Then qualify the selected implementation in actual crafting,
 component-sensitive parity, reload, retained heap and natural GC.
 No production configuration or default changes.
+
+
+### Final cache-policy decision (December 5)
+
+Both probationary campaigns, 47471458636 and 47471458634, completed
+all cells and their calibration gates. Probationary replacement
+improved cyclic64 and hot/cold versus unconditional hash16 but
+regressed sharply on periodic working-set transitions:
+
+| Trace | Built-in CPU change | Heavy CPU change |
+| --- | ---: | ---: |
+| cyclic64 | −9.375% [−10.112%, −8.636%] | −8.850% [−9.040%, −8.212%] |
+| hot/cold | −4.081% [−4.542%, −3.191%] | −3.211% [−3.648%, −3.007%] |
+| uniform burst | +0.298% [−0.622%, +0.635%] | −0.311% [−0.627%, +0.407%] |
+| mixed burst | +0.279% [−0.271%, +3.160%] | +0.054% [−0.380%, +0.471%] |
+| phase | +40.516% [+36.558%, +43.099%] | +38.510% [+36.323%, +40.424%] |
+
+For the heavy phase replay, ordinary LRU hits 7680/8192,
+probation hits 2752/8192. The latter still misses seven of sixteen
+requests in the final sweep. Median allocation 73.609 -> 203.578
+B/lookup. Direct overflow CPU changes of probation vs adaptive1
+were −3.746% built-in and −4.252% heavy; vs combined −8.212%
+and −8.328%. The phase regression outweighs these synthetic
+overflow advantages. Select **unconditional hash LRU 16**; do
+not pursue further policy tuning in this qualification round.
+Keep second-touch and probationary as research controls.
+
+The opt-in lookup mode `adaptive-hashed` uses the same adaptive
+index and unconditional hash cache selected in the probe, with
+the requested cache capacity. The previous `adaptive-cache`
+mode and default off/capacity1 remain unchanged. New public
+qualification: off/list16/hash16 parity; real-transaction crossover
+off vs hash16 after fresh calibration; off/list16/hash16 retained
+heap and natural-GC triplets, with repeated reloads. Private
+qualification should exercise the selected mode and retain
+qualified-host requirements for performance. Crossover remains
+diagnostic, not a replacement for the prior fixed-config gate.
+No default enablement or release decision yet.

@@ -214,3 +214,10 @@ four traces; its higher overflow/hot-cold hit counts justify
 calibrated screening. The new qualified and direct studies cover
 mixed bursts and phase transitions as well as the previous traces.
 Second-touch is retired from candidate selection.
+
+
+Selected cache candidate: unconditional hash LRU at capacity 16.
+Probationary replacement's 38–41% CPU regression on changing
+working sets rules it out for general use. The new opt-in
+`adaptive-hashed` mode is undergoing real-runtime qualification;
+defaults are unchanged.

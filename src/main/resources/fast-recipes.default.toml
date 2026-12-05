@@ -1,6 +1,6 @@
 # Fast Recipes reads this file on server startup. JVM -D options take precedence.
 # Lookup modes: off, loop, occupancy, ingredient, combined, cache, combined-cache,
-# hash-tree, hash-tree-cache, adaptive-cache.
+# hash-tree, hash-tree-cache, adaptive-cache, adaptive-hashed (experimental).
 lookup = "off"
 
 # Applies only when a cached lookup mode is selected. Valid range: 1–16.

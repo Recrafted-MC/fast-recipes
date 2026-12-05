@@ -378,3 +378,12 @@ allowing recovery across boundaries to be assessed. The direct
 probation study independently calibrates combined and adaptive1.
 See R-006 for decision boundaries; no two-JVM smoke estimate is
 a release result.
+
+
+For the selected hash candidate use `--lookup adaptive-hashed
+--cache-entries 16`; the actual configuration remains opt-in.
+The final diagnostic triplets compare off, list16 and hash16
+(`--hash-study`). The fixed-configuration release runner accepts
+`--candidate-lookup adaptive-hashed --candidate-capacity 16`.
+The crossover workflow calibrates the actual selected mode path
+without changing the established diagnostic classification.

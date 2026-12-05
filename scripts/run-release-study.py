@@ -383,6 +383,7 @@ def main() -> None:
         parser.add_argument(f"--{flag}", type=Path, required=True)
     parser.add_argument("--blocks", type=int, default=6)
     parser.add_argument("--hash-study", action="store_true", help="off/list16/hash16 memory and GC triplets")
+    parser.add_argument("--candidate-lookup", choices=("adaptive-cache", "adaptive-hashed"), default="adaptive-cache", help="fixed-configuration adaptive treatment mode")
     parser.add_argument("--candidate-capacity", type=int, choices=(1, 16), default=1, help="capacity of fixed-configuration adaptive release arm")
     parser.add_argument("--capacity-study", action="store_true", help="off, adaptive capacity one and adaptive capacity sixteen diagnostic triplets")
     parser.add_argument("--dataset", choices=("vanilla", "same-slots", "dense-pivot"), help="restrict adaptive release or cold diagnostics to one dataset")
@@ -406,6 +407,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.blocks < 1:
         parser.error("--blocks must be at least one")
+    if args.candidate_lookup != "adaptive-cache" and not args.adaptive_release:
+        parser.error("candidate lookup requires adaptive-release")
     if args.candidate_capacity != 1 and not args.adaptive_release:
         parser.error("candidate capacity requires adaptive-release")
     if args.hash_study and (args.capacity_study or not (args.cold_only or args.natural_gc) or args.hosted_cpu is None):
@@ -518,6 +521,8 @@ def main() -> None:
                         spec["recrafted_mixed"] = True
                 if args.adaptive_release:
                     spec["cache_entries"] = args.candidate_capacity if arm == "adaptive-cache" else 1
+                    if arm == "adaptive-cache":
+                        spec["lookup_mode"] = args.candidate_lookup
                     spec.update(trials=8, warmup=6)
                     if args.hosted_cpu is not None:
                         spec.update(trials=32, warmup=30, valid_trials=16, hosted_cpu=args.hosted_cpu,
@@ -566,6 +571,7 @@ def main() -> None:
             "required_blocks": args.blocks, "calibration_margin_percent": 3,
             "phase": args.hosted_phase, "mixed_shift_count": 64 if args.amplified else 4,
             "candidate_capacity": args.candidate_capacity,
+            "candidate_lookup": args.candidate_lookup,
             "quiet_busy_percent": 10, "quiet_pressure_percent": 5, "quiet_samples": 10,
             "max_wait_fraction": 0.25, "max_sibling_busy_percent": 15,
             "selection": "first 16 passing measured windows from 32 scheduled per JVM",
@@ -590,6 +596,7 @@ def main() -> None:
         if checkpoint.exists():
             continue
         mode, batch = ("adaptive-hashed", False) if spec["arm"] == "hashed-16" else ("adaptive-cache", False) if spec["arm"] == "adaptive-16" else ARMS[spec["arm"]]
+        mode = spec.get("lookup_mode", mode)
         command = [sys.executable, str(ROOT / "benchmarks/server_baseline.py"),
                    "--accept-eula", "--install", str(args.install.resolve()), "--mod", str(args.mod.resolve()),
                    "--packets", str(args.packets.resolve()), "--dataset", spec["dataset"], "--lookup", mode,

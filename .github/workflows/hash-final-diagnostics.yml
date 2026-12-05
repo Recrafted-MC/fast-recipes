@@ -142,7 +142,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: capacity16-${{ matrix.study }}-${{ matrix.dataset }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: hash-final-${{ matrix.study }}-${{ matrix.dataset }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             fast-recipes/results/**/plan.json
             fast-recipes/results/**/summary.json
