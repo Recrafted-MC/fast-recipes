@@ -91,6 +91,8 @@ def natural_gc_summary(path: Path, spec: dict, rows: list) -> dict:
 def collect(path: Path, spec: dict) -> dict:
     rows = [json.loads(line) for line in (path / "windows.jsonl").read_text().splitlines()]
     meta = json.loads((path / "run.json").read_text())
+    if spec.get("lookup_mode") and meta["lookup"] != spec["lookup_mode"]:
+        raise RuntimeError(f"Lookup mode mismatch under {path}")
     if meta["cache_entries"] != spec.get("cache_entries", 1):
         raise RuntimeError(f"Cache capacity mismatch under {path}")
     measured = [row for row in rows if row["batch"] >= 0]
@@ -317,7 +319,8 @@ def summarize(output: Path, plan: dict) -> None:
                     release_gate["decision"] = "diagnostic_only"
                 effects[dataset][arm]["release_gate"] = release_gate
     summary = {"effects": effects, "diagnostics": diagnostics}
-    diagnostic_arms = {"off", "adaptive-cache", "adaptive-16"} if plan.get("capacity_study") else {"off", "adaptive-cache"}
+    diagnostic_arms = {"off", "adaptive-16", "hashed-16"} if plan.get("hash_study") else {"off", "adaptive-cache", "adaptive-16"} if plan.get("capacity_study") else {"off", "adaptive-cache"}
+    diagnostic_candidate = "hashed-16" if plan.get("hash_study") else "adaptive-cache"
     if plan.get("cold_diagnostics"):
         grouped = defaultdict(lambda: defaultdict(dict))
         for spec in plan["runs"]:
@@ -327,13 +330,16 @@ def summarize(output: Path, plan: dict) -> None:
         for dataset, blocks in grouped.items():
             complete = [block for block in blocks.values() if set(block) == diagnostic_arms]
             cold[dataset] = {"complete_blocks": len(complete), "diagnostic_only": True}
-            if not plan.get("capacity_study"):
+            if not plan.get("capacity_study") and not plan.get("hash_study"):
                 cold[dataset]["complete_pairs"] = len(complete)
             for metric in ("first_window_cpu_ns", "reloaded_first_window_cpu_ns",
                            "live_heap_initial_bytes", "live_heap_reloaded_bytes"):
-                differences = [block["adaptive-cache"][metric] - block["off"][metric] for block in complete]
+                differences = [block[diagnostic_candidate][metric] - block["off"][metric] for block in complete]
                 cold[dataset][metric] = {"candidate_minus_off": differences,
                                          "median_difference": median(differences) if differences else None}
+                if plan.get("hash_study"):
+                    deltas = [block["hashed-16"][metric] - block["adaptive-16"][metric] for block in complete]
+                    cold[dataset][metric]["hashed16_minus_adaptive16"] = {"differences": deltas, "median": median(deltas) if deltas else None}
                 if plan.get("capacity_study"):
                     for control in ("off", "adaptive-cache"):
                         deltas = [block["adaptive-16"][metric] - block[control][metric] for block in complete]
@@ -351,11 +357,14 @@ def summarize(output: Path, plan: dict) -> None:
         for dataset, blocks in grouped.items():
             complete = [block for block in blocks.values() if set(block) == diagnostic_arms]
             summary["natural_gc"][dataset] = {"complete_blocks": len(complete), "diagnostic_only": True}
-            if not plan.get("capacity_study"):
+            if not plan.get("capacity_study") and not plan.get("hash_study"):
                 summary["natural_gc"][dataset]["complete_pairs"] = len(complete)
             for metric in ("cycles_per_minute", "cycles_per_1000_work_units", "pause_total_ms", "pause_max_ms"):
-                differences = [block["adaptive-cache"][metric] - block["off"][metric] for block in complete]
+                differences = [block[diagnostic_candidate][metric] - block["off"][metric] for block in complete]
                 summary["natural_gc"][dataset][metric] = {"candidate_minus_off": differences, "median_difference": median(differences) if differences else None}
+                if plan.get("hash_study"):
+                    deltas = [block["hashed-16"][metric] - block["adaptive-16"][metric] for block in complete]
+                    summary["natural_gc"][dataset][metric]["hashed16_minus_adaptive16"] = {"differences": deltas, "median": median(deltas) if deltas else None}
                 if plan.get("capacity_study"):
                     for control in ("off", "adaptive-cache"):
                         deltas = [block["adaptive-16"][metric] - block[control][metric] for block in complete]
@@ -373,6 +382,7 @@ def main() -> None:
     for flag in ("install", "packets", "mod"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
     parser.add_argument("--blocks", type=int, default=6)
+    parser.add_argument("--hash-study", action="store_true", help="off/list16/hash16 memory and GC triplets")
     parser.add_argument("--candidate-capacity", type=int, choices=(1, 16), default=1, help="capacity of fixed-configuration adaptive release arm")
     parser.add_argument("--capacity-study", action="store_true", help="off, adaptive capacity one and adaptive capacity sixteen diagnostic triplets")
     parser.add_argument("--dataset", choices=("vanilla", "same-slots", "dense-pivot"), help="restrict adaptive release or cold diagnostics to one dataset")
@@ -398,6 +408,8 @@ def main() -> None:
         parser.error("--blocks must be at least one")
     if args.candidate_capacity != 1 and not args.adaptive_release:
         parser.error("candidate capacity requires adaptive-release")
+    if args.hash_study and (args.capacity_study or not (args.cold_only or args.natural_gc) or args.hosted_cpu is None):
+        parser.error("hash study requires hosted cold or natural GC diagnostics, independently of capacity study")
     if args.capacity_study and (not (args.cold_only or args.natural_gc) or args.hosted_cpu is None):
         parser.error("capacity study requires hosted cold or natural GC diagnostics")
     if args.natural_gc and args.hosted_cpu is None:
@@ -462,7 +474,7 @@ def main() -> None:
         diagnostic_arms = ()
     if args.dataset:
         scenarios = tuple((dataset, arms) for dataset, arms in scenarios if dataset == args.dataset)
-    capacity_arms = ("off", "adaptive-cache", "adaptive-16") if args.capacity_study else ("off", "adaptive-cache")
+    capacity_arms = ("off", "adaptive-16", "hashed-16") if args.hash_study else ("off", "adaptive-cache", "adaptive-16") if args.capacity_study else ("off", "adaptive-cache")
     if args.natural_gc:
         scenarios = ()
         diagnostic_arms = ()
@@ -473,7 +485,7 @@ def main() -> None:
                                      arm=arm, trials=240, warmup=30, diagnostic=False, natural_gc=True,
                                      mixed=dataset != "dense-pivot", mixed_shift_count=64,
                                      diagnostic_hosted_cpu=args.hosted_cpu, worker_cpus=workers,
-                                     cache_entries=16 if arm == "adaptive-16" else 1))
+                                     cache_entries=16 if arm in ("adaptive-16", "hashed-16") else 1))
     if args.cold_only:
         scenarios = ()
         diagnostic_arms = ()
@@ -482,8 +494,8 @@ def main() -> None:
                 for arm in order:
                     spec = dict(id=f"cold-{dataset}-{block:02d}-{arm}", dataset=dataset,
                                 block=block, arm=arm, trials=4, warmup=0, diagnostic=True, cold=True,
-                                cache_entries=16 if arm == "adaptive-16" else 1,
-                                heap_key_exposure=args.capacity_study)
+                                cache_entries=16 if arm in ("adaptive-16", "hashed-16") else 1,
+                                heap_key_exposure=args.capacity_study or args.hash_study)
                     if args.hosted_cpu is not None:
                         spec["diagnostic_hosted_cpu"] = args.hosted_cpu
                         spec["worker_cpus"] = workers
@@ -515,6 +527,9 @@ def main() -> None:
                 if args.lookup_probe:
                     spec["probe"] = True
                 runs.append(spec)
+    if args.hash_study:
+        for spec in runs:
+            spec["lookup_mode"] = {"off": "off", "adaptive-16": "adaptive-cache", "hashed-16": "adaptive-hashed"}[spec["arm"]]
     runs.sort(key=lambda spec: spec["block"])
     for arm in diagnostic_arms:
         runs.insert(0, dict(id=f"heap-dense-{arm}", dataset="dense-pivot", block=0, arm=arm,
@@ -522,6 +537,8 @@ def main() -> None:
     plan = {"inputs": inputs, "lab": LabConfig.from_env().as_dict(), "runs": runs}
     if args.capacity_study:
         plan["capacity_study"] = True
+    if args.hash_study:
+        plan["hash_study"] = True
     if args.calibrate:
         plan["inputs"]["runner"] = sha256(Path(__file__))
         plan["inputs"]["mc_lab_stats"] = sha256(ROOT.parent / "mc-tooling/mc-lab/mc_lab/stats.py")
@@ -572,7 +589,7 @@ def main() -> None:
         checkpoint = args.output / (spec["id"] + ".json")
         if checkpoint.exists():
             continue
-        mode, batch = ("adaptive-cache", False) if spec["arm"] == "adaptive-16" else ARMS[spec["arm"]]
+        mode, batch = ("adaptive-hashed", False) if spec["arm"] == "hashed-16" else ("adaptive-cache", False) if spec["arm"] == "adaptive-16" else ARMS[spec["arm"]]
         command = [sys.executable, str(ROOT / "benchmarks/server_baseline.py"),
                    "--accept-eula", "--install", str(args.install.resolve()), "--mod", str(args.mod.resolve()),
                    "--packets", str(args.packets.resolve()), "--dataset", spec["dataset"], "--lookup", mode,

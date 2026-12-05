@@ -20,7 +20,7 @@ public final class CraftingLookup<T> {
     private static final long TREE_STEP_BUDGET_NS = 1_000_000;
     public static final int ADAPTIVE_CUTOFF = 256;
     public enum Mode {
-        OFF, LOOP, OCCUPANCY, INGREDIENT, COMBINED, CACHE, COMBINED_CACHE, HASH_TREE, HASH_TREE_CACHE, ADAPTIVE_CACHE;
+        OFF, LOOP, OCCUPANCY, INGREDIENT, COMBINED, CACHE, COMBINED_CACHE, HASH_TREE, HASH_TREE_CACHE, ADAPTIVE_CACHE, ADAPTIVE_HASHED;
 
         public static Mode parse(String name) {
             for (Mode mode : values()) {
@@ -36,7 +36,7 @@ public final class CraftingLookup<T> {
         }
 
         private boolean isCombined() {
-            return this == COMBINED || this == COMBINED_CACHE || this == ADAPTIVE_CACHE;
+            return this == COMBINED || this == COMBINED_CACHE || this == ADAPTIVE_CACHE || this == ADAPTIVE_HASHED;
         }
 
         private boolean usesTree() {
@@ -44,7 +44,7 @@ public final class CraftingLookup<T> {
         }
 
         private boolean usesCache() {
-            return this == CACHE || this == COMBINED_CACHE || this == HASH_TREE_CACHE || this == ADAPTIVE_CACHE;
+            return this == CACHE || this == COMBINED_CACHE || this == HASH_TREE_CACHE || this == ADAPTIVE_CACHE || this == ADAPTIVE_HASHED;
         }
     }
 
@@ -78,7 +78,7 @@ public final class CraftingLookup<T> {
 
     public CraftingLookup(Mode mode, List<T> recipes, Function<T, CraftingRecipe> recipeValue,
                           int adaptiveCutoff, Predicate<CraftingRecipe> vanillaIngredients, int capacity) {
-        this(mode, recipes, recipeValue, adaptiveCutoff, vanillaIngredients, capacity, false, false);
+        this(mode, recipes, recipeValue, adaptiveCutoff, vanillaIngredients, capacity, mode == Mode.ADAPTIVE_HASHED, false);
     }
 
     /** Internal research constructor; ordinary configuration continues using the original cache. */
@@ -108,7 +108,7 @@ public final class CraftingLookup<T> {
             throw new IllegalArgumentException("Crafting cache capacity must be between 1 and 16");
         }
         this.adaptiveCutoff = adaptiveCutoff;
-        adaptiveTrees = mode == Mode.ADAPTIVE_CACHE ? new HashMap<>() : null;
+        adaptiveTrees = (mode == Mode.ADAPTIVE_CACHE || mode == Mode.ADAPTIVE_HASHED) ? new HashMap<>() : null;
         this.mode = mode;
         this.ordered = List.copyOf(recipes);
         this.recipeValue = recipeValue;
@@ -153,7 +153,7 @@ public final class CraftingLookup<T> {
         return switch (mode) {
             case HASH_TREE, HASH_TREE_CACHE -> tree.find(input, matches);
             case INGREDIENT -> ingredients.find(input, matches);
-            case COMBINED, COMBINED_CACHE, ADAPTIVE_CACHE -> findCombined(input, matches);
+            case COMBINED, COMBINED_CACHE, ADAPTIVE_CACHE, ADAPTIVE_HASHED -> findCombined(input, matches);
             case OCCUPANCY -> scan(occupancy.candidates(input), matches);
             case OFF, LOOP, CACHE -> scan(ordered, matches);
         };

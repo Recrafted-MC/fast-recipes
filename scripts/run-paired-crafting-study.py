@@ -94,7 +94,7 @@ def main():
     for flag in ("install", "packets", "mod", "probe"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
     parser.add_argument("--dataset", choices=("vanilla", "same-slots"), required=True)
-    parser.add_argument("--candidate-mode", choices=("off", "adaptive-cache"), required=True)
+    parser.add_argument("--candidate-mode", choices=("off", "adaptive-cache", "adaptive-hashed"), required=True)
     parser.add_argument("--capacity", type=int, choices=(1, 16), default=1)
     parser.add_argument("--benchmark-cpu", type=int, required=True)
     parser.add_argument("--blocks", type=int, default=12)

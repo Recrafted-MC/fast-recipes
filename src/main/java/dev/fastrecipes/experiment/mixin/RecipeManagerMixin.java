@@ -73,7 +73,7 @@ abstract class RecipeManagerMixin implements StonecuttingIndexAccess, PairedCraf
     public void fastrecipes$selectBenchmarkArm(int arm, Mode mode, int capacity) {
         if (!fastrecipes$benchmarkInterleave || fastrecipes$mode != Mode.OFF
                 || arm < 0 || arm > 1 || capacity < 1 || capacity > 16
-                || (mode != Mode.OFF && mode != Mode.ADAPTIVE_CACHE && mode != Mode.COMBINED)) {
+                || (mode != Mode.OFF && mode != Mode.ADAPTIVE_CACHE && mode != Mode.ADAPTIVE_HASHED && mode != Mode.COMBINED)) {
             throw new IllegalStateException("Invalid or disabled benchmark arm");
         }
         if (fastrecipes$benchmarkModes == null) {

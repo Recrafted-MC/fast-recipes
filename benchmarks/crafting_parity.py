@@ -313,7 +313,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ("install", "packets", "mod"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
-    parser.add_argument("--lookup", choices=("off", "combined", "adaptive-cache"), required=True)
+    parser.add_argument("--lookup", choices=("off", "combined", "adaptive-cache", "adaptive-hashed"), required=True)
     parser.add_argument("--extra-mod", action="append", type=Path, default=[])
     parser.add_argument("--completion-probe", type=Path, help="companion JAR required for normal parity qualification")
     parser.add_argument("--observe-only", action="store_true", help="diagnostic reproduction only: do not gate on handler completion")
