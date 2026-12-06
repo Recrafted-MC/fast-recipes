@@ -2,10 +2,6 @@ name: Selected hash LRU fixed-configuration release screen
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/hash-fixed-release.yml'
 
 permissions:
   contents: read
@@ -142,8 +138,9 @@ jobs:
           if any(r.get("lookup_mode") != "adaptive-hashed" or r["cache_entries"] != 16 for r in plans[1]["runs"] if r["arm"] == "adaptive-cache"):
               raise SystemExit("Treatment manifest does not select hash16")
           dataset = os.environ["DATASET"]
-          gate = json.loads((ab / "summary.json").read_text())["effects"][dataset]["adaptive-cache"]["release_gate"]
-          if gate["decision"] != "requires_linked_calibration" or gate["n"] != int(os.environ["BLOCKS"]):
+          effect = json.loads((ab / "summary.json").read_text())["effects"][dataset]["adaptive-cache"]
+          gate = effect["release_gate"]
+          if gate["decision"] != "requires_linked_calibration" or len(effect["paired_deltas"]) != int(os.environ["BLOCKS"]):
               raise SystemExit("Incomplete treatment qualification")
           calibration = json.loads((aa / "summary.json").read_text())["calibration"][dataset]
           Path("results/hosted/linked-release-decision.json").write_text(json.dumps({
