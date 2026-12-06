@@ -1402,3 +1402,58 @@ qualification should exercise the selected mode and retain
 qualified-host requirements for performance. Crossover remains
 diagnostic, not a replacement for the prior fixed-config gate.
 No default enablement or release decision yet.
+
+
+### Selected runtime qualification and fixed-configuration gate
+
+Corrected public crossover 47553672560 passed all parity and smoke
+checks and fresh off/off A/A (12 independent JVMs per phase and
+dataset). Exact 96.143% median intervals:
+
+| Dataset | Broad A/A | Menu A/A | Broad hash16 vs off | Menu hash16 vs off |
+| --- | --- | --- | --- | --- |
+| Built-in | [−1.985%, +1.168%] | [−1.042%, +0.378%] | −6.789% [−7.379%, −4.828%] | −70.935% [−71.510%, −70.205%] |
+| Heavy | [−1.768%, +2.728%] | [−1.118%, +2.237%] | −22.021% [−22.879%, −20.785%] | −88.861% [−89.258%, −88.069%] |
+
+Menu allocation −27.955% and −27.938%. Of 1536 scheduled
+measured pairs, 32 failed host quality; all selected passed.
+Artifacts 15949375260 and 15949101412. These are calibrated
+real-transaction diagnostic effects, not independent-launch
+release gates. Differences from earlier list16 crossover estimates
+are not direct list/hash treatment comparisons.
+
+Corrected diagnostic run 47553672638 completed 54 sustained
+JVMs, 162 reload episodes (648 reload exposure windows), and 36
+cold/heap JVMs. Counts off/list16/hash16: built-in 21/23/22,
+heavy 17/18/16, dense 97/4/6; no allocation stalls. Dense median
+exposure 23.940/11.996/11.995 seconds; counts compare equal work,
+not equal elapsed time. Hash16 maximum steady pause 0.031 ms.
+Hash16 vs off live heap initial/reloaded: built-in −0.641/+0.560
+MiB, dense +0.198/+2.238 MiB; hash16 vs list16 −0.999/+2.953
+and +0.824/+0.691 MiB respectively. Whole-server histograms,
+not isolated cache memory or leak proof. Some cold/reload timing
+windows remain unqualified; dense hash16 steady quality 1210/1440
+and reload quality 36/72. Do not infer qualified cold latency.
+Artifacts 15952553798, 15953816518, 15951717981, 15951411072,
+15950344043. Superseded runs are not pooled.
+
+Private compatibility 47553711140 passed off, list16 and hash16,
+including all seven parity checks in each fresh server. No private
+performance was performed; qualified worker/core topology remains
+a blocker. Evidence retained privately.
+
+New fixed-configuration release screen uses opt-in
+adaptive-hashed at capacity sixteen without crossover or companion
+timing. Predeclare 24 counterbalanced independent A/A pairs per
+dataset, then 24 fresh A/B pairs only if the exact A/A interval
+fits ±3%. Doubling the earlier 12-pair sample is a one-time
+precision attempt, not assurance of passing; no optional stopping,
+post-hoc pooling, weakened margins or repeated retries if the
+method still cannot calibrate. Preserve the existing 72-craft
+mixed trace, 30 warmup and 32 scheduled windows, first 16 passing,
+separate worker affinity, quality and cgroup checks. The existing
+treatment thresholds remain built-in upper bound +3% and heavy
+upper bound −5%. Verify matching calibration/treatment manifests,
+including explicit candidate mode/capacity and protocol. Private
+performance requires manual qualified runner dispatch. No default
+change or publishing action.

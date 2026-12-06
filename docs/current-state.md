@@ -221,3 +221,12 @@ Probationary replacement's 38–41% CPU regression on changing
 working sets rules it out for general use. The new opt-in
 `adaptive-hashed` mode is undergoing real-runtime qualification;
 defaults are unchanged.
+
+
+Selected hash16 runtime passed calibrated crossover on both
+datasets (−6.79%/−22.02% whole-transaction CPU) and public/private
+parity. GC/heap diagnostics completed without allocation stalls;
+some cold/reload timings remain unqualified. Final public
+fixed-configuration gate is a predeclared 24-pair A/A then
+conditional A/B study. Private performance remains blocked
+on runner topology. No promotion.

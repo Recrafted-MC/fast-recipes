@@ -387,3 +387,12 @@ The final diagnostic triplets compare off, list16 and hash16
 `--candidate-lookup adaptive-hashed --candidate-capacity 16`.
 The crossover workflow calibrates the actual selected mode path
 without changing the established diagnostic classification.
+
+
+The selected fixed-configuration release workflow uses
+`--candidate-lookup adaptive-hashed --candidate-capacity 16`
+with 24 predeclared pairs per phase and dataset, preserving
+the existing ±3% A/A calibration and treatment thresholds.
+It uses no crossover or companion timing probe. Do not pool
+the superseded diagnostics or substitute crossover evidence
+for fixed-configuration qualification.
