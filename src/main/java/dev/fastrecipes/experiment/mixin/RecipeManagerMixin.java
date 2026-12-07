@@ -102,6 +102,42 @@ abstract class RecipeManagerMixin implements StonecuttingIndexAccess, PairedCraf
                 + fastrecipes$benchmarkCalls + "}";
     }
 
+    @Override
+    public String fastrecipes$benchmarkIsolationAudit() {
+        if (!fastrecipes$benchmarkInterleave || fastrecipes$mode != Mode.OFF
+                || fastrecipes$benchmarkModes == null || fastrecipes$lookup != null) {
+            throw new IllegalStateException("Benchmark routing is not isolated from production state");
+        }
+        var first = fastrecipes$benchmarkLookups.get(0);
+        var second = fastrecipes$benchmarkLookups.get(1);
+        if (fastrecipes$benchmarkModes[0] == null || fastrecipes$benchmarkModes[1] == null
+                || first != null && first == second) {
+            throw new IllegalStateException("Missing arm or shared lookup");
+        }
+        var result = new com.google.gson.JsonObject();
+        var arms = new com.google.gson.JsonArray();
+        for (int arm = 0; arm < 2; arm++) {
+            var mode = fastrecipes$benchmarkModes[arm];
+            var lookup = fastrecipes$benchmarkLookups.get(arm);
+            if ((mode == Mode.OFF) != (lookup == null)
+                    || lookup != null && lookup.usesHashedStorage() != (mode == Mode.ADAPTIVE_HASHED)) {
+                throw new IllegalStateException("Arm storage does not match selected mode");
+            }
+            var entry = new com.google.gson.JsonObject();
+            entry.addProperty("arm", arm);
+            entry.addProperty("mode", mode.id());
+            entry.addProperty("capacity", fastrecipes$benchmarkCapacities[arm]);
+            entry.addProperty("lookup_present", lookup != null);
+            entry.addProperty("hashed_storage", lookup != null && lookup.usesHashedStorage());
+            entry.addProperty("lookup_identity", System.identityHashCode(lookup));
+            arms.add(entry);
+        }
+        result.addProperty("production_lookup_absent", true);
+        result.addProperty("manager_identity", System.identityHashCode(this));
+        result.add("arms", arms);
+        return result.toString();
+    }
+
     @Unique
     private SmithingLookup fastrecipes$smithing;
 

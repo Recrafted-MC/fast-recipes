@@ -1457,3 +1457,39 @@ upper bound −5%. Verify matching calibration/treatment manifests,
 including explicit candidate mode/capacity and protocol. Private
 performance requires manual qualified runner dispatch. No default
 change or publishing action.
+
+
+### December 7: revised warmed-performance gate
+
+Independent-launch campaign 47610663970 completed 96 off/off JVMs,
+but neither 24-pair A/A interval fit ±3%: built-in
++0.577% [−5.397%, +4.968%], heavy +1.629% [−3.843%, +3.638%].
+Exact 93.61% coverage. No treatment. Do not repeat or pool it.
+
+Decision approved in discussion: calibrated crossover is the primary
+method for warmed crafting performance. Independent launches remain
+appropriate for parity, startup, memory, natural GC and reloads.
+The previous independent-launch timing criterion is superseded for
+warmed performance, not declared passed. Private Recrafted parity is
+required compatibility evidence; native performance is supplementary.
+
+Fresh confirmation, not retrospective promotion: twelve independent
+JVMs per phase per dataset, 30 warmup pairs, 32 measured pairs, first
+eight passing of each AB/BA order. The broad transaction CPU interval
+alone must fit ±3% for A/A; menu CPU cannot rescue failed broad
+calibration. Treatment upper bound must be ≤+3% built-in and ≤−5%
+heavy, with at least 90% achieved central interval coverage. As an
+additional conservative order guard, both order-stratified median
+effects must fit ±3% in A/A and their respective upper limits in A/B.
+Report order-specific intervals and paired order differences; these
+are diagnostics, not independent samples or proof of no carryover.
+No pooling, optional stopping, or threshold tuning.
+
+Untimed arm audits after warmup and measurement check that production
+lookup state is unused, off arms have no optimized lookup, selected
+hash storage exists and arm state identities remain stable. Frozen
+arm configuration and empty-menu selection checks remain. A/A and
+A/B manifests, datapack hashes, host quality and cgroup checks must
+match/qualify. Shared JIT and GC state and benchmark-only routing
+remain limitations; no claim of independent-launch speedup or total
+server MSPT reduction. No automatic configuration changes or publishing.

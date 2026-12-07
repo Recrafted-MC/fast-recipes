@@ -396,3 +396,14 @@ the existing ±3% A/A calibration and treatment thresholds.
 It uses no crossover or companion timing probe. Do not pool
 the superseded diagnostics or substitute crossover evidence
 for fixed-configuration qualification.
+
+
+### Current warmed-performance release gate
+
+The December 7 decision supersedes the independent-launch warmed CPU
+requirement above. Use the hash-crossover-release workflow and
+check-crossover-release.py. Broad CPU is the sole primary endpoint;
+menu CPU and allocations are explanatory. Independent JVMs remain the
+replication unit; select eight passing pairs per order. The untimed
+arm audit and order-stratified median guards supplement the unchanged
+±3% calibration and treatment limits. No automatic promotion.

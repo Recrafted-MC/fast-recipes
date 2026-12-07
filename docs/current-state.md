@@ -230,3 +230,10 @@ some cold/reload timings remain unqualified. Final public
 fixed-configuration gate is a predeclared 24-pair A/A then
 conditional A/B study. Private performance remains blocked
 on runner topology. No promotion.
+
+
+Independent-launch warmed CPU calibration failed again at 24 pairs.
+Calibrated crossover is now the approved primary warmed-performance
+gate; a fresh confirmation with arm isolation and order diagnostics
+is underway. Independent-launch correctness, memory, GC and reload
+evidence remains required. Defaults remain unchanged.

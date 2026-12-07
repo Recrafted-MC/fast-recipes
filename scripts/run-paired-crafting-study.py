@@ -53,6 +53,18 @@ def collect(path, plan, run):
                 raise RuntimeError("Unexpected measured arm result")
         if row["baseline"]["lookup_calls"] != row["candidate"]["lookup_calls"]:
             raise RuntimeError("Lookup invocation count changed")
+    audit = json.loads((path / "arm-audit.json").read_text())
+    if set(audit) != {"after_warmup", "after_measurement"} or audit["after_warmup"] != audit["after_measurement"]:
+        raise RuntimeError("Arm isolation audit changed or missing")
+    state = audit["after_warmup"]
+    if state.get("production_lookup_absent") is not True or len(state["arms"]) != 2:
+        raise RuntimeError("Invalid arm isolation audit")
+    for arm, entry in enumerate(state["arms"]):
+        mode = "off" if arm == 0 else plan["candidate_mode"]
+        if any(entry.get(key) != value for key, value in {"arm": arm, "mode": mode,
+                "capacity": 1 if arm == 0 else plan["capacity"], "lookup_present": mode != "off",
+                "hashed_storage": mode == "adaptive-hashed"}.items()):
+            raise RuntimeError("Arm isolation manifest mismatch")
     attempts = [row for row in rows if row["batch"] >= 0]
     selected = []
     for first in (False, True):
@@ -66,11 +78,12 @@ def collect(path, plan, run):
         if len(effects) != 16:
             raise RuntimeError(f"Incomplete {metric} pairs")
         metrics[metric] = {"median_change_percent": median(effects), "changes_percent": effects,
+                           "order_medians_percent": {"baseline_first": median(effects[:8]), "candidate_first": median(effects[8:])},
                            "baseline_median": median(row["baseline"][metric] for row in selected),
                            "candidate_median": median(row["candidate"][metric] for row in selected)}
     return {"id": run["id"], "result_path": str(path), "accepted_batches": sorted(row["batch"] for row in selected),
             "attempted_pairs": len(attempts), "rejected_pairs": sum(not row["quality_pass"] for row in attempts),
-            "metrics": metrics, "datapack_sha256": meta["datapack_sha256"]}
+            "metrics": metrics, "arm_audit": audit, "datapack_sha256": meta["datapack_sha256"]}
 
 
 def summarize(output, plan):
@@ -82,9 +95,13 @@ def summarize(output, plan):
     metrics = {}
     for metric in ("cpu_ns", "menu_cpu_ns", "menu_allocated_bytes", "wall_ns"):
         effects = [run["metrics"][metric]["median_change_percent"] for run in runs]
-        metrics[metric] = {"interval": summarize_paired_changes(effects, confidence=0.90),
+        order_effects = {order: [run["metrics"][metric]["order_medians_percent"][order] for run in runs]
+                         for order in ("baseline_first", "candidate_first")}
+        metrics[metric] = {"order_intervals": {order: summarize_paired_changes(values, confidence=0.90) for order, values in order_effects.items()},
+                           "order_difference_interval": summarize_paired_changes([b - a for a, b in zip(order_effects["baseline_first"], order_effects["candidate_first"])], confidence=0.90),
+                           "interval": summarize_paired_changes(effects, confidence=0.90),
                            "precision": assess_paired_precision(effects, [3, 5], quality_pass=complete)}
-    save(output / "summary.json", {"diagnostic_only": True, "independent_jvms": len(runs), "complete": complete,
+    save(output / "summary.json", {"diagnostic_only": True, "arm_isolation_verified": complete, "independent_jvms": len(runs), "complete": complete,
                                   "metrics": metrics, "runs": runs})
 
 
@@ -109,7 +126,7 @@ def main():
     env = {**os.environ, "MC_LAB_CPUS": ",".join(f"{cpu}-{cpu}" for cpu in workers)}
     plan = {"dataset": args.dataset, "candidate_mode": args.candidate_mode, "capacity": args.capacity,
             "cpu": args.benchmark_cpu, "siblings": list(siblings), "workers": workers,
-            "warmup_pairs": 30, "scheduled_pairs": 32, "selected_pairs": 16, "crafts_per_arm": 72,
+            "protocol": "crossover-v2-isolation-order", "warmup_pairs": 30, "scheduled_pairs": 32, "selected_pairs": 16, "crafts_per_arm": 72,
             "inputs": {"mod": sha(args.mod), "probe": sha(args.probe), "packets": sha(args.packets),
                        "launcher": sha(args.install / "fabric-server-launch.jar"),
                        "runner": sha(__file__), "harness": sha(ROOT / "benchmarks/server_baseline.py"),

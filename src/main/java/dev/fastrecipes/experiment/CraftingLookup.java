@@ -130,6 +130,9 @@ public final class CraftingLookup<T> {
         return recipe.getClass() == ShapedRecipe.class || recipe.getClass() == ShapelessRecipe.class;
     }
 
+    /** Cold benchmark inspection only; not called by the lookup path. */
+    public boolean usesHashedStorage() { return hashedCache != null && cache == null; }
+
     public long cacheProbationReplacements() { return hashedCache == null ? 0 : hashedCache.probationReuse(); }
     public long cacheAdmissionBypasses() { return hashedCache == null ? 0 : hashedCache.bypasses(); }
     public long cacheKeyHits() { return cache != null ? cache.hits() : hashedCache != null ? hashedCache.hits() : 0; }

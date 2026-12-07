@@ -111,6 +111,14 @@ abstract class LookupProbeMixin {
                     source.sendSuccess(() -> Component.literal(access.fastrecipes$benchmarkArmStatus()), false);
                     return 1;
                 }));
+        getDispatcher().register(Commands.literal("fastrecipes_arm_audit")
+                .requires(source -> source.getEntity() == null)
+                .executes(context -> {
+                    var source = context.getSource();
+                    var access = (PairedCraftingAccess) source.getServer().getRecipeManager();
+                    source.sendSuccess(() -> Component.literal(access.fastrecipes$benchmarkIsolationAudit()), false);
+                    return 1;
+                }));
         getDispatcher().register(Commands.literal("fastrecipes_click_trace_start")
                 .requires(source -> source.getEntity() == null)
                 .executes(context -> { ClickTrace.start(); return 1; }));
