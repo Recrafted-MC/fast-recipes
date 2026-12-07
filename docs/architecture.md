@@ -2,7 +2,16 @@
 
 The alpha JAR contains the runtime mixins and shared lookup code from
 `src/main`. The Fabric metadata pins Minecraft 26.3 and the build uses
-Loom's server-only Minecraft JAR. Runtime optimizations default to off.
+Loom's server-only Minecraft JAR. Fresh configurations default to
+`adaptive-hashed` with 16 entries; all other optimization switches are off.
+Existing explicit configurations and JVM overrides are preserved.
+
+The crafting lookup uses adaptive per-occupancy indexing and a fixed-entry
+hash LRU keyed by grid dimensions and item-holder identity. Hash collisions
+are checked against the complete key. Only static winners or misses are
+cached, and preceding dynamic predicates are rechecked on every hit. The
+cache is owned by the active recipe manager and used on the server thread;
+benchmark routing requires both a JVM flag and a separate companion JAR.
 
 The isolated fixtures in `benchmarks/java` exercise the same compiled
 lookup code and stay outside the alpha JAR. Dedicated checks under

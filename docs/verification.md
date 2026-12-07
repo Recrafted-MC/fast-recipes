@@ -99,3 +99,14 @@ fixture.
 The exact JAR matched a second Gradle build byte for byte. The tested
 input hashes and logs are under `results/alpha.0.1.0-alpha.1/`. The tag
 workflow checks that same JAR hash before attaching the prerelease asset.
+
+
+## Alpha.3 release candidate
+
+The selected mode passed the fresh warmed crossover release gate in
+47906636631. The final packaged-JAR verification workflow checks generated
+configuration, explicit legacy settings, opt-out and overrides, malformed
+configuration safety, headless protocol crafting parity and reload. Build
+also executes `verifyConfig` and `verifyLookup`. A second clean build must
+match the tested JAR checksum before tag preparation. See R-006 for scope;
+the earlier official-client evidence is not a new alpha.3 GUI test.

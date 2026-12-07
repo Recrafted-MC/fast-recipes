@@ -1510,3 +1510,36 @@ and exercise the actual two harness functions with stubbed RCON/CPU
 boundaries in CI. The correction does not modify production code,
 the experimental protocol or any numerical gate. Discard the
 incomplete first attempts and rerun both cells from fresh JVMs.
+
+
+### Confirmed warmed performance and default selection
+
+Corrected confirmation 47906636631 and CI 47906636659 passed.
+Artifacts 16101458943 (built-in), 16101639884 (heavy). All 48
+independent JVMs completed, 768 selected pairs, eight of 1536
+scheduled pairs rejected; isolation and cgroup gates passed.
+
+| Dataset | A/A median [interval] | A/B broad median [interval] | Order medians AB / BA |
+| --- | --- | --- | --- |
+| Built-in | −0.532% [−2.620%, +0.805%] | −6.756% [−9.192%, −4.666%] | −6.559% / −6.172% |
+| Heavy | +0.019% [−2.390%, +1.546%] | −22.606% [−23.571%, −21.550%] | −22.173% / −23.523% |
+
+Exact central intervals achieved 96.143% coverage. Menu CPU
+−71.734% / −91.579%, menu allocation −27.951% / −27.975%.
+All predeclared broad and order median limits passed. No pooling
+with the earlier campaign. These results satisfy the approved
+warmed-performance gate, not independent-launch CPU precision,
+cold latency or a server-wide MSPT claim. Native Recrafted
+performance is not quantified; its parity has passed.
+
+Promote only unconditional adaptive-hashed capacity 16 for new
+configurations in alpha.3. Preserve explicit existing settings,
+including off, without rewriting the file. Omitted lookup selects
+the new mode; omitted cache size defaults to 16 for that mode and
+one for legacy modes. Malformed/unreadable configuration falls
+back to disabled settings before JVM overrides. Other switches
+remain off. Do not change qualified cache or index algorithms:
+benchmark routing is statically gated and companion-dependent,
+counters disabled in ordinary use, alternate history arrays not
+allocated. Keep research controls intact. Final packaged-JAR
+validation and checksum-bearing publication are separate gates.

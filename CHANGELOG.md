@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.0-alpha.3
+
+- Enable adaptive crafting lookup with a bounded 16-entry hashed LRU on
+  fresh installations. Existing explicit configuration and JVM overrides
+  remain effective; `lookup = "off"` disables the optimization.
+- Preserve exact recipe order and dynamic/custom predicate fallback. Other
+  recipe optimizations remain opt-in.
+- Confirmed warmed crafting transaction CPU reductions of 6.76% (built-in)
+  and 22.61% (synthetic heavy registry), with calibrated same-JVM AB/BA
+  measurements; these are not whole-server MSPT claims.
+- Add startup configuration verification and safe disabled fallback for
+  malformed configuration files.
+
 ## 0.1.0-alpha.2
 
 - Added startup settings in `config/fast-recipes.toml`. All optimizations

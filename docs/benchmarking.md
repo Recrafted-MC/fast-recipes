@@ -407,3 +407,9 @@ menu CPU and allocations are explanatory. Independent JVMs remain the
 replication unit; select eight passing pairs per order. The untimed
 arm audit and order-stratified median guards supplement the unchanged
 ±3% calibration and treatment limits. No automatic promotion.
+
+
+The corrected crossover confirmation passed the adopted warmed gate.
+For the final release candidate use the default configuration on fresh
+servers; benchmark invocations that require an off control must explicitly
+select `--lookup off` (and capacity one where applicable). See R-006.
