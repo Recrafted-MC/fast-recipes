@@ -1,0 +1,110 @@
+name: Alpha.3 packaged candidate verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/alpha3-candidate.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alpha3-candidate-screen
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    defaults:
+      run:
+        working-directory: fast-recipes
+    env:
+      MC_TOOLING_SHA: b8f6dac58bfc32b828037e302e8ff5a96e09bcdb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: fast-recipes
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: qwasdf-1/mc-tooling
+          token: ${{ secrets.MC_TOOLING_TOKEN }}
+          ref: b8f6dac58bfc32b828037e302e8ff5a96e09bcdb
+          path: mc-tooling
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build mod and companion probe
+        run: ./gradlew build lookupProbeJar
+      - name: Prepare official Minecraft and Fabric server
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results/hosted run/smoke-install/mods
+          install_dir="$PWD/run/smoke-install"
+          server_jar="$install_dir/minecraft-server.jar"
+          cached_jar="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.3/minecraft-server.jar"
+          cp "$cached_jar" "$server_jar"
+          echo "d052f14d7a173734fba553711e5b570162e2f2a313267ee31a21b975a679be64  $server_jar" | sha256sum -c -
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/fabric-installer.jar" https://maven.fabricmc.net/net/fabricmc/fabric-installer/1.1.0/fabric-installer-1.1.0.jar
+          java -jar "$RUNNER_TEMP/fabric-installer.jar" server -dir "$install_dir" -mcversion 26.3 -loader 0.20.1
+          test -f "$install_dir/fabric-server-launch.jar"
+          printf 'serverJar=%s\n' "$server_jar" > "$install_dir/fabric-server-launcher.properties"
+          java -DbundlerMainClass=net.minecraft.data.Main -jar "$server_jar" --reports --output "$install_dir/reports" > results/hosted/packet-report.log 2>&1
+          test -s "$install_dir/reports/reports/packets.json"
+          sha256sum "$server_jar" "$RUNNER_TEMP/fabric-installer.jar" "$install_dir/fabric-server-launch.jar" "$install_dir/reports/reports/packets.json" > results/hosted/install-sha256.txt
+      - name: Verify exact packaged JAR, configuration and reload
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          jar="build/libs/fast-recipes-$version.jar"
+          mkdir -p results/hosted/candidate
+          cp "$jar" results/hosted/candidate/
+          sha256sum "results/hosted/candidate/fast-recipes-$version.jar" > results/hosted/candidate-sha256.txt
+          python3 - "$jar" "$version" <<'PY'
+          import json, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              meta = json.loads(z.read("fabric.mod.json"))
+              assert meta["environment"] == "server" and meta["version"] == sys.argv[2]
+              assert not any(n.startswith(("dev/fastrecipes/benchmark/", "dev/fastrecipes/probe/")) or n.endswith("/ConfigVerification.class") for n in z.namelist())
+              config = z.read("fast-recipes.default.toml").decode()
+              assert 'lookup = "adaptive-hashed"' in config and 'crafting_cache_entries = 16' in config
+          PY
+          common=(--install run/smoke-install --packets run/smoke-install/reports/reports/packets.json --mod "$jar" --accept-eula)
+          printf 'lookup = "off"\ncrafting_cache_entries = 1\n' > results/hosted/legacy-off.toml
+          printf 'lookup = "adaptive-cache"\ncrafting_cache_entries = 4\n' > results/hosted/legacy-list.toml
+          printf 'lookup = [\n' > results/hosted/invalid.toml
+          python3 scripts/smoke-server.py "${common[@]}" --expect-lookup adaptive-hashed --expect-cache-entries 16 --expect-other-switches-off 2>&1 | tee results/hosted/clean.log
+          python3 scripts/smoke-server.py "${common[@]}" --config results/hosted/legacy-off.toml --expect-lookup off --expect-cache-entries 1 --expect-other-switches-off 2>&1 | tee results/hosted/legacy-off.log
+          python3 scripts/smoke-server.py "${common[@]}" --config results/hosted/legacy-list.toml --expect-lookup adaptive-cache --expect-cache-entries 4 --expect-other-switches-off 2>&1 | tee results/hosted/legacy-list.log
+          python3 scripts/smoke-server.py "${common[@]}" --lookup off --expect-cache-entries 16 --expect-other-switches-off 2>&1 | tee results/hosted/override-off.log
+          python3 scripts/smoke-server.py "${common[@]}" --config results/hosted/invalid.toml --expect-lookup off --expect-cache-entries 1 --expect-other-switches-off 2>&1 | tee results/hosted/invalid.log
+          python3 benchmarks/crafting_parity.py "${common[@]}" --completion-probe "build/benchmark-libs/fast-recipes-$version-lookup-probe.jar" --lookup adaptive-hashed --cache-entries 16 --use-config-defaults 2>&1 | tee results/hosted/default-parity.log
+      - name: Rebuild and match the tested distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          ./gradlew clean build
+          cmp "results/hosted/candidate/fast-recipes-$version.jar" "build/libs/fast-recipes-$version.jar"
+          sha256sum -c results/hosted/candidate-sha256.txt
+          echo "Verified candidate SHA256: $(sha256sum "build/libs/fast-recipes-$version.jar" | cut -d' ' -f1)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alpha3-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            fast-recipes/results/hosted/**
+            fast-recipes/run/smoke-install/sessions/*/console.log
+          if-no-files-found: warn
+          retention-days: 30

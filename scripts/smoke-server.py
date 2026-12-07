@@ -265,10 +265,12 @@ def main() -> None:
     parser.add_argument("--mod", required=True, type=Path, help="Fast Recipes jar from build/libs")
     parser.add_argument("--extra-mod", action="append", type=Path, default=[])
     modes = ("off", "loop", "occupancy", "ingredient", "combined", "cache", "combined-cache",
-             "hash-tree", "hash-tree-cache", "adaptive-cache")
+             "hash-tree", "hash-tree-cache", "adaptive-cache", "adaptive-hashed")
     parser.add_argument("--lookup", choices=modes, help="override the server configuration for this run")
     parser.add_argument("--config", type=Path, help="copy a TOML configuration into the isolated server")
     parser.add_argument("--expect-lookup", choices=modes, help="assert the effective lookup mode")
+    parser.add_argument("--expect-cache-entries", type=int, choices=range(1, 17))
+    parser.add_argument("--expect-other-switches-off", action="store_true")
     parser.add_argument("--furnace-misses", action="store_true")
     parser.add_argument("--furnace-hits", action="store_true")
     parser.add_argument("--furnace-xp", action="store_true", help="verify player XP after taking a stock furnace result")
@@ -345,11 +347,19 @@ def main() -> None:
                 server.wait_for_log("Fast Recipes furnace miss experiment reused a negative result" + suffix, 5)
             server.wait_for_log("Fast Recipes furnace hit experiment reused a successful result" + suffix, 5)
         expected = args.expect_lookup or args.lookup
+        if args.expect_cache_entries is not None:
+            if not expected:
+                raise RuntimeError("Cache expectation requires expected lookup mode")
+            server.wait_for_log(f"Fast Recipes effective configuration: lookup={expected} cache_entries={args.expect_cache_entries} ", 5)
+        if args.expect_other_switches_off:
+            server.wait_for_log("batch_crafting=false smithing_index=false stonecutting_index=false furnace_hits=false furnace_misses=false", 5)
         if expected == "off":
             if any("Fast Recipes recipe experiment initialized:" in line for line in server.lines):
                 raise RuntimeError("Crafting lookup was active while off was expected")
         elif expected:
             server.wait_for_log(f"Fast Recipes recipe experiment initialized: {expected}", 5)
+        if args.config and (server.directory / "config" / "fast-recipes.toml").read_bytes() != args.config.read_bytes():
+            raise RuntimeError("Existing configuration file was rewritten")
         diagnostics = server.suspicious_lines()
         if diagnostics:
             raise RuntimeError("Unexpected server diagnostics:\n" + "\n".join(diagnostics))

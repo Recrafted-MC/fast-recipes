@@ -325,6 +325,7 @@ def main() -> None:
     parser.add_argument("--fabric-reload", action="store_true",
                         help="load a custom Fabric ingredient into a stock recipe after the batching check")
     parser.add_argument("--cache-entries", type=int, choices=range(1, 17), default=1)
+    parser.add_argument("--use-config-defaults", action="store_true", help="do not pass lookup/capacity overrides; assert fresh config against requested mode and capacity")
     parser.add_argument("--accept-eula", action="store_true", required=True)
     args = parser.parse_args()
     if args.completion_probe:
@@ -344,10 +345,11 @@ def main() -> None:
     for jar in (args.mod, *args.extra_mod):
         shutil.copy2(jar, mods)
     packets = PacketIds.load(args.packets)
-    server = ServerProcess(install, session, "java", packets, loader="fabric", mods=mods,
-                           jvm_args=["-Xmx2G", f"-Dfastrecipes.lookup={args.lookup}",
-                                     f"-Dfastrecipes.craftingCacheEntries={args.cache_entries}",
-                                     f"-Dfastrecipes.batchCrafting={str(args.batch_crafting).lower()}"])
+    options = ["-Xmx2G"]
+    if not args.use_config_defaults:
+        options += [f"-Dfastrecipes.lookup={args.lookup}", f"-Dfastrecipes.craftingCacheEntries={args.cache_entries}",
+                    f"-Dfastrecipes.batchCrafting={str(args.batch_crafting).lower()}"]
+    server = ServerProcess(install, session, "java", packets, loader="fabric", mods=mods, jvm_args=options)
     player = CraftingClient("RecipeParity", "127.0.0.1", server.port, packets, protocol_version=777)
     player.trace_capacity = args.trace_capacity
     player.require_click_completion = args.require_click_completion
@@ -355,6 +357,8 @@ def main() -> None:
     try:
         data = install_overlap(server.world, args.recrafted)
         server.start()
+        if args.use_config_defaults:
+            server.wait_for_log(f"Fast Recipes effective configuration: lookup={args.lookup} cache_entries={args.cache_entries} ", 5)
         server.rcon("whitelist off")
         player.connect()
         player.wait_for(lambda _: player.inventory_state is not None, 10, "receive inventory")
