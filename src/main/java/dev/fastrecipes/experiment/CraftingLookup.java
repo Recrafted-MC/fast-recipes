@@ -81,7 +81,7 @@ public final class CraftingLookup<T> {
         this(mode, recipes, recipeValue, adaptiveCutoff, vanillaIngredients, capacity, mode == Mode.ADAPTIVE_HASHED, false);
     }
 
-    /** Internal research constructor; ordinary configuration continues using the original cache. */
+    /** Explicit storage selection for production modes and research comparisons. */
     public CraftingLookup(Mode mode, List<T> recipes, Function<T, CraftingRecipe> recipeValue,
                           int adaptiveCutoff, Predicate<CraftingRecipe> vanillaIngredients, int capacity,
                           boolean hashed, boolean trackCache) {

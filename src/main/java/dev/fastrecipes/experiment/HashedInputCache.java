@@ -14,8 +14,8 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.level.Level;
 
 /**
- * Experimental fully associative LRU: fixed entries, hash buckets and intrusive links.
- * Only the lookup companion and differential tests select this implementation.
+ * Fully associative LRU: fixed entries, hash buckets and intrusive links.
+ * Unconditional replacement is the qualified default; alternative policies are research-only.
  * Identity collisions are resolved by complete dimension/holder comparisons.
  */
 final class HashedInputCache<T> {

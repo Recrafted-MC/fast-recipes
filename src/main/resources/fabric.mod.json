@@ -3,7 +3,7 @@
   "id": "fast_recipes",
   "version": "${version}",
   "name": "Fast Recipes",
-  "description": "Opt-in server-side recipe optimizations for Minecraft.",
+  "description": "Server-side recipe optimizations for Minecraft.",
   "license": "Apache-2.0",
   "environment": "server",
   "entrypoints": {

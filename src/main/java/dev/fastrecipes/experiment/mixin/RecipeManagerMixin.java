@@ -41,8 +41,6 @@ abstract class RecipeManagerMixin implements StonecuttingIndexAccess, PairedCraf
     private RecipeMap recipes;
 
     @Unique
-    private static final String fastrecipes$modeName = FastRecipesConfig.current().lookup().id();
-    @Unique
     private static final Mode fastrecipes$mode = FastRecipesConfig.current().lookup();
     @Unique
     private static final int fastrecipes$cacheEntries = FastRecipesConfig.current().craftingCacheEntries();

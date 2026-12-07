@@ -17,6 +17,8 @@ public record FastRecipesConfig(
         boolean stonecuttingIndex, boolean furnaceHits, boolean furnaceMisses) {
     private static final String DEFAULT_RESOURCE = "/fast-recipes.default.toml";
     private static final FastRecipesConfig DEFAULTS =
+            new FastRecipesConfig(Mode.ADAPTIVE_HASHED, 16, false, false, false, false, false);
+    private static final FastRecipesConfig SAFE_FALLBACK =
             new FastRecipesConfig(Mode.OFF, 1, false, false, false, false, false);
 
     public static FastRecipesConfig current() {
@@ -29,7 +31,7 @@ public record FastRecipesConfig(
     }
 
     static FastRecipesConfig load(Path path) {
-        FastRecipesConfig config = DEFAULTS;
+        FastRecipesConfig config = SAFE_FALLBACK;
         try {
             if (Files.notExists(path)) {
                 Files.createDirectories(path.getParent());
@@ -50,19 +52,21 @@ public record FastRecipesConfig(
             }
             config = parse(table);
         } catch (IOException | IllegalArgumentException | TomlInvalidTypeException error) {
-            LogUtils.getLogger().warn("Could not read Fast Recipes config {}. Using defaults before JVM overrides. {}",
+            LogUtils.getLogger().warn("Could not read Fast Recipes config {}. Using disabled safety settings before JVM overrides. {}",
                     path, error.getMessage());
         }
         return config.withOverrides();
     }
 
     private static FastRecipesConfig parse(TomlTable table) {
-        String mode = table.getString("lookup", () -> "off");
+        String mode = table.getString("lookup", () -> DEFAULTS.lookup().id());
         Mode lookup = Mode.parse(mode);
         if (!lookup.id().equals(mode)) {
             throw new IllegalArgumentException("Unknown lookup mode: " + mode);
         }
-        long entries = table.getLong("crafting_cache_entries", () -> 1);
+        // Preserve the historical one-entry fallback for explicitly selected legacy modes.
+        long entries = table.getLong("crafting_cache_entries", () ->
+                lookup == Mode.ADAPTIVE_HASHED ? DEFAULTS.craftingCacheEntries() : 1L);
         if (entries < 1 || entries > 16) {
             throw new IllegalArgumentException("crafting_cache_entries must be between 1 and 16");
         }

@@ -1,10 +1,11 @@
 # Fast Recipes reads this file on server startup. JVM -D options take precedence.
 # Lookup modes: off, loop, occupancy, ingredient, combined, cache, combined-cache,
-# hash-tree, hash-tree-cache, adaptive-cache, adaptive-hashed (experimental).
-lookup = "off"
+# hash-tree, hash-tree-cache, adaptive-cache, adaptive-hashed (default).
+# Set lookup = "off" to disable crafting lookup optimization.
+lookup = "adaptive-hashed"
 
 # Applies only when a cached lookup mode is selected. Valid range: 1–16.
-crafting_cache_entries = 1
+crafting_cache_entries = 16
 
 batch_crafting = false
 smithing_index = false

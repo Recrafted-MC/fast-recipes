@@ -41,6 +41,8 @@ processResources {
 }
 
 tasks.withType(Jar).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
     from('LICENSE') {
         rename { "LICENSE_${project.base.archivesName.get()}" }
     }
@@ -101,7 +103,15 @@ tasks.register('verifyLookup', JavaExec) {
     args '--verify-only'
 }
 
+tasks.register('verifyConfig', JavaExec) {
+    group = 'verification'
+    description = 'Verify startup defaults, legacy configuration and safety fallback.'
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'dev.fastrecipes.ConfigVerification'
+}
+
 tasks.named('check') {
+    dependsOn tasks.named('verifyConfig')
     dependsOn tasks.named('verifyLookup')
 }
 
