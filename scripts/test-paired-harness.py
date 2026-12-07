@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Execute the real harness functions with stubbed server/CPU boundaries.
+
+No Minecraft install or external tooling is needed. Extract only these
+functions from the actual harness AST to avoid unrelated imports.
+"""
+import ast
+from contextlib import contextmanager
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+
+SOURCE = Path(__file__).resolve().parents[1] / "benchmarks/server_baseline.py"
+
+
+class FakeThread:
+    @contextmanager
+    def window(self, fraction):
+        yield SimpleNamespace(result={"cpu_ns": 100, "quality_pass": True})
+
+
+class FakeServer:
+    pid = 1
+
+    def __init__(self, change=False, bad_state=False):
+        self.events = []
+        self.audit_count = 0
+        self.current = None
+        self.modes = {}
+        self.change = change
+        self.bad_state = bad_state
+
+    def rcon(self, command):
+        self.events.append(command)
+        return "file/fast-recipes-heavy"
+
+    def rcon_json(self, command):
+        self.events.append(command)
+        parts = command.split()
+        if parts[0] == "fastrecipes_select_arm":
+            _, arm, mode, capacity = parts
+            self.current = dict(arm=int(arm), mode=mode, capacity=int(capacity), lookup_calls=0)
+            self.modes[int(arm)] = (mode, int(capacity))
+            return self.current.copy()
+        if command == "fastrecipes_menu_finish":
+            return dict(menu_clicks=15, menu_cpu_ns=50, menu_allocated_bytes=100)
+        if command == "fastrecipes_arm_status":
+            return dict(self.current, lookup_calls=343)
+        if command == "fastrecipes_arm_audit":
+            self.audit_count += 1
+            return dict(production_lookup_absent=not self.bad_state,
+                        manager_identity=2 if self.change and self.audit_count == 2 else 1,
+                        arms=[dict(arm=arm, mode=mode, capacity=capacity,
+                                   lookup_present=mode != "off", hashed_storage=mode == "adaptive-hashed")
+                              for arm, (mode, capacity) in sorted(self.modes.items())])
+        if parts[0] == "fastrecipes_lookup_pair":
+            return dict(lookups_per_arm=16 * int(parts[2]), baseline_cpu_ns=100,
+                        candidate_cpu_ns=100, baseline_allocated_bytes=1,
+                        candidate_allocated_bytes=1, candidate_first=parts[3] == "true")
+        raise AssertionError(command)
+
+
+def craft_mixed(server, player, label, count):
+    server.events.append(label)
+    player.result_updates += 1
+    return 8 + count
+
+
+def load_harness():
+    tree = ast.parse(SOURCE.read_text(), filename=str(SOURCE))
+    wanted = {"measure_paired_transactions", "measure_paired_lookup_probe"}
+    functions = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in wanted]
+    assert {node.name for node in functions} == wanted
+    ns = dict(json=json, Path=Path, LabConfig=object,
+              ServerThread=SimpleNamespace(of=lambda pid: FakeThread()),
+              cpu_thread_siblings=lambda cpu: (0, 1),
+              read_cpu_counters=lambda cpus: {},
+              cpu_busy_percent=lambda before, after: {1: 0.0},
+              craft_mixed=craft_mixed, await_client_fence=lambda *args: None,
+              time=SimpleNamespace(time_ns=lambda: 1, sleep=lambda _: None))
+    exec(compile(ast.Module(body=functions, type_ignores=[]), str(SOURCE), "exec"), ns)
+    return ns
+
+
+class HarnessTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.report = Path(tmp.name)
+        self.harness = load_harness()
+        self.args = SimpleNamespace(warmup=1, trials=2, paired_candidate_first=False,
+                                    paired_transactions="adaptive-hashed", cache_entries=16,
+                                    mixed_shift_count=64, paired_max_wait_fraction=.25,
+                                    smt_sibling_max_busy_percent=15, dataset="vanilla",
+                                    paired_lookup_mode="hashed16-to-hashed", paired_trace="diverse",
+                                    server_thread_cpu=0)
+
+    def run_transactions(self, server):
+        self.harness["measure_paired_transactions"](server, SimpleNamespace(result_updates=0),
+                                                   FakeThread(), (1,), self.report, self.args)
+
+    def test_transaction_audits_and_order(self):
+        server = FakeServer()
+        self.run_transactions(server)
+        audit = json.loads((self.report / "arm-audit.json").read_text())
+        self.assertEqual(set(audit), {"after_warmup", "after_measurement"})
+        self.assertEqual(audit["after_warmup"], audit["after_measurement"])
+        audit_indices = [i for i, x in enumerate(server.events) if x == "fastrecipes_arm_audit"]
+        self.assertEqual(len(audit_indices), 2)
+        self.assertLess(server.events.index("pair--1-arm-0"), audit_indices[0])
+        self.assertLess(server.events.index("pair--1-arm-1"), audit_indices[0])
+        self.assertLess(audit_indices[0], server.events.index("pair-0-arm-0"))
+        self.assertGreater(audit_indices[1], server.events.index("pair-1-arm-1"))
+        rows = [json.loads(line) for line in (self.report / "windows.jsonl").read_text().splitlines()]
+        self.assertEqual([row["batch"] for row in rows], [-1, 0, 1])
+        self.assertEqual([row["candidate_first"] for row in rows], [True, False, True])
+
+    def test_off_off_audits(self):
+        self.args.paired_transactions = "off"
+        self.args.cache_entries = 1
+        self.run_transactions(FakeServer())
+        state = json.loads((self.report / "arm-audit.json").read_text())["after_warmup"]
+        self.assertTrue(all(not arm["lookup_present"] for arm in state["arms"]))
+
+    def test_changed_audit_fails_and_preserves_evidence(self):
+        with self.assertRaisesRegex(RuntimeError, "changed or missing"):
+            self.run_transactions(FakeServer(change=True))
+        audit = json.loads((self.report / "arm-audit.json").read_text())
+        self.assertNotEqual(audit["after_warmup"], audit["after_measurement"])
+
+    def test_invalid_state_fails(self):
+        with self.assertRaisesRegex(RuntimeError, "Invalid arm isolation"):
+            self.run_transactions(FakeServer(bad_state=True))
+
+    def test_requires_warmup(self):
+        self.args.warmup = 0
+        with self.assertRaisesRegex(ValueError, "warmup"):
+            self.run_transactions(FakeServer())
+
+    def test_lookup_probe_does_not_call_transaction_audit(self):
+        server = FakeServer()
+        output = self.report / "windows.jsonl"
+        self.harness["measure_paired_lookup_probe"](server, None, output, self.args)
+        self.assertEqual(server.audit_count, 0)
+        self.assertEqual(len(output.read_text().splitlines()), 3)
+        self.assertFalse((self.report / "arm-audit.json").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

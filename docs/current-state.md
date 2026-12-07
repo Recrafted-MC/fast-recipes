@@ -237,3 +237,10 @@ Calibrated crossover is now the approved primary warmed-performance
 gate; a fresh confirmation with arm isolation and order diagnostics
 is underway. Independent-launch correctness, memory, GC and reload
 evidence remains required. Defaults remain unchanged.
+
+
+The first confirmatory crossover stopped on a missing warmup audit
+in the harness, before statistical calibration. The audit was placed
+in the wrong measurement function. Corrected harness and smoke audit
+validation are being verified; no treatment evidence from the failed
+run is used. Release gates and production defaults remain unchanged.

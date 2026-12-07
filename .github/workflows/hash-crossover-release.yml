@@ -113,7 +113,7 @@ jobs:
             mode=${cell%:*}; capacity=${cell#*:}
             python3 benchmarks/crafting_parity.py --install run/smoke-install --packets run/smoke-install/reports/reports/packets.json --mod "build/libs/fast-recipes-$version.jar" --completion-probe "build/benchmark-libs/fast-recipes-$version-lookup-probe.jar" --lookup "$mode" --cache-entries "$capacity" --accept-eula 2>&1 | tee "results/hosted/parity-$mode.log"
           done
-      - name: Functional crossover smoke before full calibrated study
+      - name: Functional crossover smoke with mandatory arm audits before full calibrated study
         shell: bash
         run: |
           set -euo pipefail
@@ -137,6 +137,33 @@ jobs:
           for cell in off:1 adaptive-hashed:16; do
             mode=${cell%:*}; capacity=${cell#*:}
             python3 benchmarks/server_baseline.py "${common[@]}" --paired-transactions "$mode" --cache-entries "$capacity" 2>&1 | tee "results/hosted/smoke-$mode.log"
+            python3 - "$mode" "$capacity" <<'PY'
+          import json, re, sys
+          from pathlib import Path
+          mode, capacity = sys.argv[1], int(sys.argv[2])
+          root = Path("results/hosted")
+          match = re.search(r"Results: (.*?); console:", (root / f"smoke-{mode}.log").read_text())
+          if not match:
+              raise SystemExit("Missing smoke report path")
+          report = Path(match.group(1))
+          audit = json.loads((report / "arm-audit.json").read_text())
+          (root / f"smoke-{mode}-arm-audit.json").write_text(json.dumps(audit, indent=2) + "\n")
+          if set(audit) != {"after_warmup", "after_measurement"} or audit["after_warmup"] != audit["after_measurement"]:
+              raise SystemExit("Missing or unstable smoke arm audit")
+          state = audit["after_warmup"]
+          if state.get("production_lookup_absent") is not True or len(state.get("arms", [])) != 2:
+              raise SystemExit("Invalid smoke arm state")
+          for arm, entry in enumerate(state["arms"]):
+              selected = "off" if arm == 0 else mode
+              expected = {"arm": arm, "mode": selected, "capacity": 1 if arm == 0 else capacity,
+                          "lookup_present": selected != "off", "hashed_storage": selected == "adaptive-hashed"}
+              if any(entry.get(k) != v for k, v in expected.items()):
+                  raise SystemExit("Unexpected smoke arm configuration")
+          rows = [json.loads(line) for line in (report / "windows.jsonl").read_text().splitlines()]
+          if [row["batch"] for row in rows] != [-1, 0, 1]:
+              raise SystemExit("Incomplete smoke transactions")
+          print(f"Verified both stable smoke audits for {mode}:{capacity}")
+          PY
           done
       - name: Paired real transactions (A/A then A/B; after smoke)
         shell: bash

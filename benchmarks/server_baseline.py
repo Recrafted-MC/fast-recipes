@@ -368,8 +368,6 @@ def measure_paired_lookup_probe(server, lab: LabConfig, output: Path, args) -> N
     sibling_cpus = tuple(cpu for cpu in siblings if cpu != args.server_thread_cpu)
     with output.open("x", encoding="utf-8", buffering=1) as stream:
         for index in range(-args.warmup, args.trials):
-            if index == 0 and args.warmup > 0:
-                audits["after_warmup"] = server.rcon_json("fastrecipes_arm_audit")
             candidate_first = (index % 2 == 0) == args.paired_candidate_first
             start_epoch_ns = time.time_ns()
             sibling_before = read_cpu_counters(sibling_cpus) if sibling_cpus else {}
@@ -456,9 +454,15 @@ def record_sibling_quality(result, before, cpus, limit):
 
 def measure_paired_transactions(server, player, thread, sibling_cpus, report, args):
     """AB/BA real player transactions, one pair per scheduled window."""
+    if args.warmup < 1:
+        raise ValueError("Paired transactions require at least one warmup pair for the arm audit")
     audits = {}
+    audit_path = report / "arm-audit.json"
     with (report / "windows.jsonl").open("x", encoding="utf-8", buffering=1) as output:
         for index in range(-args.warmup, args.trials):
+            if index == 0:
+                audits["after_warmup"] = server.rcon_json("fastrecipes_arm_audit")
+                audit_path.write_text(json.dumps(audits, indent=2) + "\n")
             candidate_first = (index % 2 == 0) == args.paired_candidate_first
             arms = (1, 0) if candidate_first else (0, 1)
             samples = {}
@@ -503,9 +507,18 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
     if final != {"arm": 0, "mode": "off", "capacity": 1, "lookup_calls": 0}:
         raise RuntimeError(f"Final empty-menu check failed: {final}")
     audits["after_measurement"] = server.rcon_json("fastrecipes_arm_audit")
-    if "after_warmup" in audits and audits["after_warmup"] != audits["after_measurement"]:
-        raise RuntimeError(f"Arm state changed during measurement: {audits}")
-    (report / "arm-audit.json").write_text(json.dumps(audits, indent=2) + "\n")
+    audit_path.write_text(json.dumps(audits, indent=2) + "\n")
+    if set(audits) != {"after_warmup", "after_measurement"} or audits["after_warmup"] != audits["after_measurement"]:
+        raise RuntimeError(f"Arm isolation audit changed or missing: {audits}")
+    state = audits["after_warmup"]
+    if state.get("production_lookup_absent") is not True or len(state.get("arms", [])) != 2:
+        raise RuntimeError(f"Invalid arm isolation audit: {state}")
+    for arm, entry in enumerate(state["arms"]):
+        mode = "off" if arm == 0 else args.paired_transactions
+        expected = {"arm": arm, "mode": mode, "capacity": 1 if arm == 0 else args.cache_entries,
+                    "lookup_present": mode != "off", "hashed_storage": mode == "adaptive-hashed"}
+        if any(entry.get(key) != value for key, value in expected.items()):
+            raise RuntimeError(f"Arm isolation manifest mismatch: {entry}")
 
 
 def measure(args) -> None:

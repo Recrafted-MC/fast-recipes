@@ -1493,3 +1493,20 @@ A/B manifests, datapack hashes, host quality and cgroup checks must
 match/qualify. Shared JIT and GC state and benchmark-only routing
 remain limitations; no claim of independent-launch speedup or total
 server MSPT reduction. No automatic configuration changes or publishing.
+
+
+#### Confirmation harness correction
+
+Run 47885037340 passed CI, production-mode parity and short live
+transactions, but both cells stopped when collecting the first A/A
+JVM: the warmup audit was erroneously placed in the paired lookup
+probe instead of the paired transaction function. The final audit
+existed, but the initial audit did not. These are harness failures,
+not calibration failures or treatment evidence. Artifacts
+16090091799 and 16088688009. Restore the lookup probe to its prior
+behavior, capture and retain both transaction audits, require
+stable matching state in the smoke step before full measurement,
+and exercise the actual two harness functions with stubbed RCON/CPU
+boundaries in CI. The correction does not modify production code,
+the experimental protocol or any numerical gate. Discard the
+incomplete first attempts and rerun both cells from fresh JVMs.
