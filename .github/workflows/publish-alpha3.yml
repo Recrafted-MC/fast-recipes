@@ -1,0 +1,133 @@
+name: Publish verified alpha.3
+
+# One-shot release of the approved, checksum-pinned candidate.
+# Do not reuse this workflow for another version.
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-alpha3.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: publish-fast-recipes-alpha3
+  cancel-in-progress: false
+
+env:
+  GH_REPO: ${{ github.repository }}
+  RELEASE_COMMIT: de1230202132654d56ff20ec3373ac0b909cd07a
+  CANDIDATE_RUN: '47946743549'
+  CANDIDATE_COMMIT: 006408a27f3b9f8c2a73175e411997b28c9a5ee7
+  CANDIDATE_ARTIFACT: '16117405670'
+  ARTIFACT_NAME: alpha3-candidate-47946743549-1
+  VERSION: 0.1.0-alpha.3
+  RELEASE_TAG: v0.1.0-alpha.3
+  JAR_SHA256: 3fe25214e314d3bd602f3ff4231a004049f21b893aaafbe75e7d016c04e9739e
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: de1230202132654d56ff20ec3373ac0b909cd07a
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Verify approved candidate evidence and exact source rebuild
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
+          test "$(git rev-parse HEAD^)" = "$CANDIDATE_COMMIT"
+          test "$(sed -n 's/^mod_version=//p' gradle.properties)" = "$VERSION"
+          gh api "repos/$GH_REPO/actions/runs/$CANDIDATE_RUN" | jq -e --arg sha "$CANDIDATE_COMMIT" '.status == "completed" and .conclusion == "success" and .head_sha == $sha'
+          gh api "repos/$GH_REPO/actions/artifacts/$CANDIDATE_ARTIFACT" | jq -e --arg name "$ARTIFACT_NAME" --argjson run "$CANDIDATE_RUN" '.name == $name and .expired == false and .workflow_run.id == $run'
+          gh run download "$CANDIDATE_RUN" --name "$ARTIFACT_NAME" --dir "$RUNNER_TEMP/tested"
+          tested="$RUNNER_TEMP/tested/results/hosted/candidate/fast-recipes-$VERSION.jar"
+          printf '%s  %s\n' "$JAR_SHA256" "$tested" | sha256sum --check
+          python3 scripts/check_doc_boundary.py
+          ./gradlew build
+          cmp "$tested" "build/libs/fast-recipes-$VERSION.jar"
+          echo "Verified exact candidate SHA256: $JAR_SHA256" >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      published: ${{ steps.release.outputs.published }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: de1230202132654d56ff20ec3373ac0b909cd07a
+          fetch-depth: 0
+      - name: Create checksum-bearing tag and GitHub prerelease
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
+          gh run download "$CANDIDATE_RUN" --name "$ARTIFACT_NAME" --dir "$RUNNER_TEMP/tested"
+          tested="$RUNNER_TEMP/tested/results/hosted/candidate/fast-recipes-$VERSION.jar"
+          printf '%s  %s\n' "$JAR_SHA256" "$tested" | sha256sum --check
+          awk -v heading="## $VERSION" '$0 == heading { found=1; next } found && /^## / { exit } found' CHANGELOG.md > release-notes.md
+          test -s release-notes.md
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release already exists; refuse duplicate publication."
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" >/dev/null; then
+            echo "Tag already exists; refuse to change it."
+            exit 1
+          else
+            rc=$?
+            test "$rc" -eq 2
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "$RELEASE_TAG" "$RELEASE_COMMIT" -m "Fast Recipes $VERSION" -m "SHA256 $JAR_SHA256"
+          git push origin "refs/tags/$RELEASE_TAG"
+          gh release create "$RELEASE_TAG" "$tested" --verify-tag --prerelease --title "Fast Recipes $VERSION" --notes-file release-notes.md
+          gh release download "$RELEASE_TAG" --pattern "fast-recipes-$VERSION.jar" --dir "$RUNNER_TEMP/published"
+          printf '%s  %s\n' "$JAR_SHA256" "$RUNNER_TEMP/published/fast-recipes-$VERSION.jar" | sha256sum --check
+          gh release view "$RELEASE_TAG" --json url,isPrerelease,isDraft | tee "$RUNNER_TEMP/release.json"
+          jq -e '.isPrerelease and (.isDraft | not)' "$RUNNER_TEMP/release.json"
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
+  marketplaces:
+    needs: publish
+    if: needs.publish.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MODRINTH_PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID || secrets.MODRINTH_PROJECT_ID }}
+      CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID || secrets.CURSEFORGE_PROJECT_ID }}
+    steps:
+      - name: Dispatch Modrinth publisher
+        if: env.MODRINTH_PROJECT_ID != ''
+        run: gh workflow run modrinth.yml --ref main --field tag="$RELEASE_TAG"
+      - name: Dispatch CurseForge publisher
+        if: ${{ !cancelled() && env.CURSEFORGE_PROJECT_ID != '' }}
+        run: gh workflow run curseforge.yml --ref main --field tag="$RELEASE_TAG"
+      - name: Report unconfigured publishers
+        if: always()
+        shell: bash
+        run: |
+          if [ -z "$MODRINTH_PROJECT_ID" ]; then echo "Modrinth skipped: project ID is not configured." >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -z "$CURSEFORGE_PROJECT_ID" ]; then echo "CurseForge skipped: project ID is not configured." >> "$GITHUB_STEP_SUMMARY"; fi
