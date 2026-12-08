@@ -7,7 +7,14 @@ from math import comb, isfinite
 from pathlib import Path
 from statistics import median
 
-PROTOCOL = "batching-confirmatory-v1"
+PROTOCOL = "batching-confirmatory-v2-isolated-world"
+WORLD = {"spawn_mobs": False, "spawn_phantoms": False, "advance_time": False,
+         "advance_weather": False, "difficulty": "peaceful", "day_ticks": 6000}
+SURVIVAL = {"health": 20.0, "respawns": 0}
+VALIDATION = (("vanilla-ordinary-stock", 0), ("vanilla-ordinary-packet-only", 1),
+              ("same-slots-ordinary-stock", 1), ("same-slots-ordinary-packet-only", 0),
+              ("vanilla-remainders-packet-only", 0), ("vanilla-table9-stock", 1),
+              ("same-slots-mixed-packet-only", 0))
 SPECS = {"ordinary": (16, 128, 16, 18), "mixed": (4, 128, 72, 15),
          "remainders": (1, 64, 8, 72), "table9": (8, 128, 64, 10)}
 CELLS = {f"{dataset}-{workload}-{registry}": (dataset, workload, registry)
@@ -33,6 +40,10 @@ def matrix(cells=None, gates=None):
         cells = CELLS
     return {"include": [{"cell": cell, "block": block, "gate": gates[cell] if gates else ""}
                         for cell in cells for block in range(BLOCKS)]}
+
+
+def validation_matrix():
+    return {"include": [{"cell": cell, "block": block} for cell, block in VALIDATION]}
 
 
 def settings(cell):
@@ -96,6 +107,8 @@ def check_row(row, spec, phase, block):
                 "Nonpositive measurement")
         require(all(isinstance(sample[k], (int, float)) and isfinite(sample[k]) and sample[k] >= 0
                     for k in ("menu_allocated_bytes", "full_content_updates")), "Invalid counter")
+        require(sample.get("survival_before") == SURVIVAL and sample.get("survival_after") == SURVIVAL,
+                "Missing or failed player survival evidence")
         busy = sample["smt_sibling_cpu_busy_percent"]
         if sample["quality_pass"]:
             require(busy is not None and isfinite(busy) and busy <= 15 and
@@ -146,6 +159,7 @@ def collect(root, cell, phase, block, gate, require_marker=True):
                 "trials": TRIALS, "lookup": "off", "cache_entries": 16,
                 "paired_transactions": "adaptive-hashed", "paired_inventory_tracking": True,
                 "trace_workload": False, "batch_crafting": False, "mixed_shift_count": 64,
+                "isolated_benchmark_world": True,
                 "table_menu": spec["workload"] == "table9", "profiled": False,
                 "natural_gc": False, "isolated_transactions": False}
     require(all(meta.get(k) == v for k, v in expected.items()), "Manifest mismatch")
@@ -168,6 +182,10 @@ def collect(root, cell, phase, block, gate, require_marker=True):
             "JVM/thread changed within run")
     audit = json.loads(file.with_name("arm-audit.json").read_text())
     audit_valid(audit)
+    world_audit = json.loads(file.with_name("world-isolation.json").read_text())
+    expected_world = {"world": WORLD, "player": SURVIVAL}
+    require(world_audit == {"before": expected_world, "after": expected_world},
+            "Missing or changed isolated benchmark world")
     selected = selected_rows(rows)
     metrics = {}
     for metric in METRICS:
@@ -188,12 +206,12 @@ def collect(root, cell, phase, block, gate, require_marker=True):
     require(len(before) == len(after) == 1, "Missing cgroup evidence")
     x, y = (json.loads(p[0].read_text()) for p in (before, after))
     require(x["cgroup"] == y["cgroup"] and x["nr_throttled"] == y["nr_throttled"], "Cgroup changed")
-    manifest = {"cell": cell, "phase": phase, "block": block, "gate": gate,
+    manifest = {"protocol": PROTOCOL, "cell": cell, "phase": phase, "block": block, "gate": gate,
                 "session": file.parent.name, "raw_sha256": sha256(file.read_bytes()).hexdigest(),
                 "input_sha256": sha256(inputs[0].read_bytes()).hexdigest(),
                 "fixture": {k: meta[k] for k in ("datapack_sha256", "fabric_fixture_recipe_sha256",
                            "jar_sha256", "extra_mods", "jvm_args", "mc_lab", "seed")},
-                "audit_sha256": digest(audit)}
+                "audit_sha256": digest(audit), "world_audit_sha256": digest(world_audit)}
     if require_marker:
         markers = list(root.rglob("confirmatory-complete.json"))
         require(len(markers) == 1 and json.loads(markers[0].read_text()) == manifest,
@@ -265,6 +283,19 @@ def aggregate(root, phase, calibration=None):
     return results
 
 
+def verify_validation(root):
+    runs = []
+    for cell, block in VALIDATION:
+        path = root / f"batching-environment-validation-aa-{cell}-{block}"
+        runs.append(collect(path, cell, "aa", block, ""))
+    require(len({r["manifest"]["session"] for r in runs}) == len(VALIDATION),
+            "Duplicate validation sessions")
+    require(len({r["manifest"]["input_sha256"] for r in runs}) == 1,
+            "Validation runners disagree on shared input identity")
+    return {"protocol": PROTOCOL, "validation_pass": True, "runs": runs,
+            "accepted_pairs": sum(r["accepted_pairs"] for r in runs)}
+
+
 def save(path, value):
     path.write_text(json.dumps(value, indent=2) + "\n")
 
@@ -281,6 +312,10 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("matrix")
+    sub.add_parser("validation-matrix")
+    verify = sub.add_parser("verify-validation")
+    verify.add_argument("root", type=Path)
+    verify.add_argument("output", type=Path)
     setup = sub.add_parser("settings")
     setup.add_argument("cell", choices=CELLS)
     setup.add_argument("block", type=int, choices=range(BLOCKS))
@@ -300,6 +335,12 @@ def main():
     args = p.parse_args()
     if args.command == "matrix":
         print(json.dumps(matrix(), separators=(",", ":")))
+    elif args.command == "validation-matrix":
+        print(json.dumps(validation_matrix(), separators=(",", ":")))
+    elif args.command == "verify-validation":
+        result = verify_validation(args.root)
+        save(args.output, result)
+        print(f"Validated {len(result['runs'])} full-duration JVMs, {result['accepted_pairs']} accepted pairs, identical shared inputs")
     elif args.command == "settings":
         s = settings(args.cell)
         print(s["dataset"], s["workload"], s["registry"], s["transactions"], s["warmup_pairs"],

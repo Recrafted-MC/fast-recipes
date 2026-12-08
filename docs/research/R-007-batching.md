@@ -399,3 +399,41 @@ jobs retain artifacts; reruns replace their logical block artifact and
 must match the current calibration evidence; no silent pooling across
 changed plans. No default or release promotion. Lithium and separate
 production parity/heap/reload/cold checks remain subsequent gates.
+
+### Confirmatory v1 invalidated; isolated-world v2 preflight
+
+Run 48151786075 ended with 114/144 successful A/A runner jobs, 30 failed;
+A/B skipped. Decision archive 16226457566: five incomplete cells (four
+ordinary and vanilla packet-only remainders), seven invalid cells due to
+mixed input fingerprints. No calibration passed, no performance claim.
+Nine reviewed ordinary failures explicitly recorded dead players (zombie,
+stray, creeper) at late measured pairs. Longer fixtures exposed a world
+isolation defect. Do not reuse any v1 measurements as v2 qualification.
+Two archived successful mixed-stock runners (16213038748, 16212859111)
+had identical mod/probe, server, API, reports, harness, Java/Python and
+tooling inputs, but differing locally generated Fabric launcher SHA256s.
+Do not relax fingerprints: build and archive one complete server
+installation, reports and Fabric API with the shared mod/probe build;
+pin the already observed Fabric installer hash. Every runner verifies
+shared artifact SHA256s, extracts the installation, rewrites only the
+absolute launcher properties path and retains actual input hashes.
+
+Protocol v2 opts in to verified peaceful difficulty, disabled spawn_mobs,
+spawn_phantoms, advance_time and advance_weather, noon and clear weather,
+with infinite Resistance V for the survival-mode benchmark player. This
+changes the environment for all arms; old exploratory and confirmatory
+artifacts cannot qualify the new protocol. Check actual rules/difficulty/
+clock before and after, record health 20 and zero respawns before/after
+each arm, assert survival after each completed transaction (no extra
+server command in the measured CPU window). Keep the exact craft/click/
+lookup/packet, host, selection, artifact and statistical gates unchanged.
+
+Before the full matrix, run seven fresh full-duration A/A validation JVMs:
+all four ordinary dataset/registry cells, built-in packet-only remainders,
+built-in stock table9, and heavy packet-only mixed. Require all runs to
+complete and pass raw evidence/selection validation, identical shared
+input fingerprint, and world/survival evidence. These are infrastructure
+checks, not confidence intervals; exclude their samples from qualification.
+Only upon successful preflight does the new 144-JVM A/A phase start;
+existing per-cell A/A gates then govern A/B. Keep old run artifacts for
+diagnosis, no reuse or pooling. No production changes or promotion.

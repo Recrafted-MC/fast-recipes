@@ -14,6 +14,9 @@ on:
       gate:
         type: string
         required: true
+      artifact_prefix:
+        type: string
+        default: batching-confirmatory
     secrets:
       MC_TOOLING_TOKEN:
         required: true
@@ -59,35 +62,19 @@ jobs:
         run: |
           cd prepared
           sha256sum -c SHA256SUMS
-      - uses: gradle/actions/setup-gradle@v6
-      - name: Resolve official Minecraft server
-        run: ./gradlew build
-      - name: Prepare official Minecraft and Fabric server
+      - name: Unpack identical shared server installation
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p results/hosted run/smoke-install/mods
-          install_dir="$PWD/run/smoke-install"
-          server_jar="$install_dir/minecraft-server.jar"
-          cached_jar="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.3/minecraft-server.jar"
-          cp "$cached_jar" "$server_jar"
-          echo "d052f14d7a173734fba553711e5b570162e2f2a313267ee31a21b975a679be64  $server_jar" | sha256sum -c -
-          curl --fail --location --retry 3 --output "$RUNNER_TEMP/fabric-installer.jar" https://maven.fabricmc.net/net/fabricmc/fabric-installer/1.1.0/fabric-installer-1.1.0.jar
-          java -jar "$RUNNER_TEMP/fabric-installer.jar" server -dir "$install_dir" -mcversion 26.3 -loader 0.20.1
-          test -f "$install_dir/fabric-server-launch.jar"
-          printf 'serverJar=%s\n' "$server_jar" > "$install_dir/fabric-server-launcher.properties"
-          java -DbundlerMainClass=net.minecraft.data.Main -jar "$server_jar" --reports --output "$install_dir/reports" > results/hosted/packet-report.log 2>&1
-          test -s "$install_dir/reports/reports/packets.json"
-          sha256sum "$server_jar" "$RUNNER_TEMP/fabric-installer.jar" "$install_dir/fabric-server-launch.jar" "$install_dir/reports/reports/packets.json" > results/hosted/install-sha256.txt
-      - name: Fetch pinned public Fabric API
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p run/fixtures
-          jar=run/fixtures/fabric-api.jar
-          curl --fail --location --retry 3 --output "$jar" 'https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.165.0+26.3/fabric-api-0.165.0+26.3.jar'
-          echo "18442e2ad466d6ef41c37dbb4cb68495e6ca6658b1f1ee9be76143d155ef2c88  $jar" | sha256sum -c -
-          sha256sum "$jar" > results/hosted/fabric-api-sha256.txt
+          mkdir -p results/hosted run/smoke-install run/fixtures
+          tar -xzf prepared/server-install.tar.gz -C run/smoke-install
+          cp prepared/fabric-api.jar run/fixtures/fabric-api.jar
+          printf 'serverJar=%s\n' "$PWD/run/smoke-install/minecraft-server.jar" > run/smoke-install/fabric-server-launcher.properties
+          test -s run/smoke-install/reports/reports/packets.json
+          test -s run/smoke-install/reports/reports/registries.json
+          sha256sum prepared/server-install.tar.gz run/smoke-install/minecraft-server.jar \
+            run/smoke-install/fabric-server-launch.jar run/smoke-install/reports/reports/packets.json \
+            run/smoke-install/reports/reports/registries.json > results/hosted/install-sha256.txt
       - name: Qualify exposed CPU topology
         shell: bash
         run: |
@@ -147,7 +134,7 @@ jobs:
             git -C ../mc-tooling rev-parse HEAD
             java -version 2>&1
             python3 --version
-            sha256sum prepared/fast-recipes.jar prepared/lookup-probe.jar run/fixtures/fabric-api.jar \
+            sha256sum prepared/fast-recipes.jar prepared/lookup-probe.jar prepared/server-install.tar.gz run/fixtures/fabric-api.jar \
               run/smoke-install/minecraft-server.jar run/smoke-install/fabric-server-launch.jar \
               run/smoke-install/reports/reports/packets.json run/smoke-install/reports/reports/registries.json \
               benchmarks/server_baseline.py scripts/batching-confirmatory.py
@@ -158,7 +145,7 @@ jobs:
             --extra-mod prepared/lookup-probe.jar --extra-mod run/fixtures/fabric-api.jar \
             --dataset "$dataset" --lookup off --paired-transactions adaptive-hashed --cache-entries 16 \
             --paired-workload "$workload" --mixed-shift-count 64 "${fixture[@]}" \
-            --paired-batching "$mode" --paired-inventory-tracking --paired-window-transactions "$size" \
+            --paired-batching "$mode" --paired-inventory-tracking --isolated-benchmark-world --paired-window-transactions "$size" \
             --warmup "$warmup" --trials 32 --transaction-quality-cpu "$BENCHMARK_CPU" \
             --separate-transaction-workers --quiet-core-cpu "$BENCHMARK_CPU" --quiet-core-stable-samples 10 \
             --quiet-core-busy-percent 10 --quiet-core-pressure 5 --quiet-timeout 600 \
@@ -168,12 +155,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: batching-confirmatory-${{ inputs.phase }}-${{ inputs.cell }}-${{ inputs.block }}
+          name: ${{ inputs.artifact_prefix }}-${{ inputs.phase }}-${{ inputs.cell }}-${{ inputs.block }}
           overwrite: true
           path: |
             fast-recipes/results/**/run.json
             fast-recipes/results/**/windows.jsonl
             fast-recipes/results/**/arm-audit.json
+            fast-recipes/results/**/world-isolation.json
             fast-recipes/results/hosted/**
             fast-recipes/run/smoke-install/sessions/*/console.log
           retention-days: 30

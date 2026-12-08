@@ -8,6 +8,7 @@ import ast
 from contextlib import contextmanager
 import json
 from pathlib import Path
+import re
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -89,10 +90,12 @@ def fake_workload(server, player, label, count):
 
 def load_harness():
     tree = ast.parse(SOURCE.read_text(), filename=str(SOURCE))
-    wanted = {"measure_paired_transactions", "measure_paired_lookup_probe", "paired_workload_shape", "run_paired_workload"}
+    wanted = {"measure_paired_transactions", "measure_paired_lookup_probe", "paired_workload_shape",
+              "run_paired_workload", "verify_benchmark_world", "configure_benchmark_world",
+              "benchmark_player_state", "protect_benchmark_player"}
     functions = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in wanted]
     assert {node.name for node in functions} == wanted
-    ns = dict(json=json, Path=Path, LabConfig=object,
+    ns = dict(json=json, Path=Path, LabConfig=object, re=re,
               ServerThread=SimpleNamespace(of=lambda pid: FakeThread()),
               cpu_thread_siblings=lambda cpu: (0, 1),
               read_cpu_counters=lambda cpus: {},
@@ -122,6 +125,68 @@ class HarnessTests(unittest.TestCase):
     def run_transactions(self, server):
         self.harness["measure_paired_transactions"](server, SimpleNamespace(result_updates=0),
                                                    FakeThread(), (1,), self.report, self.args)
+
+    def test_world_settings_and_readback(self):
+        class World:
+            def __init__(self):
+                self.rules = {}
+                self.level = "normal"
+                self.clock = 0
+                self.weather = None
+
+            def rcon(self, command):
+                parts = command.split()
+                if parts[0] == "gamerule":
+                    if len(parts) == 3:
+                        self.rules[parts[1]] = parts[2]
+                    return f"Gamerule {parts[1]} is currently set to: {self.rules[parts[1]]}"
+                if command == "difficulty peaceful":
+                    self.level = "peaceful"
+                elif command == "difficulty":
+                    return f"The difficulty is {self.level}"
+                elif command == "time set noon":
+                    self.clock = 6000
+                elif command == "time query minecraft:day":
+                    return f"Timeline minecraft:day is at {self.clock} tick(s)"
+                elif command == "weather clear":
+                    self.weather = "clear"
+                    return "Set the weather to clear"
+                return "OK"
+        world = World()
+        state = self.harness["configure_benchmark_world"](world)
+        self.assertEqual(state, {"spawn_mobs": False, "spawn_phantoms": False,
+                         "advance_time": False, "advance_weather": False,
+                         "difficulty": "peaceful", "day_ticks": 6000})
+        self.assertEqual(world.weather, "clear")
+        world.rules["minecraft:spawn_mobs"] = "true"
+        with self.assertRaisesRegex(RuntimeError, "not false"):
+            self.harness["verify_benchmark_world"](world)
+
+    def test_survival_at_both_boundaries_and_failed_unit(self):
+        self.args.paired_batching = "off"
+        self.args.isolated_benchmark_world = True
+        player = SimpleNamespace(result_updates=0, state=SimpleNamespace(health=20.0, respawns=0),
+                                 assert_connected=lambda: None)
+        server = FakeServer()
+        self.harness["measure_paired_transactions"](server, player, FakeThread(), (1,), self.report, self.args)
+        rows = [json.loads(line) for line in (self.report / "windows.jsonl").read_text().splitlines()]
+        for r in rows:
+            for arm in ("baseline", "candidate"):
+                self.assertEqual(r[arm]["survival_before"], {"health": 20.0, "respawns": 0})
+                self.assertEqual(r[arm]["survival_after"], r[arm]["survival_before"])
+        (self.report / "windows.jsonl").unlink()
+        def damage(server, player, label, count, **kwargs):
+            player.state.health = 19.0
+            player.result_updates += 4
+            return 8 + count
+        self.harness["craft_mixed"] = damage
+        with self.assertRaisesRegex(RuntimeError, "survival invariant"):
+            self.harness["measure_paired_transactions"](FakeServer(), player, FakeThread(), (1,), self.report, self.args)
+        self.assertEqual((self.report / "windows.jsonl").read_text(), "")
+        player.state.health = 20.0
+        player.state.respawns = 1
+        with self.assertRaisesRegex(RuntimeError, "survival invariant"):
+            self.harness["benchmark_player_state"](player)
 
     def test_transaction_audits_and_order(self):
         server = FakeServer()

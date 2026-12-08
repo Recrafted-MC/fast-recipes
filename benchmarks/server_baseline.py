@@ -7,6 +7,7 @@ from itertools import chain, combinations_with_replacement, islice
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -675,6 +676,55 @@ def record_sibling_quality(result, before, cpus, limit):
     result["quality_pass"] = result["quality_pass"] and busy is not None and busy <= limit
 
 
+def verify_benchmark_world(server):
+    """Query actual settings; do not trust command submission alone."""
+    state = {}
+    for rule in ("spawn_mobs", "spawn_phantoms", "advance_time", "advance_weather"):
+        reply = server.rcon(f"gamerule minecraft:{rule}").strip()
+        if not reply.lower().endswith("false"):
+            raise RuntimeError(f"Benchmark world gamerule {rule} not false: {reply}")
+        state[rule] = False
+    reply = server.rcon("difficulty").strip()
+    if not reply.lower().endswith("peaceful"):
+        raise RuntimeError(f"Benchmark difficulty not peaceful: {reply}")
+    state["difficulty"] = "peaceful"
+    reply = server.rcon("time query minecraft:day").strip()
+    if not re.search(r"\b6000\b", reply):
+        raise RuntimeError(f"Benchmark clock not at noon: {reply}")
+    state["day_ticks"] = 6000
+    return state
+
+
+def configure_benchmark_world(server):
+    """Opt-in isolation for long-running paired crafting benchmarks."""
+    for rule in ("spawn_mobs", "spawn_phantoms", "advance_time", "advance_weather"):
+        server.rcon(f"gamerule minecraft:{rule} false")
+    server.rcon("difficulty peaceful")
+    server.rcon("time set noon")
+    reply = server.rcon("weather clear")
+    if "clear" not in reply.lower() or "incorrect" in reply.lower():
+        raise RuntimeError(f"Unable to clear benchmark weather: {reply}")
+    return verify_benchmark_world(server)
+
+
+def benchmark_player_state(player):
+    player.assert_connected()
+    state = {"health": player.state.health, "respawns": player.state.respawns}
+    if state != {"health": 20.0, "respawns": 0}:
+        raise RuntimeError(f"Benchmark player survival invariant failed: {state}")
+    return state
+
+
+def protect_benchmark_player(server, player):
+    # Survival mode, not creative: preserve the exact inventory-click semantics.
+    reply = server.rcon(f"effect give {player.name} minecraft:resistance infinite 4 true")
+    if "resistance" not in reply.lower() or player.name not in reply:
+        raise RuntimeError(f"Failed to protect benchmark player: {reply}")
+    player.wait_for(lambda state: state.health == 20.0 and state.respawns == 0,
+                    10, "receive full benchmark player health")
+    return benchmark_player_state(player)
+
+
 def measure_paired_transactions(server, player, thread, sibling_cpus, report, args):
     """AB/BA real player transactions, one pair per scheduled window."""
     if args.warmup < 1:
@@ -683,6 +733,7 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
     packet_only = getattr(args, "packet_only_batching", False)
     workload = getattr(args, "paired_workload", "mixed")
     repetitions = getattr(args, "paired_window_transactions", 1)
+    isolated_world = getattr(args, "isolated_benchmark_world", False)
     if repetitions < 1:
         raise ValueError("Paired window requires positive transaction count")
     unit_crafts, unit_clicks = paired_workload_shape(workload, args.mixed_shift_count)
@@ -700,6 +751,7 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
             arms = (1, 0) if candidate_first else (0, 1)
             samples = {}
             for arm in arms:
+                survival_before = benchmark_player_state(player) if isolated_world else None
                 mode = baseline_mode if arm == 0 else args.paired_transactions
                 capacity = baseline_capacity if arm == 0 else args.cache_entries
                 label = f"pair-{index}-arm-{arm}"
@@ -723,11 +775,14 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                         if completed != unit_crafts:
                             raise RuntimeError(f"Unexpected transaction craft count: {unit_label}: {completed}")
                         crafted += completed
+                        if isolated_world:
+                            benchmark_player_state(player)
                 try:
                     busy = max(cpu_busy_percent(before, read_cpu_counters(sibling_cpus)).values())
                 except ValueError:
                     busy = None
                 await_client_fence(server, player, label)
+                survival_after = benchmark_player_state(player) if isolated_world else None
                 menu = server.rcon_json("fastrecipes_menu_finish")
                 status = server.rcon_json("fastrecipes_arm_status")
                 if (crafted != expected_crafts or menu["menu_clicks"] != expected_clicks
@@ -744,6 +799,9 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                                 "smt_sibling_cpu_busy_percent": busy,
                                 "quality_pass": window.result["quality_pass"] and busy is not None
                                     and busy <= args.smt_sibling_max_busy_percent}
+                if isolated_world:
+                    samples[arm]["survival_before"] = survival_before
+                    samples[arm]["survival_after"] = survival_after
             a, b = samples[0], samples[1]
             if batching == "on":
                 # Ordinary pickup never enters the quick-move batching path.
@@ -860,6 +918,7 @@ def measure(args) -> None:
                     "paired_workload": args.paired_workload, "trace_workload": args.trace_workload,
                     "paired_window_transactions": args.paired_window_transactions,
                     "paired_inventory_tracking": args.paired_inventory_tracking,
+                    "isolated_benchmark_world": args.isolated_benchmark_world,
                     "natural_gc": args.natural_gc,
                     "heap_key_exposure": args.heap_key_exposure,
                     "lab": lab.as_dict(), "heap_diagnostic": args.heap_diagnostic}
@@ -891,6 +950,10 @@ def measure(args) -> None:
         server.wait_for_log(r"Loading Minecraft 26\.3 with Fabric Loader 0\.20\.1", 5)
         server.rcon("whitelist off")
         apply_gamerules(server.rcon, lab.gamerules)
+        world_audit = {}
+        if args.isolated_benchmark_world:
+            world_audit["before"] = {"world": configure_benchmark_world(server)}
+            (report / "world-isolation.json").write_text(json.dumps(world_audit, indent=2) + "\n")
         if args.lookup_probe or args.paired_lookup_mode is not None:
             if args.server_thread_cpu is not None:
                 thread = ServerThread.of(server.pid)
@@ -914,6 +977,8 @@ def measure(args) -> None:
             return
         player.connect()
         player.wait_for(lambda _: player.inventory_state is not None, 10, "receive the player inventory")
+        if args.isolated_benchmark_world:
+            protect_benchmark_player(server, player)
         if args.mixed_crafting or args.paired_transactions is not None:
             server.rcon(f"op {player.name}")
         if pack_hash:
@@ -963,8 +1028,17 @@ def measure(args) -> None:
             if len(sibling_cpus) != 1:
                 raise RuntimeError("Transaction screen requires one exposed SMT sibling")
         if args.paired_transactions is not None:
+            if args.isolated_benchmark_world:
+                world_audit["before"]["player"] = benchmark_player_state(player)
+                (report / "world-isolation.json").write_text(json.dumps(world_audit, indent=2) + "\n")
             measure_paired_transactions(server, player, thread, sibling_cpus, report, args)
             player.assert_connected()
+            if args.isolated_benchmark_world:
+                world_audit["after"] = {"world": verify_benchmark_world(server),
+                                        "player": benchmark_player_state(player)}
+                (report / "world-isolation.json").write_text(json.dumps(world_audit, indent=2) + "\n")
+                if world_audit["before"] != world_audit["after"]:
+                    raise RuntimeError(f"Benchmark world changed: {world_audit}")
             if server.suspicious_lines():
                 raise RuntimeError(f"Unexpected server diagnostics: {server.suspicious_lines()}")
             return
@@ -1133,6 +1207,8 @@ def main() -> None:
                         help="complete transactions per arm window; experimental calibration")
     parser.add_argument("--paired-inventory-tracking", action="store_true",
                         help="use exact inventory acknowledgements in stock mixed crossover too")
+    parser.add_argument("--isolated-benchmark-world", action="store_true",
+                        help="freeze daylight/weather, prevent spawning and assert full player health")
     parser.add_argument("--trace-workload", action="store_true",
                         help="baseline-only functional click trace, not performance evidence")
     parser.add_argument("--paired-workload", choices=("mixed", "ordinary", "remainders", "table9"),
@@ -1191,6 +1267,8 @@ def main() -> None:
         parser.error("--packet-only-batching requires --paired-batching")
     if args.paired_batching is not None and (args.paired_transactions != "adaptive-hashed" or args.cache_entries != 16 or args.batch_crafting):
         parser.error("paired batching requires hash16 arms and startup batching off")
+    if args.isolated_benchmark_world and args.paired_batching is None:
+        parser.error("isolated benchmark world requires paired batching")
     if (args.paired_window_transactions != 1 or args.paired_inventory_tracking) and args.paired_batching is None:
         parser.error("aggregated windows and paired inventory tracking require paired batching")
     if args.trace_workload and args.paired_window_transactions != 1:

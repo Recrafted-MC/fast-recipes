@@ -21,7 +21,8 @@ def sample_row(batch=0, phase="aa", workload="mixed", registry="stock"):
                 "menu_cpu_ns": 10, "lookup_calls": 40 if reduce and registry == "stock" else 100,
                 "result_updates": 40 if reduce else 100, "menu_allocated_bytes": 100, "full_content_updates": 0,
                 "smt_sibling_cpu_busy_percent": 0, "quality_pass": True, "runqueue_wait_fraction": .01,
-                "throttling_observed": True, "pid": 100, "tid": 101}
+                "throttling_observed": True, "pid": 100, "tid": 101,
+                "survival_before": dict(c.SURVIVAL), "survival_after": dict(c.SURVIVAL)}
     return {"batch": batch, "candidate_first": (batch % 2 == 0) == c.INITIAL[0],
             "baseline": arm(0), "candidate": arm(1), "quality_pass": True}
 
@@ -34,6 +35,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(c.settings("same-slots-ordinary-stock")["crafts"], 256)
         self.assertEqual(c.settings("vanilla-remainders-stock")["warmup_pairs"], 64)
         self.assertEqual(len(c.matrix([], {})["include"]), 0)
+        self.assertEqual(len(c.validation_matrix()["include"]), 7)
 
     def test_exact_interval(self):
         result = c.interval(list(range(1, 13)))
@@ -72,6 +74,17 @@ class Tests(unittest.TestCase):
         r["candidate"]["smt_sibling_cpu_busy_percent"] = 20
         with self.assertRaisesRegex(ValueError, "quality threshold"):
             c.check_row(r, c.settings("vanilla-mixed-stock"), "aa", 0)
+
+    def test_survival_gate(self):
+        for key in ("survival_before", "survival_after"):
+            r = sample_row()
+            del r["candidate"][key]
+            with self.assertRaisesRegex(ValueError, "survival evidence"):
+                c.check_row(r, c.settings("vanilla-mixed-stock"), "aa", 0)
+            r = sample_row()
+            r["candidate"][key]["health"] = 0
+            with self.assertRaisesRegex(ValueError, "survival evidence"):
+                c.check_row(r, c.settings("vanilla-mixed-stock"), "aa", 0)
 
     def test_phase_decision(self):
         def runs(effect):
