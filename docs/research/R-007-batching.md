@@ -111,3 +111,35 @@ legacy acknowledgement path until separately qualified. Regression tests
 exercise unrelated updates, wrong item IDs, full snapshots and opaque tails.
 Repeat the original public pilot with no per-swap trace. No production
 code changes; the original failure remains unclassified.
+
+### Functional evidence and expanded screen
+
+The hardened public pilot 48005568609 passed all six fixed-config parity
+sessions and eight crossover JVMs. All 32 measured pairs passed the host
+quality screen; all eight initial/final isolation audits matched. Every
+A/B row, including warmup, retained 343 lookup invocations and reduced
+271 direct result-slot packets to 79 (70.85%) for 72 crafts. Both reload
+checks passed. Stock pilot 47966678592 previously reduced 343 lookups to
+151 and the same 271 direct result packets to 79. These are functional
+results, not calibrated CPU estimates; the original timeout was not
+reproduced or causally classified.
+
+Expanded functional screen: built-in dataset, public Fabric API in both
+registry conditions (stock recipes versus installed custom ingredient
+fixture), three workload cells per condition. Ordinary: 16 oak-log
+pickup crafts (18 clicks), no quick-move, identical lookup and direct
+packet counts required. Remainders: eight honey-block quick-move crafts
+with four bottle recoveries each (72 clicks); verify all 32 remainders.
+Table9: 64 nine-slot iron-block crafts (10 clicks); same vanilla recipe
+in both registry conditions, including packet-only fallback when any
+custom ingredient is present. This exercises the real 3x3 grid, not
+merely four slots of the table. Require identical craft/click counts,
+stock lookup reduction for shift-click, equal lookup calls in packet-only,
+reduced direct packets for shift-click, at least 50% for table9.
+Ordinary deliberately does not require batching-path initialization.
+The companion accepts empty inventory or crafting-table menus for arm
+switches; no relaxation of empty carried stack/slot or lookup isolation.
+Exact client inventory tracking enabled in all expanded cells. Two warmup
+and four measured pairs in each of four fresh JVMs per cell (24 JVMs,
+96 measured pairs total); both initial orders and A/A controls retained.
+No heavy-dataset expansion or calibrated performance decision yet.

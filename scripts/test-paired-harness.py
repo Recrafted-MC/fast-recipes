@@ -34,6 +34,7 @@ class FakeServer:
         self.bad_state = bad_state
         self.packet_only = packet_only
         self.wrong_lookup_count = wrong_lookup_count
+        self.workload = "mixed"
 
     def rcon(self, command):
         self.events.append(command)
@@ -48,14 +49,15 @@ class FakeServer:
             self.modes[int(arm)] = (mode, int(capacity))
             return self.current.copy()
         if command == "fastrecipes_menu_finish":
-            return dict(menu_clicks=15, menu_cpu_ns=50, menu_allocated_bytes=100)
+            return dict(menu_clicks={"mixed": 15, "ordinary": 18, "remainders": 72, "table9": 10}[self.workload],
+                        menu_cpu_ns=50, menu_allocated_bytes=100)
         if parts[0] == "fastrecipes_batch_arm":
             self.batching = parts[1] == "true"
             return {"batching": self.batching}
         if command == "fastrecipes_batch_status":
             return {"batching": self.batching, "recomputations": self.batching and not self.packet_only}
         if command == "fastrecipes_arm_status":
-            return dict(self.current, lookup_calls=151 if self.batching and (not self.packet_only or self.wrong_lookup_count) else 343)
+            return dict(self.current, lookup_calls=151 if self.batching and self.workload != "ordinary" and (not self.packet_only or self.wrong_lookup_count) else 343)
         if command == "fastrecipes_arm_audit":
             self.audit_count += 1
             return dict(production_lookup_absent=not self.bad_state,
@@ -78,9 +80,15 @@ def craft_mixed(server, player, label, count, *, fabric_fixture=False):
     return 8 + count
 
 
+def fake_workload(server, player, label, count):
+    server.events.append(label)
+    player.result_updates += 4 if server.workload == "ordinary" or not server.batching else 1
+    return count
+
+
 def load_harness():
     tree = ast.parse(SOURCE.read_text(), filename=str(SOURCE))
-    wanted = {"measure_paired_transactions", "measure_paired_lookup_probe"}
+    wanted = {"measure_paired_transactions", "measure_paired_lookup_probe", "paired_workload_shape", "run_paired_workload"}
     functions = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in wanted]
     assert {node.name for node in functions} == wanted
     ns = dict(json=json, Path=Path, LabConfig=object,
@@ -89,6 +97,9 @@ def load_harness():
               read_cpu_counters=lambda cpus: {},
               cpu_busy_percent=lambda before, after: {1: 0.0},
               craft_mixed=craft_mixed, await_client_fence=lambda *args: None,
+              craft_ordinary=lambda server, player, label: fake_workload(server, player, label, 16),
+              craft_remainders=lambda server, player: fake_workload(server, player, "remainders", 8),
+              craft_table9=lambda server, player, count: fake_workload(server, player, "table9", count),
               time=SimpleNamespace(time_ns=lambda: 1, sleep=lambda _: None))
     exec(compile(ast.Module(body=functions, type_ignores=[]), str(SOURCE), "exec"), ns)
     return ns
@@ -162,6 +173,28 @@ class HarnessTests(unittest.TestCase):
         self.args.packet_only_batching = True
         with self.assertRaisesRegex(RuntimeError, "Unexpected batching lookup/packet counts"):
             self.run_transactions(FakeServer(packet_only=True, wrong_lookup_count=True))
+
+    def test_expanded_workloads(self):
+        for workload in ("ordinary", "remainders", "table9"):
+            for packet_only in (False, True):
+                with self.subTest(workload=workload, packet_only=packet_only):
+                    self.report = Path(tempfile.mkdtemp(dir=self.report.parent))
+                    self.addCleanup(__import__("shutil").rmtree, self.report)
+                    self.args.paired_batching = "on"
+                    self.args.packet_only_batching = packet_only
+                    self.args.paired_workload = workload
+                    server = FakeServer(packet_only=packet_only)
+                    server.workload = workload
+                    self.run_transactions(server)
+                    for row in map(json.loads, (self.report / "windows.jsonl").read_text().splitlines()):
+                        a, b = row["baseline"], row["candidate"]
+                        self.assertEqual(a["crafts"], {"ordinary": 16, "remainders": 8, "table9": 64}[workload])
+                        self.assertEqual(a["crafts"], b["crafts"])
+                        if workload == "ordinary":
+                            self.assertEqual(a["lookup_calls"], b["lookup_calls"])
+                            self.assertEqual(a["result_updates"], b["result_updates"])
+                        else:
+                            self.assertLess(b["result_updates"], a["result_updates"])
 
     def test_changed_audit_fails_and_preserves_evidence(self):
         with self.assertRaisesRegex(RuntimeError, "changed or missing"):

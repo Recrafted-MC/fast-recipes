@@ -288,11 +288,12 @@ def craft_stack(server: ServerProcess, player: InventoryClient, four_slots: bool
     return count
 
 
-def craft_mixed(server: ServerProcess, player: InventoryClient, batch: int, shift_count: int = 4,
-                *, fabric_fixture: bool = False) -> int:
-    """Take eight single results, then shift-click four results from a different recipe."""
-    fill_crafting_slot(server, player, 1, "oak_log", 8, 4)
-    for remaining in range(7, -1, -1):
+def craft_ordinary(server, player, batch, count=16):
+    """Ordinary pickup only; all output must fit on the cursor."""
+    if not 1 <= count <= 16 or player.container_id:
+        raise ValueError("Ordinary fixture requires the inventory menu and at most 16 crafts")
+    fill_crafting_slot(server, player, 1, "oak_log", count, 4)
+    for remaining in range(count - 1, -1, -1):
         updates = player.result_observations
         player.click(0, 0, 0)
         player.await_result(updates, 4 if remaining else 0)
@@ -301,9 +302,32 @@ def craft_mixed(server: ServerProcess, player: InventoryClient, batch: int, shif
     player.command(f"tellraw {player.name} " + json.dumps({"text": marker}))
     player.wait_for_message(marker, 10)
     reply = server.rcon(f"clear {player.name} minecraft:oak_planks")
-    if not reply.startswith("Removed 32 "):
+    if not reply.startswith(f"Removed {4 * count} "):
         raise RuntimeError(f"Unexpected ordinary crafting output: {reply}")
-    return 8 + craft_stack(server, player, four_slots=True, count=shift_count, fabric_fixture=fabric_fixture)
+    return count
+
+
+def craft_mixed(server: ServerProcess, player: InventoryClient, batch: int, shift_count: int = 4,
+                *, fabric_fixture: bool = False) -> int:
+    """Take eight single results, then shift-click a four-input recipe."""
+    return craft_ordinary(server, player, batch, 8) + craft_stack(
+        server, player, four_slots=True, count=shift_count, fabric_fixture=fabric_fixture)
+
+
+def craft_table9(server, player, count=64):
+    """Fill all nine table slots and take exactly count iron blocks."""
+    if not player.container_id:
+        raise ValueError("Nine-slot fixture requires a crafting table")
+    for slot in range(1, 10):
+        fill_crafting_slot(server, player, slot, "iron_ingot", count, 1 if slot == 9 else 0)
+    updates = player.result_observations
+    player.click(0, 0, 1)
+    player.await_result(updates, 0)
+    if not server.rcon(f"clear {player.name} minecraft:iron_block 0").startswith(f"Found {count} "):
+        raise RuntimeError("Incorrect nine-slot craft output")
+    if not server.rcon(f"clear {player.name} minecraft:iron_block").startswith(f"Removed {count} "):
+        raise RuntimeError("Incorrect nine-slot output removal")
+    return count
 
 
 def craft_mixed_isolated(server, player, batch, shift_count, thread, wait_limit):
@@ -382,7 +406,36 @@ def check_remainders(server: ServerProcess, player: InventoryClient) -> None:
         if 'id: "minecraft:glass_bottle"' not in contents or "count: 1" not in contents:
             raise RuntimeError(f"Expected one glass bottle in grid slot {slot}: {contents}")
         server.rcon(f"item replace entity {player.name} hotbar.0 with minecraft:air")
+        if player.slot_stacks is not None:
+            player.await_stack(slot, (None, 0))
+            player.await_stack(player.hotbar_zero(), (None, 0))
     print("Verified one honey block and four glass bottle remainders", flush=True)
+
+
+def craft_remainders(server, player):
+    """Eight independent four-bottle crafts with explicit remainder recovery."""
+    for _ in range(8):
+        check_remainders(server, player)
+    return 8
+
+
+def paired_workload_shape(workload, shift_count):
+    # Completed crafts and actual menu clicks, including staging/recovery.
+    return {"mixed": (8 + shift_count, 15), "ordinary": (16, 18),
+            "remainders": (8, 72), "table9": (shift_count, 10)}[workload]
+
+
+def run_paired_workload(server, player, label, workload, shift_count, packet_only):
+    if workload == "ordinary":
+        return craft_ordinary(server, player, label)
+    if workload == "remainders":
+        return craft_remainders(server, player)
+    if workload == "table9":
+        return craft_table9(server, player, shift_count)
+    if workload != "mixed":
+        raise ValueError(f"Unknown paired workload: {workload}")
+    return (craft_mixed(server, player, label, shift_count, fabric_fixture=True)
+            if packet_only else craft_mixed(server, player, label, shift_count))
 
 
 def await_client_fence(server: ServerProcess, player: InventoryClient, batch: int | str) -> None:
@@ -572,6 +625,8 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
         raise ValueError("Paired transactions require at least one warmup pair for the arm audit")
     batching = getattr(args, "paired_batching", None)
     packet_only = getattr(args, "packet_only_batching", False)
+    workload = getattr(args, "paired_workload", "mixed")
+    expected_crafts, expected_clicks = paired_workload_shape(workload, args.mixed_shift_count)
     baseline_mode = "adaptive-hashed" if batching else "off"
     baseline_capacity = 16 if batching else 1
     audits = {}
@@ -600,8 +655,7 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                 updates = player.result_updates
                 full_updates = getattr(player, "full_content_updates", 0)
                 with thread.window(args.paired_max_wait_fraction) as window:
-                    crafted = (craft_mixed(server, player, label, args.mixed_shift_count, fabric_fixture=True)
-                               if packet_only else craft_mixed(server, player, label, args.mixed_shift_count))
+                    crafted = run_paired_workload(server, player, label, workload, args.mixed_shift_count, packet_only)
                 try:
                     busy = max(cpu_busy_percent(before, read_cpu_counters(sibling_cpus)).values())
                 except ValueError:
@@ -609,13 +663,13 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                 await_client_fence(server, player, label)
                 menu = server.rcon_json("fastrecipes_menu_finish")
                 status = server.rcon_json("fastrecipes_arm_status")
-                if (crafted != 8 + args.mixed_shift_count or menu["menu_clicks"] != 15
+                if (crafted != expected_crafts or menu["menu_clicks"] != expected_clicks
                         or menu["menu_cpu_ns"] <= 0 or menu["menu_allocated_bytes"] < 0
                         or any(status[key] != expected[key] for key in ("arm", "mode", "capacity"))
                         or status["lookup_calls"] <= 0 or player.result_updates <= updates):
                     raise RuntimeError(f"Invalid paired transaction: {crafted}, {menu}, {status}")
                 batch_status = server.rcon_json("fastrecipes_batch_status") if batching else {}
-                if batching and (batch_status.get("batching") is not enabled or (enabled and batch_status.get("recomputations") is not (not packet_only))):
+                if batching and (batch_status.get("batching") is not enabled or (enabled and workload != "ordinary" and batch_status.get("recomputations") is not (not packet_only))):
                     raise RuntimeError(f"Unexpected batching state: {batch_status}")
                 samples[arm] = {**window.result, **menu, **status, **batch_status, "crafts": crafted,
                                 "result_updates": player.result_updates - updates,
@@ -625,10 +679,15 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                                     and busy <= args.smt_sibling_max_busy_percent}
             a, b = samples[0], samples[1]
             if batching == "on":
-                lookup_ok = (b["lookup_calls"] == a["lookup_calls"] if packet_only
+                # Ordinary pickup never enters the quick-move batching path.
+                lookup_ok = (b["lookup_calls"] == a["lookup_calls"] if packet_only or workload == "ordinary"
                              else b["lookup_calls"] < a["lookup_calls"])
-                if not (lookup_ok and b["result_updates"] < a["result_updates"]):
-                    raise RuntimeError(f"Unexpected batching lookup/packet counts (packet_only={packet_only}): {a}, {b}")
+                packets_ok = (b["result_updates"] == a["result_updates"] if workload == "ordinary"
+                              else b["result_updates"] < a["result_updates"])
+                if not (lookup_ok and packets_ok):
+                    raise RuntimeError(f"Unexpected batching lookup/packet counts (workload={workload}, packet_only={packet_only}): {a}, {b}")
+                if workload == "table9" and 2 * b["result_updates"] > a["result_updates"]:
+                    raise RuntimeError(f"Nine-slot shift-click failed 50% packet reduction: {a}, {b}")
             elif batching == "off" and a["result_updates"] != b["result_updates"]:
                 raise RuntimeError("Identical batching arms sent different result update counts")
             if batching != "on" and a["lookup_calls"] != b["lookup_calls"]:
@@ -704,7 +763,7 @@ def measure(args) -> None:
     report.mkdir(parents=True)
     print(f"Results: {report}; console: {server.directory / 'console.log'}", flush=True)
     player = InventoryClient("RecipeBaseline", "127.0.0.1", server.port, packets, protocol_version=777)
-    if args.packet_only_batching:
+    if args.packet_only_batching or args.paired_workload != "mixed":
         player.enable_inventory_tracking(args.packets)
     try:
         dense_misses = args.dataset == "dense-pivot"
@@ -714,6 +773,8 @@ def measure(args) -> None:
         craft = "invalid_grid" if dense_misses else "crafting_table" if four_slots else "oak_planks"
         if args.mixed_crafting:
             craft = "mixed_pickup_and_shift_click"
+        if args.paired_workload != "mixed":
+            craft = args.paired_workload
         if args.lookup_probe:
             craft = "server_recipe_manager_probe"
         metadata = {"dataset": args.dataset, "craft": craft,
@@ -729,6 +790,7 @@ def measure(args) -> None:
                     "menu_probe": args.menu_probe, "recrafted_mixed": args.recrafted_mixed,
                     "isolated_transactions": args.isolated_transactions,
                     "paired_transactions": args.paired_transactions, "paired_batching": args.paired_batching,
+                    "paired_workload": args.paired_workload,
                     "natural_gc": args.natural_gc,
                     "heap_key_exposure": args.heap_key_exposure,
                     "lab": lab.as_dict(), "heap_diagnostic": args.heap_diagnostic}
@@ -783,7 +845,7 @@ def measure(args) -> None:
             return
         player.connect()
         player.wait_for(lambda _: player.inventory_state is not None, 10, "receive the player inventory")
-        if args.mixed_crafting:
+        if args.mixed_crafting or args.paired_transactions is not None:
             server.rcon(f"op {player.name}")
         if pack_hash:
             enabled = server.rcon("datapack list enabled")
@@ -998,6 +1060,8 @@ def main() -> None:
     parser.add_argument("--mixed-crafting", action="store_true", help="alternate ordinary clicks and shift-click runs")
     parser.add_argument("--paired-transactions", choices=("off", "adaptive-cache", "adaptive-hashed"), help="alternate production lookup arms inside one experimental server")
     parser.add_argument("--paired-batching", choices=("off", "on"), help="compare batching with hash16 in both arms; off is A/A")
+    parser.add_argument("--paired-workload", choices=("mixed", "ordinary", "remainders", "table9"),
+                        default="mixed", help="paired batching workload; expanded fixtures opt into inventory tracking")
     parser.add_argument("--packet-only-batching", action="store_true",
                         help="install and exercise a public Fabric custom ingredient in paired batching")
     parser.add_argument("--isolated-transactions", action="store_true", help="also time result-taking phases with staging outside")
@@ -1052,10 +1116,14 @@ def main() -> None:
         parser.error("--packet-only-batching requires --paired-batching")
     if args.paired_batching is not None and (args.paired_transactions != "adaptive-hashed" or args.cache_entries != 16 or args.batch_crafting):
         parser.error("paired batching requires hash16 arms and startup batching off")
-    if args.paired_transactions is not None and (args.lookup != "off" or not args.mixed_crafting
+    if args.paired_workload != "mixed" and (args.paired_batching is None or args.mixed_crafting
+            or args.dataset not in ("vanilla", "same-slots") or args.check_remainders
+            or args.table_craft != (args.paired_workload == "table9")):
+        parser.error("expanded workload requires paired batching, no mixed flag, and table menu only for table9")
+    if args.paired_transactions is not None and (args.lookup != "off" or (args.paired_workload == "mixed" and not args.mixed_crafting)
             or not args.separate_transaction_workers or args.transaction_quality_cpu is None or args.menu_probe
             or args.isolated_transactions or args.natural_gc or args.recrafted_mixed):
-        parser.error("paired transactions require off launch, stock mixed fixture and separate worker affinity")
+        parser.error("paired transactions require off launch, supported fixture and separate worker affinity")
     if args.isolated_transactions and (not args.mixed_crafting or args.menu_probe or args.recrafted_mixed):
         parser.error("isolated transaction windows require the stock mixed fixture without menu instrumentation")
     if (args.menu_probe or args.recrafted_mixed) and not args.mixed_crafting:

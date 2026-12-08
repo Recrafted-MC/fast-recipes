@@ -4,6 +4,7 @@ import dev.fastrecipes.probe.MenuTiming;
 import dev.fastrecipes.probe.ClickTrace;
 import dev.fastrecipes.experiment.PairedCraftingAccess;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.CraftingMenu;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -83,9 +84,9 @@ abstract class LookupProbeMixin {
                                             var players = source.getServer().getPlayerList().getPlayers();
                                             if (players.size() != 1) throw new IllegalStateException("Expected one benchmark player");
                                             var menu = players.getFirst().containerMenu;
-                                            if (!(menu instanceof InventoryMenu) || !menu.getCarried().isEmpty()
+                                            if (!(menu instanceof InventoryMenu || menu instanceof CraftingMenu) || !menu.getCarried().isEmpty()
                                                     || menu.slots.stream().anyMatch(slot -> !slot.getItem().isEmpty())) {
-                                                throw new IllegalStateException("Arm switch requires an empty inventory menu: " + menu.getClass().getName() + " carried=" + menu.getCarried() + " occupied=" + menu.slots.stream().filter(slot -> !slot.getItem().isEmpty()).map(slot -> slot.getItem().toString()).toList());
+                                                throw new IllegalStateException("Arm switch requires an empty crafting menu: " + menu.getClass().getName() + " carried=" + menu.getCarried() + " occupied=" + menu.slots.stream().filter(slot -> !slot.getItem().isEmpty()).map(slot -> slot.getItem().toString()).toList());
                                             }
                                             String name = com.mojang.brigadier.arguments.StringArgumentType.getString(context, "mode");
                                             Mode mode = Mode.parse(name);
@@ -111,9 +112,9 @@ abstract class LookupProbeMixin {
                             var players = source.getServer().getPlayerList().getPlayers();
                             if (players.size() != 1) throw new IllegalStateException("Expected one benchmark player");
                             var menu = players.getFirst().containerMenu;
-                            if (!(menu instanceof InventoryMenu) || !menu.getCarried().isEmpty()
+                            if (!(menu instanceof InventoryMenu || menu instanceof CraftingMenu) || !menu.getCarried().isEmpty()
                                     || menu.slots.stream().anyMatch(slot -> !slot.getItem().isEmpty()))
-                                throw new IllegalStateException("Batch switch requires empty inventory menu");
+                                throw new IllegalStateException("Batch switch requires empty crafting menu");
                             boolean selected = dev.fastrecipes.experiment.CraftingUpdateBatch.selectBenchmarkBatching(
                                     com.mojang.brigadier.arguments.BoolArgumentType.getBool(context, "enabled"));
                             source.sendSuccess(() -> Component.literal("{\"batching\":" + selected + "}"), false);
