@@ -354,3 +354,48 @@ Neither the four-host pilot nor its within-host contrast is a confirmatory
 CI; no adaptive stopping or sample exclusion. Use only to select the
 next protocol or motivate narrower diagnosis if neither setting passes.
 No production changes, defaults or release gate changes.
+
+### Pilot III outcome and frozen confirmatory protocol
+
+Run 48143541601 completed eight fresh JVMs across four matched runner
+blocks, 62/64 accepted measured pairs. Both settings passed the exploratory
+screen: 64 warmup broad median -0.64%, order medians -0.33/-0.41%,
+median absolute difference 3.11%; 128 warmup +1.77%, +1.42/+0.60%,
+absolute difference 2.06%. Three of four matched blocks improved absolute
+dispersion with longer warmup. One runner still had substantial common CPU
+drift. Exploratory calibration complete, no statistical qualification.
+
+Freeze confirmatory v1 before observing treatment: built-in all four
+workloads x both registry conditions (8 cells); same-slots heavy ordinary
+and mixed x both conditions (4 cells). Window size / warmup transactions
+per arm: ordinary 16/128, mixed 4/128, remainders 1/64, table9 8/128.
+Longer ordinary/mixed warmup is a conservative untested choice; the
+confirmatory A/A must qualify the exact protocol and dataset. One fresh
+JVM per independent hosted runner job, 12 jobs per cell per phase, six
+initial orders each, 32 scheduled pairs per JVM; select first eight
+quality-passing pairs per order, independently of CPU effects. No
+adaptive stopping; incomplete or invalid cell is not qualified.
+
+144 A/A JVMs and at most 144 conditional A/B JVMs; 4608 scheduled pairs
+per full phase, 2304 selected. Separate A/A and A/B runner jobs, identical
+shared built mod/probe JARs, pinned Fabric API and mc-tooling, verify
+input/fixture fingerprints, raw evidence and stable separate lookup arms.
+A/A cells with all required evidence and interval inside +/-3% plus both
+order medians inside +/-3% authorize A/B for that cell only; no treatment
+for failed/incomplete calibration. A/B upper endpoint and both order
+medians <=+3%. Exact two-sided median order-statistic CI over 12
+independent JVM medians (third to tenth order statistic; 96.1426% achieved
+coverage, at least 90%; cellwise not simultaneous). Independently
+implemented sign-test calculation with regression tests, same inferential
+principle as R-006. Retain menu CPU, allocation, wall and lookup/result/
+full-content packet counts, including undefined ratio at zero baseline.
+Require every warmup/measured transaction correctness check, host quality
+for selected observations, no throttling, exact counts and arm isolation.
+Ordinary counts equal, packet-only lookup equal, stock batching lookup
+reduced, direct result packets reduced for nonordinary and >=50% for
+mixed/table9. Final job revalidates raw evidence, requires identical
+inputs and a matching AA gate digest, reports per-cell decision. Failed
+jobs retain artifacts; reruns replace their logical block artifact and
+must match the current calibration evidence; no silent pooling across
+changed plans. No default or release promotion. Lithium and separate
+production parity/heap/reload/cold checks remain subsequent gates.

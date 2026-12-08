@@ -1,0 +1,124 @@
+name: R-007 confirmatory CPU non-regression
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/batching-confirmatory.yml'
+permissions:
+  contents: read
+concurrency:
+  group: batching-confirmatory
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew build lookupProbeJar
+      - run: |
+          python3 scripts/test-batching-confirmatory.py
+          python3 scripts/test-paired-harness.py
+          python3 scripts/test-crafting-workloads.py
+          python3 scripts/test-inventory-client.py
+      - name: Archive identical build for all independent JVMs
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          mkdir prepared
+          cp "build/libs/fast-recipes-$version.jar" prepared/fast-recipes.jar
+          cp "build/benchmark-libs/fast-recipes-$version-lookup-probe.jar" prepared/lookup-probe.jar
+          cd prepared
+          sha256sum fast-recipes.jar lookup-probe.jar > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: batching-confirmatory-build
+          path: prepared/
+          overwrite: true
+          retention-days: 30
+      - id: plan
+        run: echo "matrix=$(python3 scripts/batching-confirmatory.py matrix)" >> "$GITHUB_OUTPUT"
+  aa:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    uses: ./.github/workflows/batching-confirmatory-jvm.yml
+    with:
+      cell: ${{ matrix.cell }}
+      block: ${{ matrix.block }}
+      phase: aa
+      gate: ""
+    secrets: inherit
+  calibrate:
+    needs: [prepare, aa]
+    if: ${{ always() && needs.prepare.result == 'success' }}
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.gate.outputs.matrix }}
+      has_treatment: ${{ steps.gate.outputs.has_treatment }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: batching-confirmatory-aa-*
+          path: evidence
+      - id: gate
+        run: python3 scripts/batching-confirmatory.py calibrate evidence calibration.json --github-output "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: batching-confirmatory-calibration
+          path: calibration.json
+          overwrite: true
+          retention-days: 30
+  ab:
+    needs: calibrate
+    if: ${{ needs.calibrate.outputs.has_treatment == 'true' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix: ${{ fromJSON(needs.calibrate.outputs.matrix) }}
+    uses: ./.github/workflows/batching-confirmatory-jvm.yml
+    with:
+      cell: ${{ matrix.cell }}
+      block: ${{ matrix.block }}
+      phase: ab
+      gate: ${{ matrix.gate }}
+    secrets: inherit
+  decide:
+    needs: [prepare, aa, calibrate, ab]
+    if: ${{ always() && needs.prepare.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: batching-confirmatory-a[ab]-*
+          path: evidence
+      - name: Revalidate raw A/A and A/B evidence and report qualification
+        run: python3 scripts/batching-confirmatory.py decide evidence decision.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: batching-confirmatory-decision
+          path: decision.json
+          overwrite: true
+          retention-days: 30
