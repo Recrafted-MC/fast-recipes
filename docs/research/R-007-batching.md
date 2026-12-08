@@ -181,3 +181,23 @@ only counting occupied slots; the pinned real server remains authoritative.
 Only the two table9 baseline cells are repeated; the full uninstrumented
 screen remains deferred until they pass. No production changes or weaker
 gates. Traced baseline results are not performance qualification.
+
+### Expanded crossover restart
+
+The targeted nine-slot follow-up 48014681474 passed both registry cells
+with the opposite-corner staging order: eight transactions, 512 iron
+blocks, 80/80 completed clicks, empty final menus. Together with the
+four passing cells in 48012417977, all six baseline fixtures have
+passed traced validation (24 successful transactions, 800/800 clicks).
+Restart the existing untraced 24-JVM, 96-measured-pair expanded screen
+on the corrected fixtures. Keep both initial orders, hash16 arms,
+quality checks, exact craft/click counts and isolation audits.
+Remainder recovery exercises eight separate single-result quick-moves,
+not a sustained 64-result operation. Batching scopes each ResultSlot
+onTake and can coalesce the multiple ingredient/remainder callbacks
+within one take, so retain the predeclared strict reduction checks
+(no minimum percentage for remainders). Report its actual reductions
+separately; the 50% direct-packet threshold applies only to table9 in
+this screen. Ordinary counts must remain equal; packet-only lookup
+counts must remain equal. Do not infer calibrated CPU qualification
+from this functional pilot. No production or default changes.

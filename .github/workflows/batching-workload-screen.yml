@@ -115,6 +115,8 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as out:
               print(f"BENCHMARK_CPU={cpu}", file=out)
           PY
+      # Baseline diagnostics 48012417977 and 48014681474 collectively
+      # validated all six corrected fixtures. Repeat the full untraced matrix.
       - name: Expanded workload A/A and A/B functional screen
         shell: bash
         run: |
