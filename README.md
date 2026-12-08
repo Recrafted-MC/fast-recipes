@@ -5,6 +5,17 @@ optimizes server-side crafting recipe lookup by default on fresh installations.
 Crafting update, smithing, stonecutting and furnace optimizations remain opt-in.
 Players can join with an unmodified Minecraft 26.3 client.
 
+## Performance
+
+In a calibrated, counterbalanced same-JVM benchmark with 12 independent
+JVMs per phase and dataset, adaptive-hashed capacity 16 reduced median
+server-thread CPU for the verified 72-craft transaction workload by
+6.76% with built-in recipes and 22.61% with a synthetic heavy recipe
+registry. Crafting-menu CPU fell 71.73% and 91.58%, and menu allocation
+fell approximately 28%. See [the confirmation campaign](https://github.com/qwasdf-1/fast-recipes/actions/runs/47906636631).
+These are warmed crafting-workload results, not whole-server MSPT or
+independent-launch speedups. Results vary by workload.
+
 ## Install
 
 Use a dedicated Minecraft 26.3 server with Java 25 and Fabric Loader 0.20.1
@@ -48,17 +59,6 @@ and intermediate crafting updates when required. Cooking types with custom
 recipes or ingredients use vanilla lookup. Lithium 0.26.4 passed the
 recorded compatibility checks. Fabric Loader blocks combining this JAR
 with FastSuite or Recipe Essentials.
-
-## Performance
-
-In a calibrated, counterbalanced same-JVM benchmark with 12 independent
-JVMs per phase and dataset, adaptive-hashed capacity 16 reduced median
-server-thread CPU for the verified 72-craft transaction workload by
-6.76% with built-in recipes and 22.61% with a synthetic heavy recipe
-registry. Crafting-menu CPU fell 71.73% and 91.58%, and menu allocation
-fell approximately 28%. See [the confirmation campaign](https://github.com/qwasdf-1/fast-recipes/actions/runs/47906636631).
-These are warmed crafting-workload results, not whole-server MSPT or
-independent-launch speedups. Results vary by workload.
 
 ## Build and verify
 
