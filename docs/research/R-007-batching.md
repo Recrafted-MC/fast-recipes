@@ -318,3 +318,39 @@ not as a statistical stationarity test. Compare pilot I and II as
 separate campaigns, not a randomized causal estimate of warmup effects.
 No changes to production or confirmatory release thresholds. Select
 window size only after review; additional calibration if necessary.
+
+### Completed pilot II and targeted nine-slot warmup follow-up
+
+Run 48124304256 completed 28 JVMs in eight cells, 222/224 accepted
+measured pairs. Ten of fourteen window/registry combinations passed
+screening, seven of eight registry/workload cells. Common candidate
+window sizes (transactions per arm): ordinary 16, mixed 4, remainders 1;
+packet-only table9 8. These are exploratory choices, not confirmatory
+A/A qualification. Preserve them for the next protocol; do not repeat
+those pilot cells. Confirmatory A/A must use independent JVMs and include
+heavy dataset cells before interpreting treatment. The selected final
+warmup exposure and full confirmatory resource plan remain open.
+
+Stock table9 alone failed both settings: size 8 broad A/A median +2.52%,
+order medians +3.77% / +1.32%, median absolute paired difference 4.31%;
+size 16 +3.35%, order medians -0.06% / +7.57%, absolute difference 6.21%.
+Packet-only table9 passed both sizes. All 64 table9 measured pairs passed
+host checks. Broad CPU continues drifting even with 64 warmup transactions.
+Larger windows are not an established solution. Do not weaken +/-3%.
+
+Targeted pilot III: built-in stock table9 only, fixed eight transactions
+per arm window, 64 versus 128 warmup transactions per arm (8 vs 16
+warmup pairs), eight measured pairs per JVM. Four runner blocks with two
+fresh JVMs on each runner, one per setting; counterbalance setting order
+and initial arm order across the four blocks. Eight JVMs, 64 scheduled
+measured pairs; same exact fixture, hash16 A/A, quality/cgroup/audit gates,
+no tracing or treatment. Aggregate four JVM medians per warmup setting,
+require >=3 accepted pairs per order per JVM and unchanged descriptive
++/-3% median/order screen. Report matched-runner absolute-difference
+contrasts and existing per-arm warmup-quarter / measurement-half CPU,
+menu/residual/alloc/wall diagnostics. Cache isolation is checked, but no
+new cache hit/JIT counters are added, so these are not causal profiles.
+Neither the four-host pilot nor its within-host contrast is a confirmatory
+CI; no adaptive stopping or sample exclusion. Use only to select the
+next protocol or motivate narrower diagnosis if neither setting passes.
+No production changes, defaults or release gate changes.

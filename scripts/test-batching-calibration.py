@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Check offline CPU decomposition without changing the A/A gate."""
 import importlib.util
+import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 spec = importlib.util.spec_from_file_location(
@@ -47,6 +49,46 @@ class Tests(unittest.TestCase):
             self.assertEqual(calibration.protocol_settings(workload, 2), (sizes, 64))
         with self.assertRaises(ValueError):
             calibration.protocol_settings("ordinary", 3)
+
+    def test_targeted_plan_is_balanced(self):
+        plans = [calibration.targeted_plan(i) for i in range(4)]
+        for warmup in (64, 128):
+            self.assertEqual(sum(p[0][0] == warmup for p in plans), 2)
+            self.assertEqual(sum(first for p in plans for n, first in p if n == warmup), 2)
+        self.assertEqual(len(set(plans)), 4)
+
+    def test_targeted_summary_and_missing_block(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            for block in range(4):
+                for warmup, first in calibration.targeted_plan(block):
+                    folder = root / f"batching-calibration-iii-block-{block}-test" / f"session-{block}-{warmup}"
+                    folder.mkdir(parents=True)
+                    meta = {"paired_workload": "table9", "packet_only_batching": False,
+                            "paired_batching": "off", "trace_workload": False,
+                            "paired_inventory_tracking": True, "dataset": "vanilla",
+                            "paired_window_transactions": 8, "warmup": warmup // 8, "trials": 8}
+                    (folder / "run.json").write_text(json.dumps(meta))
+                    state = {"production_lookup_absent": True}
+                    (folder / "arm-audit.json").write_text(json.dumps(
+                        {"after_warmup": state, "after_measurement": state}))
+                    rows = []
+                    for batch in range(-(warmup // 8), 8):
+                        r = row(batch, 100, 101, first=(batch % 2 == 0) == first)
+                        for arm in ("baseline", "candidate"):
+                            r[arm].update(transactions=8, crafts=512, menu_clicks=80,
+                                          batching=False, mode="adaptive-hashed", capacity=16,
+                                          lookup_calls=5200, result_updates=4680)
+                        rows.append(r)
+                    (folder / "windows.jsonl").write_text("\n".join(map(json.dumps, rows)))
+            result = calibration.summarize_targeted(root)
+            for setting in result["settings"].values():
+                self.assertEqual(setting["accepted"], 32)
+                self.assertTrue(setting["screen_within_3_percent"])
+            self.assertEqual(len(result["matched_host_contrasts"]), 4)
+            (root / "batching-calibration-iii-block-0-test").rename(root / "missing")
+            with self.assertRaisesRegex(ValueError, "Missing or duplicate artifact"):
+                calibration.summarize_targeted(root)
 
     def test_equal_exposure_quarters_and_drift(self):
         rows = [row(-4, 640, 640), row(-3, 480, 480),
