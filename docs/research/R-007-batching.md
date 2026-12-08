@@ -96,3 +96,18 @@ batching setting, records actual menu click entry/return snapshots and
 client slot/count/state chronology without adding per-swap fences or retries,
 and retains all outcomes. This is diagnostic-only, not a release gate or
 performance measurement; no production change or relaxed parity assertion.
+
+### Client acknowledgement hardening
+
+All eight traced sessions in 48000224287 passed, with 176/176 completed
+fixture clicks and empty final menus. The original timeout was not reproduced.
+The public Fabric parity and packet-only crossover now opt into exact
+item-ID/count staging and grid acknowledgement, sourced from the pinned
+vanilla registry report. Full-content packets update the preview separately
+from individual result-slot packet counts. Unknown component payloads are
+not guessed: the full-snapshot parser retains only the decoded prefix and
+invalidates all unobserved slots. Other historical workloads retain their
+legacy acknowledgement path until separately qualified. Regression tests
+exercise unrelated updates, wrong item IDs, full snapshots and opaque tails.
+Repeat the original public pilot with no per-swap trace. No production
+code changes; the original failure remains unclassified.

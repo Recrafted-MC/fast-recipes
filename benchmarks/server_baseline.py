@@ -38,6 +38,34 @@ COLORS = (
 BLOCKS = tuple(f"minecraft:{color}_concrete" for color in COLORS)
 
 
+def read_stack_prefix(reader):
+    """Read count and item registry ID; leave component payload untouched."""
+    count = reader.varint()
+    if count < 0:
+        raise ValueError("Negative item count")
+    return (reader.varint() if count else None, count)
+
+
+def read_simple_container(reader):
+    """Decode a prefix of a full snapshot, stopping at an opaque component patch.
+
+    The first stack (crafting result) is always observable. Do not guess the
+    lengths of arbitrary data component codecs or retain stale tail slots.
+    """
+    size = reader.varint()
+    if not 1 <= size <= 256:
+        raise ValueError(f"Unexpected crafting container size: {size}")
+    slots = {}
+    for slot in range(size):
+        stack = read_stack_prefix(reader)
+        slots[slot] = stack
+        if stack[1]:
+            added, removed = reader.varint(), reader.varint()
+            if added or removed:
+                break
+    return slots
+
+
 class InventoryClient(Bot):
     """Observe inventory state IDs and send vanilla clicks with an empty prediction map."""
 
@@ -47,15 +75,47 @@ class InventoryClient(Bot):
     result_updates = 0
     result_count = 0
     nonempty_results = 0
+    full_content_updates = 0
+    full_result_updates = 0
+    slot_stacks = None
+    item_ids = None
 
-    def _update_inventory(self, state_id: int, result: int | None = None) -> None:
+    def enable_inventory_tracking(self, packets_path):
+        registries = json.loads(packets_path.with_name("registries.json").read_text())
+        self.item_ids = {name: entry["protocol_id"] for name, entry in
+                         registries["minecraft:item"]["entries"].items()}
+        self.slot_stacks = {}
+
+    @property
+    def result_observations(self):
+        return self.result_updates + self.full_result_updates
+
+    def hotbar_zero(self):
+        return 37 if self.container_id else 36
+
+    def await_stack(self, slot, stack):
+        self.wait_for(lambda _: self.slot_stacks.get(slot) == stack, 10,
+                      f"receive exact stack {stack} in menu slot {slot}")
+
+    def _update_inventory(self, state_id: int, result: int | None = None,
+                          *, snapshot=False, slots=None) -> None:
         def set_state(_):
             self.inventory_state = state_id
             self.inventory_updates += 1
+            if snapshot:
+                self.full_content_updates += 1
+            if slots is not None:
+                if snapshot:
+                    self.slot_stacks = slots
+                else:
+                    self.slot_stacks.update(slots)
             if result is not None:
-                self.result_updates += 1
                 self.result_count = result
-                self.nonempty_results += int(result != 0)
+                if snapshot:
+                    self.full_result_updates += 1
+                else:
+                    self.result_updates += 1
+                    self.nonempty_results += int(result != 0)
 
         self._update(set_state)
 
@@ -63,11 +123,21 @@ class InventoryClient(Bot):
         if reader.varint() == self.container_id:
             state_id = reader.varint()
             slot = struct.unpack(">h", reader.take(2))[0]
-            self._update_inventory(state_id, reader.varint() if slot == 0 else None)
+            if self.slot_stacks is None:
+                self._update_inventory(state_id, reader.varint() if slot == 0 else None)
+            else:
+                stack = read_stack_prefix(reader)
+                self._update_inventory(state_id, stack[1] if slot == 0 else None,
+                                       slots={slot: stack})
 
     def _play_container_set_content(self, reader):
         if reader.varint() == self.container_id:
-            self._update_inventory(reader.varint())
+            state_id = reader.varint()
+            if self.slot_stacks is None:
+                self._update_inventory(state_id, snapshot=True)
+            else:
+                slots = read_simple_container(reader)
+                self._update_inventory(state_id, slots[0][1], snapshot=True, slots=slots)
 
     def _play_open_screen(self, reader):
         container_id = reader.varint()
@@ -75,6 +145,8 @@ class InventoryClient(Bot):
         def open_screen(_):
             self.container_id = container_id
             self.inventory_state = None
+            if self.slot_stacks is not None:
+                self.slot_stacks = {}
 
         self._update(open_screen)
 
@@ -106,7 +178,7 @@ class InventoryClient(Bot):
         self.wait_for(lambda _: self.inventory_updates > after, 10, "receive an inventory update")
 
     def await_result(self, after: int, count: int | None = None) -> None:
-        self.wait_for(lambda _: self.result_updates > after and (count is None or self.result_count == count),
+        self.wait_for(lambda _: self.result_observations > after and (count is None or self.result_count == count),
                       10, "receive the expected crafting result")
 
 
@@ -172,9 +244,22 @@ def fill_crafting_slot(server: ServerProcess, player: InventoryClient, slot: int
     reply = server.rcon(f"item replace entity {player.name} hotbar.0 with minecraft:{item} {count}")
     if not reply.startswith("Replaced 1 slot(s)"):
         raise RuntimeError(f"Failed to insert inputs: {reply}")
-    player.await_update(updates)
-    updates = player.result_updates
-    player.click(slot, 0, 2)  # SWAP with hotbar slot 0
+    if player.slot_stacks is None:
+        player.await_update(updates)
+        updates = player.result_observations
+        player.click(slot, 0, 2)  # SWAP with hotbar slot 0
+        player.await_result(updates, expected_result)
+        return
+    # Match item identity AND count, not merely any inventory activity.
+    expected = (player.item_ids["minecraft:" + item], count)
+    hotbar = player.hotbar_zero()
+    player.await_stack(hotbar, expected)
+    previous = player.slot_stacks.get(slot)
+    updates = player.result_observations
+    player.click(slot, 0, 2)
+    player.await_stack(slot, expected)
+    if previous is not None:
+        player.await_stack(hotbar, previous)
     player.await_result(updates, expected_result)
 
 
@@ -191,7 +276,7 @@ def craft_stack(server: ServerProcess, player: InventoryClient, four_slots: bool
         ingredient, result, per_craft = "structure_block", "emerald", 1
     for slot in slots:
         fill_crafting_slot(server, player, slot, ingredient, count, per_craft if slot == slots[-1] else None)
-    updates = player.result_updates
+    updates = player.result_observations
     player.click(0, 0, 1)  # QUICK_MOVE the crafting result
     player.await_result(updates, 0)
     reply = server.rcon(f"clear {player.name} minecraft:{result} 0")
@@ -208,7 +293,7 @@ def craft_mixed(server: ServerProcess, player: InventoryClient, batch: int, shif
     """Take eight single results, then shift-click four results from a different recipe."""
     fill_crafting_slot(server, player, 1, "oak_log", 8, 4)
     for remaining in range(7, -1, -1):
-        updates = player.result_updates
+        updates = player.result_observations
         player.click(0, 0, 0)
         player.await_result(updates, 4 if remaining else 0)
     player.click(9, 0, 0)
@@ -228,7 +313,7 @@ def craft_mixed_isolated(server, player, batch, shift_count, thread, wait_limit)
     fill_crafting_slot(server, player, 1, "oak_log", 8, 4)
     with thread.window(max_wait_fraction=wait_limit) as ordinary:
         for remaining in range(7, -1, -1):
-            updates = player.result_updates
+            updates = player.result_observations
             player.click(0, 0, 0)
             player.await_result(updates, 4 if remaining else 0)
         player.click(9, 0, 0)
@@ -243,7 +328,7 @@ def craft_mixed_isolated(server, player, batch, shift_count, thread, wait_limit)
     for slot in slots:
         fill_crafting_slot(server, player, slot, "oak_planks", shift_count, 1 if slot == slots[-1] else None)
     with thread.window(max_wait_fraction=wait_limit) as shift:
-        updates = player.result_updates
+        updates = player.result_observations
         player.click(0, 0, 1)
         player.await_result(updates, 0)
     reply = server.rcon(f"clear {player.name} minecraft:crafting_table 0")
@@ -265,7 +350,7 @@ def craft_recrafted_shears(server: ServerProcess, player: InventoryClient) -> in
     """Use the native packaged copper-shears recipe, not a synthetic overlap."""
     for slot in (2, 3):
         fill_crafting_slot(server, player, slot, "copper_ingot", 8, 1 if slot == 3 else 0)
-    updates = player.result_updates
+    updates = player.result_observations
     player.click(0, 0, 1)
     player.await_result(updates, 0)
     item = "recrafted_armory:copper_shears"
@@ -282,7 +367,7 @@ def check_remainders(server: ServerProcess, player: InventoryClient) -> None:
     slots = player.four_slot_grid()
     for slot in slots:
         fill_crafting_slot(server, player, slot, "honey_bottle", 1, 1 if slot == slots[-1] else None)
-    updates = player.result_updates
+    updates = player.result_observations
     player.click(0, 0, 1)
     player.await_result(updates, 0)
     reply = server.rcon(f"clear {player.name} minecraft:honey_block")
@@ -290,7 +375,7 @@ def check_remainders(server: ServerProcess, player: InventoryClient) -> None:
         raise RuntimeError(f"Expected one honey block: {reply}")
 
     for slot in slots:
-        updates = player.result_updates
+        updates = player.result_observations
         player.click(slot, 0, 2)
         player.await_result(updates, 0)
         contents = server.rcon(f"data get entity {player.name} Inventory[{{Slot:0b}}]")
@@ -344,7 +429,7 @@ def expose_heap_keys(server, player, dense_misses, generation):
         if not reply.startswith("Replaced 1 slot(s)"):
             raise RuntimeError(reply)
         player.await_update(updates)
-        updates = player.result_updates
+        updates = player.result_observations
         player.click(1, 0, 2)
         player.await_result(updates, 0)
         reply = server.rcon(f"clear {player.name}")
@@ -513,6 +598,7 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                 server.rcon("fastrecipes_menu_start")
                 before = read_cpu_counters(sibling_cpus)
                 updates = player.result_updates
+                full_updates = getattr(player, "full_content_updates", 0)
                 with thread.window(args.paired_max_wait_fraction) as window:
                     crafted = (craft_mixed(server, player, label, args.mixed_shift_count, fabric_fixture=True)
                                if packet_only else craft_mixed(server, player, label, args.mixed_shift_count))
@@ -533,6 +619,7 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                     raise RuntimeError(f"Unexpected batching state: {batch_status}")
                 samples[arm] = {**window.result, **menu, **status, **batch_status, "crafts": crafted,
                                 "result_updates": player.result_updates - updates,
+                                "full_content_updates": getattr(player, "full_content_updates", 0) - full_updates,
                                 "smt_sibling_cpu_busy_percent": busy,
                                 "quality_pass": window.result["quality_pass"] and busy is not None
                                     and busy <= args.smt_sibling_max_busy_percent}
@@ -617,6 +704,8 @@ def measure(args) -> None:
     report.mkdir(parents=True)
     print(f"Results: {report}; console: {server.directory / 'console.log'}", flush=True)
     player = InventoryClient("RecipeBaseline", "127.0.0.1", server.port, packets, protocol_version=777)
+    if args.packet_only_batching:
+        player.enable_inventory_tracking(args.packets)
     try:
         dense_misses = args.dataset == "dense-pivot"
         four_slots = args.four_slot_craft or args.dataset == "same-slots" or args.table_craft

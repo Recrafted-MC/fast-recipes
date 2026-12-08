@@ -30,3 +30,4 @@ jobs:
       - run: python3 -m py_compile benchmarks/server_baseline.py benchmarks/crafting_parity.py scripts/run-release-study.py scripts/run-paired-lookup-study.py scripts/run-paired-crafting-study.py scripts/check-crossover-release.py scripts/smoke-server.py
       - run: python3 scripts/test-crossover-release.py
       - run: python3 scripts/test-paired-harness.py
+      - run: python3 scripts/test-inventory-client.py

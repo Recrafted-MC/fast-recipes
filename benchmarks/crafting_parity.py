@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from server_baseline import (
     InventoryClient, PacketIds, ServerProcess, Writer, await_client_fence, fill_crafting_slot,
-    write_fabric_fixture, craft_stack, check_remainders,
+    write_fabric_fixture, craft_stack, check_remainders, read_stack_prefix,
 )
 
 
@@ -46,17 +46,21 @@ class CraftingClient(InventoryClient):
     def _play_container_set_content(self, reader):
         self.record_fabric_event("receive_full_content")
         super()._play_container_set_content(reader)
+        if self.container_id == 0 and self.slot_stacks is not None:
+            self.partial_hotbar_count = self.slot_stacks.get(43, (None, None))[1]
         self.record_fabric_event("full_content_observed")
 
     def _play_container_set_slot(self, reader):
         if reader.varint() == self.container_id:
             state_id = reader.varint()
             slot = struct.unpack(">h", reader.take(2))[0]
-            count = reader.varint()
+            stack = read_stack_prefix(reader) if self.slot_stacks is not None else (None, reader.varint())
+            count = stack[1]
             if self.container_id == 0 and slot == 43:
                 self.partial_hotbar_count = count
             self.record_fabric_event("receive_slot", packet_state=state_id, slot=slot, count=count)
-            self._update_inventory(state_id, count if slot == 0 else None)
+            self._update_inventory(state_id, count if slot == 0 else None,
+                                   slots={slot: stack} if self.slot_stacks is not None else None)
 
     def close_inventory(self) -> None:
         self._send("play", "container_close", Writer().varint(self.container_id).bytes())
@@ -123,7 +127,7 @@ def install_overlap(world: Path, recrafted: bool) -> Path:
 
 def ordinary(server, player) -> None:
     fill_crafting_slot(server, player, 1, "oak_log", 1, 4)
-    updates = player.result_updates
+    updates = player.result_observations
     player.click(0, 0, 0)
     player.await_result(updates, 0)
     click_fence(player, "ordinary-pickup")
@@ -248,7 +252,7 @@ def inventory_remainders(server, player) -> None:
 def dynamic(server, player) -> None:
     fill_crafting_slot(server, player, 1, "leather_horse_armor", 1)
     fill_crafting_slot(server, player, 2, "red_dye", 1, 1)
-    updates = player.result_updates
+    updates = player.result_observations
     player.click(0, 0, 1)
     player.await_result(updates, 0)
     click_fence(player, "dynamic-take")
@@ -261,7 +265,7 @@ def dynamic(server, player) -> None:
 def book(server, player) -> None:
     player.open_crafting_table(server)
     fill_crafting_slot(server, player, 1, "bedrock", 1, 1)
-    updates = player.result_updates
+    updates = player.result_observations
     player.click(1, 0, 2)
     player.await_result(updates, 0)
     await_client_fence(server, player, "before-book")
@@ -270,13 +274,13 @@ def book(server, player) -> None:
     if not reply.startswith("Unlocked 1 "):
         raise RuntimeError(reply)
     player.wait_for(lambda _: player.book_updates > updates, 10, "receive the recipe book entry")
-    updates = player.result_updates
+    updates = player.result_observations
     player.place_recipe()
     player.await_result(updates, 2)
 
 
 def take_result(server, player, item: str, count: int) -> None:
-    updates = player.result_updates
+    updates = player.result_observations
     player.click(0, 0, 1)
     player.await_result(updates, 0)
     click_fence(player, f"take-{item}-{updates}")
@@ -287,7 +291,7 @@ def take_result(server, player, item: str, count: int) -> None:
 def shift_click_transition(server, player, material: str) -> None:
     fill_crafting_slot(server, player, 1, material, 2, 1)
     fill_crafting_slot(server, player, 2, "stick", 1, 3)
-    updates = player.result_updates
+    updates = player.result_observations
     player.click(0, 0, 1)
     player.await_result(updates, 1)
     click_fence(player, "staged-first-result")
@@ -342,11 +346,13 @@ def fabric_four_slot_body(server, player) -> None:
     if not server.rcon(f"clear {player.name} minecraft:command_block").startswith("Removed 1 "):
         raise RuntimeError("Excluded ingredient was consumed")
     updates = player.result_updates
+    full_updates = player.full_content_updates
     if craft_stack(server, player, four_slots=True, count=64, fabric_fixture=True) != 64:
         raise RuntimeError("Expected 64 custom ingredient crafts")
     await_client_fence(server, player, "fabric-four-slot")
     print(json.dumps({"fabric_four_slot": 64, "menu": player.container_id,
-                      "result_updates": player.result_updates - updates}), flush=True)
+                      "result_updates": player.result_updates - updates,
+                      "full_content_updates": player.full_content_updates - full_updates}), flush=True)
 
 
 def fabric_ingredient_reload(server, player, data: Path) -> None:
@@ -445,6 +451,8 @@ def main() -> None:
                     f"-Dfastrecipes.batchCrafting={str(args.batch_crafting).lower()}"]
     server = ServerProcess(install, session, "java", packets, loader="fabric", mods=mods, jvm_args=options)
     player = CraftingClient("RecipeParity", "127.0.0.1", server.port, packets, protocol_version=777)
+    if args.fabric_fixture or args.fabric_reload:
+        player.enable_inventory_tracking(args.packets)
     player.trace_fabric_swaps = args.trace_fabric_swaps
     player.trace_capacity = args.trace_capacity
     player.require_click_completion = args.require_click_completion

@@ -113,7 +113,7 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as out:
               print(f"BENCHMARK_CPU={cpu}", file=out)
           PY
-      - name: Production-mode parity with selected lookup
+      - name: Production-mode parity with exact staging acknowledgement
         shell: bash
         run: |
           set -euo pipefail
