@@ -255,3 +255,32 @@ A/A calibration. Recrafted supplementary only. No release promotion
 without reviewed evidence, startup configuration/default migration and
 artifact checks; decide stock and packet-only support independently if
 needed. No automatic default change.
+
+### Ordinary-cell interim decomposition (no new campaign)
+
+While 48101928563 is still running, both ordinary cells completed with
+64/64 accepted measured pairs. Neither window size passed the descriptive
++/-3% screen in either registry. Median absolute broad A/A effects fell
+from 14.27% to 8.44% (stock) and 12.65% to 10.53% (packet-only).
+Offline analysis of archives 16186946819 and 16187321436, using accepted
+pairs and medians of independent JVM medians, gives broad CPU per
+transaction (early warmup / late warmup / measured, ms): stock size 1
+134.54 / 65.89 / 53.09; stock size 4 134.67 / 61.03 / 48.73;
+packet-only size 1 101.63 / 55.16 / 49.54; packet-only size 4
+89.05 / 38.24 / 33.25. Both broad and menu CPU continue declining;
+this is evidence of incomplete stabilization, not proof of JIT causation.
+Median measured menu share is only 3.29-4.70% of broad CPU (pooled
+accepted arm observations within each cell/size). The residual broad
+minus menu CPU is approximate because the timing boundaries differ.
+Added offline decomposition to the summary script, with warmup phase
+medians, broad/menu/residual/wall/allocation paired effects, and explicit
+handling of invalid denominators. No changes to the running workflow or
+its screening decision. Reanalyze all retained archives after completion.
+
+Follow-up candidates (not yet a selected protocol): 64 warmup transactions
+per arm and eight/sixteen transactions per measurement window for ordinary;
+inspect later warmup/measurement drift and order effects. If longer warmup
+and aggregation are insufficient, isolate measured result-taking work or
+instrument packet handling separately, keeping whole-transaction CPU as
+primary non-regression endpoint. Do not select or launch the next matrix
+until the remaining mixed, remainder and table9 evidence is reviewed.
