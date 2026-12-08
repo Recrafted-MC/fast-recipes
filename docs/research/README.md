@@ -11,4 +11,5 @@ vanilla semantics and practical performance.
 | [R-003 Comparative audit](R-003-comparative-audit.md) | Initial source comparison, runtime comparisons pending |
 | [R-004 Baseline](R-004-baseline.md) | Two isolated runs, dedicated-server baselines and JFR diagnosis |
 | [R-005 Experiments](R-005-experiments.md) | Separate runtime experiment and counterbalanced timing pilot |
-| [R-006 Decision](R-006-decision.md) | Production promotion deferred pending broader correctness and ordinary-pack evidence |
+| [R-006 Decision](R-006-decision.md) | Hash16 qualified and published in alpha.3 |
+| [R-007 Batching qualification](R-007-batching.md) | Public stock functional pilot; no promotion |

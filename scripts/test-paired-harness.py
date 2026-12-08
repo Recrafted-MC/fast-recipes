@@ -29,6 +29,7 @@ class FakeServer:
         self.audit_count = 0
         self.current = None
         self.modes = {}
+        self.batching = False
         self.change = change
         self.bad_state = bad_state
 
@@ -46,8 +47,13 @@ class FakeServer:
             return self.current.copy()
         if command == "fastrecipes_menu_finish":
             return dict(menu_clicks=15, menu_cpu_ns=50, menu_allocated_bytes=100)
+        if parts[0] == "fastrecipes_batch_arm":
+            self.batching = parts[1] == "true"
+            return {"batching": self.batching}
+        if command == "fastrecipes_batch_status":
+            return {"batching": self.batching, "recomputations": self.batching}
         if command == "fastrecipes_arm_status":
-            return dict(self.current, lookup_calls=343)
+            return dict(self.current, lookup_calls=151 if self.batching else 343)
         if command == "fastrecipes_arm_audit":
             self.audit_count += 1
             return dict(production_lookup_absent=not self.bad_state,
@@ -64,7 +70,7 @@ class FakeServer:
 
 def craft_mixed(server, player, label, count):
     server.events.append(label)
-    player.result_updates += 1
+    player.result_updates += 1 if server.batching else 4
     return 8 + count
 
 
@@ -123,6 +129,19 @@ class HarnessTests(unittest.TestCase):
         self.run_transactions(FakeServer())
         state = json.loads((self.report / "arm-audit.json").read_text())["after_warmup"]
         self.assertTrue(all(not arm["lookup_present"] for arm in state["arms"]))
+
+    def test_batching_keeps_hash16_in_both_arms(self):
+        self.args.paired_batching = "on"
+        server = FakeServer()
+        self.run_transactions(server)
+        self.assertEqual(server.modes, {0: ("adaptive-hashed", 16), 1: ("adaptive-hashed", 16)})
+        self.assertFalse(server.batching)
+        rows = [json.loads(line) for line in (self.report / "windows.jsonl").read_text().splitlines()]
+        for row in rows:
+            self.assertFalse(row["baseline"]["batching"])
+            self.assertTrue(row["candidate"]["batching"])
+            self.assertLess(row["candidate"]["lookup_calls"], row["baseline"]["lookup_calls"])
+            self.assertLess(row["candidate"]["result_updates"], row["baseline"]["result_updates"])
 
     def test_changed_audit_fails_and_preserves_evidence(self):
         with self.assertRaisesRegex(RuntimeError, "changed or missing"):

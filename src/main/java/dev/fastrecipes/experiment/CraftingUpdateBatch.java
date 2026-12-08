@@ -27,6 +27,25 @@ public final class CraftingUpdateBatch {
     private static final boolean ENABLED = FastRecipesConfig.current().batchCrafting();
     private static final boolean FABRIC_INGREDIENTS = FabricLoader.getInstance().isModLoaded("fabric-recipe-api-v1");
     private static final ThreadLocal<Batch> ACTIVE = new ThreadLocal<>();
+    private static final boolean BENCHMARK = Boolean.getBoolean("fastrecipes.benchmarkBatching")
+            && FabricLoader.getInstance().isModLoaded("fast_recipes_lookup_probe");
+    private static boolean benchmarkEnabled;
+
+    private static boolean enabled() { return BENCHMARK ? benchmarkEnabled : ENABLED; }
+
+    /** Only the companion uses this, between completed transactions. */
+    public static boolean selectBenchmarkBatching(boolean enabled) {
+        if (!BENCHMARK || ENABLED || ACTIVE.get() != null)
+            throw new IllegalStateException("Invalid or active batching benchmark");
+        benchmarkEnabled = enabled;
+        return benchmarkEnabled;
+    }
+
+    public static String benchmarkBatchingStatus() {
+        if (!BENCHMARK || ACTIVE.get() != null)
+            throw new IllegalStateException("Invalid or active batching benchmark");
+        return "{\"batching\":" + benchmarkEnabled + ",\"recomputations\":" + batchRecomputations + "}";
+    }
 
     // The experiment only runs on the dedicated server thread.
     private static WeakReference<RecipeManager> checkedManager = new WeakReference<>(null);
@@ -35,7 +54,7 @@ public final class CraftingUpdateBatch {
     private CraftingUpdateBatch() {}
 
     public static void take(AbstractContainerMenu menu, Slot slot, Player player, ItemStack stack) {
-        if (!ENABLED) {
+        if (!enabled()) {
             slot.onTake(player, stack);
             return;
         }
@@ -66,7 +85,7 @@ public final class CraftingUpdateBatch {
     }
 
     public static boolean defer(AbstractContainerMenu menu, Container container) {
-        if (!ENABLED) {
+        if (!enabled()) {
             return false;
         }
         Batch batch = ACTIVE.get();
@@ -80,7 +99,7 @@ public final class CraftingUpdateBatch {
 
     public static void sendPreview(ServerGamePacketListenerImpl connection, Packet<?> packet,
                                    AbstractContainerMenu menu) {
-        Batch batch = ENABLED ? ACTIVE.get() : null;
+        Batch batch = enabled() ? ACTIVE.get() : null;
         // Mixed recipe sets still run every intermediate callback and advance vanilla state IDs.
         // Only the result-slot packet snapshot from this call site is coalesced.
         if (batch != null && !batch.recomputations && batch.menu == menu && batch.connection == connection

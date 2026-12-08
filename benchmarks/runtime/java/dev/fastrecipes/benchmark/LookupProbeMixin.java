@@ -103,6 +103,29 @@ abstract class LookupProbeMixin {
                                                 return 0;
                                             }
                                         })))));
+        getDispatcher().register(Commands.literal("fastrecipes_batch_arm")
+                .requires(source -> source.getEntity() == null)
+                .then(Commands.argument("enabled", com.mojang.brigadier.arguments.BoolArgumentType.bool())
+                        .executes(context -> {
+                            var source = context.getSource();
+                            var players = source.getServer().getPlayerList().getPlayers();
+                            if (players.size() != 1) throw new IllegalStateException("Expected one benchmark player");
+                            var menu = players.getFirst().containerMenu;
+                            if (!(menu instanceof InventoryMenu) || !menu.getCarried().isEmpty()
+                                    || menu.slots.stream().anyMatch(slot -> !slot.getItem().isEmpty()))
+                                throw new IllegalStateException("Batch switch requires empty inventory menu");
+                            boolean selected = dev.fastrecipes.experiment.CraftingUpdateBatch.selectBenchmarkBatching(
+                                    com.mojang.brigadier.arguments.BoolArgumentType.getBool(context, "enabled"));
+                            source.sendSuccess(() -> Component.literal("{\"batching\":" + selected + "}"), false);
+                            return 1;
+                        })));
+        getDispatcher().register(Commands.literal("fastrecipes_batch_status")
+                .requires(source -> source.getEntity() == null)
+                .executes(context -> {
+                    var status = dev.fastrecipes.experiment.CraftingUpdateBatch.benchmarkBatchingStatus();
+                    context.getSource().sendSuccess(() -> Component.literal(status), false);
+                    return 1;
+                }));
         getDispatcher().register(Commands.literal("fastrecipes_arm_status")
                 .requires(source -> source.getEntity() == null)
                 .executes(context -> {

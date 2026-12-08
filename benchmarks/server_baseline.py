@@ -456,6 +456,9 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
     """AB/BA real player transactions, one pair per scheduled window."""
     if args.warmup < 1:
         raise ValueError("Paired transactions require at least one warmup pair for the arm audit")
+    batching = getattr(args, "paired_batching", None)
+    baseline_mode = "adaptive-hashed" if batching else "off"
+    baseline_capacity = 16 if batching else 1
     audits = {}
     audit_path = report / "arm-audit.json"
     with (report / "windows.jsonl").open("x", encoding="utf-8", buffering=1) as output:
@@ -467,13 +470,16 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
             arms = (1, 0) if candidate_first else (0, 1)
             samples = {}
             for arm in arms:
-                mode = "off" if arm == 0 else args.paired_transactions
-                capacity = 1 if arm == 0 else args.cache_entries
+                mode = baseline_mode if arm == 0 else args.paired_transactions
+                capacity = baseline_capacity if arm == 0 else args.cache_entries
                 label = f"pair-{index}-arm-{arm}"
                 expected = {"arm": arm, "mode": mode, "capacity": capacity, "lookup_calls": 0}
                 actual = server.rcon_json(f"fastrecipes_select_arm {arm} {mode} {capacity}")
                 if actual != expected:
                     raise RuntimeError(f"Arm selection failed: expected {expected}; got {actual}")
+                enabled = batching == "on" and arm == 1
+                if batching and server.rcon_json(f"fastrecipes_batch_arm {str(enabled).lower()}") != {"batching": enabled}:
+                    raise RuntimeError("Batch arm selection failed")
                 server.rcon("fastrecipes_menu_start")
                 before = read_cpu_counters(sibling_cpus)
                 updates = player.result_updates
@@ -491,21 +497,31 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                         or any(status[key] != expected[key] for key in ("arm", "mode", "capacity"))
                         or status["lookup_calls"] <= 0 or player.result_updates <= updates):
                     raise RuntimeError(f"Invalid paired transaction: {crafted}, {menu}, {status}")
-                samples[arm] = {**window.result, **menu, **status, "crafts": crafted,
+                batch_status = server.rcon_json("fastrecipes_batch_status") if batching else {}
+                if batching and (batch_status.get("batching") is not enabled or (enabled and batch_status.get("recomputations") is not True)):
+                    raise RuntimeError(f"Unexpected batching state: {batch_status}")
+                samples[arm] = {**window.result, **menu, **status, **batch_status, "crafts": crafted,
                                 "result_updates": player.result_updates - updates,
                                 "smt_sibling_cpu_busy_percent": busy,
                                 "quality_pass": window.result["quality_pass"] and busy is not None
                                     and busy <= args.smt_sibling_max_busy_percent}
             a, b = samples[0], samples[1]
-            if a["lookup_calls"] != b["lookup_calls"]:
+            if batching == "on":
+                if not (b["lookup_calls"] < a["lookup_calls"] and b["result_updates"] < a["result_updates"]):
+                    raise RuntimeError(f"Expected recomputation and packet reductions: {a}, {b}")
+            elif batching == "off" and a["result_updates"] != b["result_updates"]:
+                raise RuntimeError("Identical batching arms sent different result update counts")
+            if batching != "on" and a["lookup_calls"] != b["lookup_calls"]:
                 raise RuntimeError(f"Lookup invocation count changed within pair {index}: {a['lookup_calls']} != {b['lookup_calls']}")
             output.write(json.dumps({"batch": index, "candidate_first": candidate_first,
                                      "baseline": a, "candidate": b,
                                      "quality_pass": a["quality_pass"] and b["quality_pass"]}) + "\n")
     # Confirm the last transaction also left an empty menu.
-    final = server.rcon_json("fastrecipes_select_arm 0 off 1")
-    if final != {"arm": 0, "mode": "off", "capacity": 1, "lookup_calls": 0}:
+    final = server.rcon_json(f"fastrecipes_select_arm 0 {baseline_mode} {baseline_capacity}")
+    if final != {"arm": 0, "mode": baseline_mode, "capacity": baseline_capacity, "lookup_calls": 0}:
         raise RuntimeError(f"Final empty-menu check failed: {final}")
+    if batching and server.rcon_json("fastrecipes_batch_arm false") != {"batching": False}:
+        raise RuntimeError("Could not reset benchmark batching")
     audits["after_measurement"] = server.rcon_json("fastrecipes_arm_audit")
     audit_path.write_text(json.dumps(audits, indent=2) + "\n")
     if set(audits) != {"after_warmup", "after_measurement"} or audits["after_warmup"] != audits["after_measurement"]:
@@ -514,8 +530,8 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
     if state.get("production_lookup_absent") is not True or len(state.get("arms", [])) != 2:
         raise RuntimeError(f"Invalid arm isolation audit: {state}")
     for arm, entry in enumerate(state["arms"]):
-        mode = "off" if arm == 0 else args.paired_transactions
-        expected = {"arm": arm, "mode": mode, "capacity": 1 if arm == 0 else args.cache_entries,
+        mode = baseline_mode if arm == 0 else args.paired_transactions
+        expected = {"arm": arm, "mode": mode, "capacity": baseline_capacity if arm == 0 else args.cache_entries,
                     "lookup_present": mode != "off", "hashed_storage": mode == "adaptive-hashed"}
         if any(entry.get(key) != value for key, value in expected.items()):
             raise RuntimeError(f"Arm isolation manifest mismatch: {entry}")
@@ -561,6 +577,7 @@ def measure(args) -> None:
                                      f"-Dfastrecipes.craftingCacheEntries={args.cache_entries}",
                                      f"-Dfastrecipes.benchmarkInterleave={str(args.paired_transactions is not None).lower()}",
                                      f"-Dfastrecipes.batchCrafting={str(args.batch_crafting).lower()}",
+                                     f"-Dfastrecipes.benchmarkBatching={str(args.paired_batching is not None).lower()}",
                                      f"-Dfastrecipes.measureSetup={str(args.heap_diagnostic or args.natural_gc).lower()}",
                                      *(["-Xlog:gc*:file=gc.log:time,uptimemillis,level,tags:filecount=0"] if args.cold_diagnostic or args.natural_gc else [])])
     report = HERE.parent / "results" / session
@@ -587,7 +604,7 @@ def measure(args) -> None:
                     "mixed_shift_count": args.mixed_shift_count,
                     "menu_probe": args.menu_probe, "recrafted_mixed": args.recrafted_mixed,
                     "isolated_transactions": args.isolated_transactions,
-                    "paired_transactions": args.paired_transactions,
+                    "paired_transactions": args.paired_transactions, "paired_batching": args.paired_batching,
                     "natural_gc": args.natural_gc,
                     "heap_key_exposure": args.heap_key_exposure,
                     "lab": lab.as_dict(), "heap_diagnostic": args.heap_diagnostic}
@@ -854,6 +871,7 @@ def main() -> None:
     parser.add_argument("--table-craft", action="store_true", help="use a 3×3 crafting table menu")
     parser.add_argument("--mixed-crafting", action="store_true", help="alternate ordinary clicks and shift-click runs")
     parser.add_argument("--paired-transactions", choices=("off", "adaptive-cache", "adaptive-hashed"), help="alternate production lookup arms inside one experimental server")
+    parser.add_argument("--paired-batching", choices=("off", "on"), help="compare batching with hash16 in both arms; off is A/A")
     parser.add_argument("--isolated-transactions", action="store_true", help="also time result-taking phases with staging outside")
     parser.add_argument("--menu-probe", action="store_true", help="measure menu-click CPU and allocation with the companion JAR")
     parser.add_argument("--recrafted-mixed", action="store_true", help="append eight packaged Recrafted copper-shears crafts per mixed window")
@@ -902,6 +920,8 @@ def main() -> None:
     if args.server_thread_cpu is not None and not ((args.lookup_probe and args.profile)
                                                    or args.paired_lookup_mode is not None):
         parser.error("--server-thread-cpu requires a profiled or paired lookup probe")
+    if args.paired_batching is not None and (args.paired_transactions != "adaptive-hashed" or args.cache_entries != 16 or args.batch_crafting):
+        parser.error("paired batching requires hash16 arms and startup batching off")
     if args.paired_transactions is not None and (args.lookup != "off" or not args.mixed_crafting
             or not args.separate_transaction_workers or args.transaction_quality_cpu is None or args.menu_probe
             or args.isolated_transactions or args.natural_gc or args.recrafted_mixed):
