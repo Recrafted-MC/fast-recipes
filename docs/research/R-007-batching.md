@@ -83,3 +83,16 @@ uses eight ordinary stock crafts and 64 custom-ingredient shift crafts;
 both arms hash16, exact equal lookup invocation counts and lower packet
 counts in treatment, with unchanged host and isolation checks. The short
 pilot remains functional only; no new performance or default claim.
+
+### Grid-swap diagnostic
+
+The first public pilot (47992283431) passed the heavy job, including 64-craft
+2x2/3x3 parity and the reload transition, but the other job timed out while
+staging the inventory grid with batching enabled. Both jobs use identical
+production parity recipe sets before dataset-specific crossover trials.
+The failure lacks click and packet traces for that scope; its cause remains
+unclassified. A separate diagnostic runs four fresh parity sessions per
+batching setting, records actual menu click entry/return snapshots and
+client slot/count/state chronology without adding per-swap fences or retries,
+and retains all outcomes. This is diagnostic-only, not a release gate or
+performance measurement; no production change or relaxed parity assertion.

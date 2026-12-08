@@ -19,6 +19,34 @@ class CraftingClient(InventoryClient):
     book_updates = 0
     display_id = None
     partial_hotbar_count = None
+    fabric_events = None
+
+    def record_fabric_event(self, event, **details):
+        events = self.fabric_events
+        if events is not None:
+            events.append({"event": event, "epoch_ns": time.time_ns(),
+                           "menu": self.container_id, "client_state": self.inventory_state,
+                           "result_count": self.result_count, "result_updates": self.result_updates,
+                           "inventory_updates": self.inventory_updates, **details})
+
+    def click(self, slot, button, action):
+        self.record_fabric_event("send_click", slot=slot, button=button, action=action)
+        super().click(slot, button, action)
+
+    def await_result(self, after, count=None):
+        self.record_fabric_event("await_result", after=after, expected=count)
+        super().await_result(after, count)
+        self.record_fabric_event("result_observed", after=after, expected=count)
+
+    def await_update(self, after):
+        self.record_fabric_event("await_update", after=after)
+        super().await_update(after)
+        self.record_fabric_event("update_observed", after=after)
+
+    def _play_container_set_content(self, reader):
+        self.record_fabric_event("receive_full_content")
+        super()._play_container_set_content(reader)
+        self.record_fabric_event("full_content_observed")
 
     def _play_container_set_slot(self, reader):
         if reader.varint() == self.container_id:
@@ -27,6 +55,7 @@ class CraftingClient(InventoryClient):
             count = reader.varint()
             if self.container_id == 0 and slot == 43:
                 self.partial_hotbar_count = count
+            self.record_fabric_event("receive_slot", packet_state=state_id, slot=slot, count=count)
             self._update_inventory(state_id, count if slot == 0 else None)
 
     def close_inventory(self) -> None:
@@ -268,6 +297,41 @@ def shift_click_transition(server, player, material: str) -> None:
 
 
 def fabric_four_slot(server, player) -> None:
+    if not getattr(player, "trace_fabric_swaps", False):
+        fabric_four_slot_body(server, player)
+        return
+    # Observe the original sequence without inserting per-swap fences or retries.
+    server.rcon("fastrecipes_click_trace_start")
+    player.fabric_events = []
+    failure = None
+    try:
+        fabric_four_slot_body(server, player)
+    except BaseException as error:
+        failure = repr(error)
+        raise
+    finally:
+        player.record_fabric_event("fixture_end", failure=failure)
+        events = player.fabric_events
+        player.fabric_events = None
+        for event in events:
+            print(json.dumps({"fabric_trace": event}), flush=True)
+        try:
+            snapshot = server.rcon_json("fastrecipes_click_snapshot")
+            print(json.dumps({"fabric_server_snapshot": snapshot, "failure": failure}), flush=True)
+        except Exception as error:
+            print(json.dumps({"fabric_snapshot_error": repr(error)}), flush=True)
+            if failure is None:
+                raise
+        finally:
+            try:
+                print(json.dumps({"fabric_click_finish": server.rcon_json("fastrecipes_click_trace_finish")}), flush=True)
+            except Exception as error:
+                print(json.dumps({"fabric_trace_finish_error": repr(error)}), flush=True)
+                if failure is None:
+                    raise
+
+
+def fabric_four_slot_body(server, player) -> None:
     # Reject a subtracted item, then exercise the same recipe with all valid inputs.
     slots = player.four_slot_grid()
     for slot in slots[:-1]:
@@ -344,6 +408,8 @@ def main() -> None:
     parser.add_argument("--capacity-only", action="store_true", help="run ordinary and capacity checks only in a fresh server")
     parser.add_argument("--recrafted", action="store_true", help="exercise Recrafted predicates and serializer")
     parser.add_argument("--batch-crafting", action="store_true")
+    parser.add_argument("--trace-fabric-swaps", action="store_true",
+                        help="retain server click trace and client packet chronology for public Fabric fixture")
     parser.add_argument("--fabric-fixture", action="store_true",
                         help="load and exercise a public Fabric custom ingredient from startup")
     parser.add_argument("--fabric-reload", action="store_true",
@@ -360,6 +426,8 @@ def main() -> None:
     if args.observe_only and args.require_click_completion:
         parser.error("observation-only and required completion are mutually exclusive")
     args.require_click_completion = not args.observe_only
+    if args.trace_fabric_swaps and not (args.fabric_fixture or args.fabric_reload):
+        parser.error("--trace-fabric-swaps requires a public Fabric fixture")
     if args.fabric_fixture and (args.fabric_reload or args.recrafted or args.capacity_only):
         parser.error("--fabric-fixture requires full standalone parity without reload fixture")
     if args.fabric_reload and (not args.batch_crafting or args.recrafted):
@@ -377,6 +445,7 @@ def main() -> None:
                     f"-Dfastrecipes.batchCrafting={str(args.batch_crafting).lower()}"]
     server = ServerProcess(install, session, "java", packets, loader="fabric", mods=mods, jvm_args=options)
     player = CraftingClient("RecipeParity", "127.0.0.1", server.port, packets, protocol_version=777)
+    player.trace_fabric_swaps = args.trace_fabric_swaps
     player.trace_capacity = args.trace_capacity
     player.require_click_completion = args.require_click_completion
     print(f"Console: {server.directory / 'console.log'}", flush=True)

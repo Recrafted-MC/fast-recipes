@@ -153,6 +153,22 @@ abstract class LookupProbeMixin {
                             context.getSource().sendSuccess(() -> Component.literal(result), false);
                             return 1;
                         })));
+        getDispatcher().register(Commands.literal("fastrecipes_click_snapshot")
+                .requires(source -> source.getEntity() == null)
+                .executes(context -> {
+                    var source = context.getSource();
+                    var players = source.getServer().getPlayerList().getPlayers();
+                    if (players.size() != 1) throw new IllegalStateException("Expected one diagnostic player");
+                    var menu = players.getFirst().containerMenu;
+                    var snapshot = new com.google.gson.JsonObject();
+                    snapshot.addProperty("menu", menu.getClass().getSimpleName());
+                    snapshot.addProperty("state_id", menu.getStateId());
+                    snapshot.addProperty("result_count", menu.getSlot(0).getItem().getCount());
+                    snapshot.addProperty("slots", ClickTrace.snapshot(menu));
+                    snapshot.add("clicks", com.google.gson.JsonParser.parseString(ClickTrace.status("snapshot")));
+                    source.sendSuccess(() -> Component.literal(snapshot.toString()), false);
+                    return 1;
+                }));
         getDispatcher().register(Commands.literal("fastrecipes_click_trace_finish")
                 .requires(source -> source.getEntity() == null)
                 .executes(context -> {

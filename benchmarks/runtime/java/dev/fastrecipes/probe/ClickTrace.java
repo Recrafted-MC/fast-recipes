@@ -17,7 +17,7 @@ public final class ClickTrace {
         ACTIVE.set(new ClickTrace());
     }
 
-    private static String snapshot(AbstractContainerMenu menu) {
+    public static String snapshot(AbstractContainerMenu menu) {
         var out = new StringBuilder("state=").append(menu.getStateId())
                 .append(" carried=").append(menu.getCarried()).append(" slots=[");
         for (int i = 0; i < menu.slots.size(); i++) {
