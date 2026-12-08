@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
-          repository: qwasdf-1/mc-tooling
+          repository: Recrafted-MC/mc-tooling
           token: ${{ secrets.MC_TOOLING_TOKEN }}
           ref: b8f6dac58bfc32b828037e302e8ff5a96e09bcdb
           path: mc-tooling
