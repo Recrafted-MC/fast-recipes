@@ -24,7 +24,7 @@ class FakeThread:
 class FakeServer:
     pid = 1
 
-    def __init__(self, change=False, bad_state=False):
+    def __init__(self, change=False, bad_state=False, packet_only=False, wrong_lookup_count=False):
         self.events = []
         self.audit_count = 0
         self.current = None
@@ -32,6 +32,8 @@ class FakeServer:
         self.batching = False
         self.change = change
         self.bad_state = bad_state
+        self.packet_only = packet_only
+        self.wrong_lookup_count = wrong_lookup_count
 
     def rcon(self, command):
         self.events.append(command)
@@ -51,9 +53,9 @@ class FakeServer:
             self.batching = parts[1] == "true"
             return {"batching": self.batching}
         if command == "fastrecipes_batch_status":
-            return {"batching": self.batching, "recomputations": self.batching}
+            return {"batching": self.batching, "recomputations": self.batching and not self.packet_only}
         if command == "fastrecipes_arm_status":
-            return dict(self.current, lookup_calls=151 if self.batching else 343)
+            return dict(self.current, lookup_calls=151 if self.batching and (not self.packet_only or self.wrong_lookup_count) else 343)
         if command == "fastrecipes_arm_audit":
             self.audit_count += 1
             return dict(production_lookup_absent=not self.bad_state,
@@ -68,7 +70,9 @@ class FakeServer:
         raise AssertionError(command)
 
 
-def craft_mixed(server, player, label, count):
+def craft_mixed(server, player, label, count, *, fabric_fixture=False):
+    if fabric_fixture != server.packet_only:
+        raise AssertionError("Wrong workload")
     server.events.append(label)
     player.result_updates += 1 if server.batching else 4
     return 8 + count
@@ -142,6 +146,22 @@ class HarnessTests(unittest.TestCase):
             self.assertTrue(row["candidate"]["batching"])
             self.assertLess(row["candidate"]["lookup_calls"], row["baseline"]["lookup_calls"])
             self.assertLess(row["candidate"]["result_updates"], row["baseline"]["result_updates"])
+
+    def test_packet_only_requires_same_lookup_count_and_reduced_packets(self):
+        self.args.paired_batching = "on"
+        self.args.packet_only_batching = True
+        self.run_transactions(FakeServer(packet_only=True))
+        rows = [json.loads(line) for line in (self.report / "windows.jsonl").read_text().splitlines()]
+        for row in rows:
+            self.assertEqual(row["baseline"]["lookup_calls"], row["candidate"]["lookup_calls"])
+            self.assertLess(row["candidate"]["result_updates"], row["baseline"]["result_updates"])
+            self.assertFalse(row["candidate"]["recomputations"])
+
+    def test_packet_only_rejects_lookup_reduction(self):
+        self.args.paired_batching = "on"
+        self.args.packet_only_batching = True
+        with self.assertRaisesRegex(RuntimeError, "Unexpected batching lookup/packet counts"):
+            self.run_transactions(FakeServer(packet_only=True, wrong_lookup_count=True))
 
     def test_changed_audit_fails_and_preserves_evidence(self):
         with self.assertRaisesRegex(RuntimeError, "changed or missing"):

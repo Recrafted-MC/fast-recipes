@@ -69,3 +69,17 @@ requiring all of them to be supported user-facing configurations.
 No removal or migration in this pilot. Focused follow-up only if a
 concrete workload (cold/unique, churn, dense pivot, memory or
 compatibility) motivates an alternative.
+
+## Public packet-only pilot
+
+Stock functional pilot passed on both datasets in run 47966678592, attempt 2.
+The next standalone pilot uses the pinned public Fabric API 0.165.0+26.3
+and an ordinary shapeless recipe containing four fabric:difference
+ingredients (structure block accepted, command block excluded). No
+Recrafted dependency. Production parity checks positive/negative inputs,
+sustained 64-craft shift-click in 2x2 and 3x3 menus, 3x3 bottle remainders,
+and transition from stock to packet-only after reload. The crossover
+uses eight ordinary stock crafts and 64 custom-ingredient shift crafts;
+both arms hash16, exact equal lookup invocation counts and lower packet
+counts in treatment, with unchanged host and isolation checks. The short
+pilot remains functional only; no new performance or default claim.

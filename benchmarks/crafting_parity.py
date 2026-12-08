@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from server_baseline import (
     InventoryClient, PacketIds, ServerProcess, Writer, await_client_fence, fill_crafting_slot,
+    write_fabric_fixture, craft_stack, check_remainders,
 )
 
 
@@ -266,6 +267,24 @@ def shift_click_transition(server, player, material: str) -> None:
     take_result(server, player, "minecraft:emerald", 1)
 
 
+def fabric_four_slot(server, player) -> None:
+    # Reject a subtracted item, then exercise the same recipe with all valid inputs.
+    slots = player.four_slot_grid()
+    for slot in slots[:-1]:
+        fill_crafting_slot(server, player, slot, "structure_block", 1, 0)
+    fill_crafting_slot(server, player, slots[-1], "command_block", 1, 0)
+    fill_crafting_slot(server, player, slots[-1], "structure_block", 1, 1)
+    take_result(server, player, "minecraft:emerald", 1)
+    if not server.rcon(f"clear {player.name} minecraft:command_block").startswith("Removed 1 "):
+        raise RuntimeError("Excluded ingredient was consumed")
+    updates = player.result_updates
+    if craft_stack(server, player, four_slots=True, count=64, fabric_fixture=True) != 64:
+        raise RuntimeError("Expected 64 custom ingredient crafts")
+    await_client_fence(server, player, "fabric-four-slot")
+    print(json.dumps({"fabric_four_slot": 64, "menu": player.container_id,
+                      "result_updates": player.result_updates - updates}), flush=True)
+
+
 def fabric_ingredient_reload(server, player, data: Path) -> None:
     # The recipe still uses the stock ShapelessRecipe class after reload.
     take_result(server, player, "minecraft:diamond", 2)
@@ -276,6 +295,7 @@ def fabric_ingredient_reload(server, player, data: Path) -> None:
                          "subtracted": "minecraft:structure_block"}],
         "result": {"id": "minecraft:gold_ingot", "count": 3},
     }))
+    write_fabric_fixture(data)
     start = len(server.lines)
     server.rcon("reload")
     server.wait_for_log(r"Loaded \d+ advancements", 45, start=start)
@@ -283,6 +303,8 @@ def fabric_ingredient_reload(server, player, data: Path) -> None:
     take_result(server, player, "minecraft:gold_ingot", 3)
     server.wait_for_log("Fast Recipes crafting packet batching experiment initialized", 5,
                         start=start)
+    fabric_four_slot(server, player)
+    check_remainders(server, player)
     print("Passed switch to packet-only batching after Fabric ingredient reload", flush=True)
 
 
@@ -322,6 +344,8 @@ def main() -> None:
     parser.add_argument("--capacity-only", action="store_true", help="run ordinary and capacity checks only in a fresh server")
     parser.add_argument("--recrafted", action="store_true", help="exercise Recrafted predicates and serializer")
     parser.add_argument("--batch-crafting", action="store_true")
+    parser.add_argument("--fabric-fixture", action="store_true",
+                        help="load and exercise a public Fabric custom ingredient from startup")
     parser.add_argument("--fabric-reload", action="store_true",
                         help="load a custom Fabric ingredient into a stock recipe after the batching check")
     parser.add_argument("--cache-entries", type=int, choices=range(1, 17), default=1)
@@ -336,6 +360,8 @@ def main() -> None:
     if args.observe_only and args.require_click_completion:
         parser.error("observation-only and required completion are mutually exclusive")
     args.require_click_completion = not args.observe_only
+    if args.fabric_fixture and (args.fabric_reload or args.recrafted or args.capacity_only):
+        parser.error("--fabric-fixture requires full standalone parity without reload fixture")
     if args.fabric_reload and (not args.batch_crafting or args.recrafted):
         parser.error("--fabric-reload requires --batch-crafting on a Fabric API stack without Recrafted")
     session = f"crafting-parity-{uuid4().hex[:10]}"
@@ -356,6 +382,8 @@ def main() -> None:
     print(f"Console: {server.directory / 'console.log'}", flush=True)
     try:
         data = install_overlap(server.world, args.recrafted)
+        if args.fabric_fixture:
+            write_fabric_fixture(data)
         server.start()
         if args.use_config_defaults:
             server.wait_for_log(f"Fast Recipes effective configuration: lookup={args.lookup} cache_entries={args.cache_entries} ", 5)
@@ -369,14 +397,20 @@ def main() -> None:
         for check in checks:
             check(server, player)
             print(f"Passed {check.__name__}", flush=True)
+        if args.fabric_fixture:
+            fabric_four_slot(server, player)
         if not args.capacity_only:
             shift_click_transition(server, player, "barrier" if args.recrafted else "bedrock")
             print("Passed shift-click recipe transition", flush=True)
             book(server, player)
             print("Passed book", flush=True)
+        if args.fabric_fixture:
+            take_result(server, player, "minecraft:diamond", 2)
+            fabric_four_slot(server, player)
+            check_remainders(server, player)
         player.assert_connected()
         if args.batch_crafting:
-            kind = "packet batching" if args.recrafted else "update"
+            kind = "packet batching" if args.recrafted or args.fabric_fixture else "update"
             server.wait_for_log(f"Fast Recipes crafting {kind} experiment initialized", 5)
         if args.fabric_reload:
             fabric_ingredient_reload(server, player, data)

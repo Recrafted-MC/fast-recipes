@@ -142,6 +142,30 @@ def install_heavy_pack(world: Path, dataset: str) -> str:
     return digest.hexdigest()
 
 
+def write_fabric_fixture(recipes: Path) -> str:
+    """One stock shapeless recipe containing a public Fabric custom ingredient."""
+    ingredient = {"fabric:type": "fabric:difference",
+                  "base": ["minecraft:structure_block", "minecraft:command_block"],
+                  "subtracted": "minecraft:command_block"}
+    payload = json.dumps({
+        "type": "minecraft:crafting_shapeless",
+        "ingredients": [ingredient] * 4,
+        "result": {"id": "minecraft:emerald", "count": 1},
+    }, sort_keys=True)
+    (recipes / "fabric_four_slot.json").write_text(payload, encoding="utf-8")
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def install_fabric_fixture(world: Path) -> str:
+    pack = world / "datapacks" / "fast-recipes-fabric-fixture"
+    recipes = pack / "data" / "fast_recipes_probe" / "recipe"
+    recipes.mkdir(parents=True)
+    meta = json.dumps({"pack": {"description": "Fast Recipes public Fabric ingredient fixture",
+                                "min_format": [121, 0], "max_format": [121, 0]}})
+    (pack / "pack.mcmeta").write_text(meta, encoding="utf-8")
+    return write_fabric_fixture(recipes)
+
+
 def fill_crafting_slot(server: ServerProcess, player: InventoryClient, slot: int,
                        item: str, count: int, expected_result: int | None = None) -> None:
     updates = player.inventory_updates
@@ -155,12 +179,16 @@ def fill_crafting_slot(server: ServerProcess, player: InventoryClient, slot: int
 
 
 def craft_stack(server: ServerProcess, player: InventoryClient, four_slots: bool,
-                count: int = INPUT_COUNT) -> int:
+                count: int = INPUT_COUNT, *, fabric_fixture: bool = False) -> int:
     """Fill the 2×2 grid through vanilla inventory clicks and shift-click the output."""
     slots, ingredient, result, per_craft = (
         (player.four_slot_grid(), "oak_planks", "crafting_table", 1)
         if four_slots else ((1,), "oak_log", "oak_planks", 4)
     )
+    if fabric_fixture:
+        if not four_slots:
+            raise ValueError("Fabric fixture requires four slots")
+        ingredient, result, per_craft = "structure_block", "emerald", 1
     for slot in slots:
         fill_crafting_slot(server, player, slot, ingredient, count, per_craft if slot == slots[-1] else None)
     updates = player.result_updates
@@ -175,7 +203,8 @@ def craft_stack(server: ServerProcess, player: InventoryClient, four_slots: bool
     return count
 
 
-def craft_mixed(server: ServerProcess, player: InventoryClient, batch: int, shift_count: int = 4) -> int:
+def craft_mixed(server: ServerProcess, player: InventoryClient, batch: int, shift_count: int = 4,
+                *, fabric_fixture: bool = False) -> int:
     """Take eight single results, then shift-click four results from a different recipe."""
     fill_crafting_slot(server, player, 1, "oak_log", 8, 4)
     for remaining in range(7, -1, -1):
@@ -189,7 +218,7 @@ def craft_mixed(server: ServerProcess, player: InventoryClient, batch: int, shif
     reply = server.rcon(f"clear {player.name} minecraft:oak_planks")
     if not reply.startswith("Removed 32 "):
         raise RuntimeError(f"Unexpected ordinary crafting output: {reply}")
-    return 8 + craft_stack(server, player, four_slots=True, count=shift_count)
+    return 8 + craft_stack(server, player, four_slots=True, count=shift_count, fabric_fixture=fabric_fixture)
 
 
 def craft_mixed_isolated(server, player, batch, shift_count, thread, wait_limit):
@@ -457,6 +486,7 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
     if args.warmup < 1:
         raise ValueError("Paired transactions require at least one warmup pair for the arm audit")
     batching = getattr(args, "paired_batching", None)
+    packet_only = getattr(args, "packet_only_batching", False)
     baseline_mode = "adaptive-hashed" if batching else "off"
     baseline_capacity = 16 if batching else 1
     audits = {}
@@ -484,7 +514,8 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                 before = read_cpu_counters(sibling_cpus)
                 updates = player.result_updates
                 with thread.window(args.paired_max_wait_fraction) as window:
-                    crafted = craft_mixed(server, player, label, args.mixed_shift_count)
+                    crafted = (craft_mixed(server, player, label, args.mixed_shift_count, fabric_fixture=True)
+                               if packet_only else craft_mixed(server, player, label, args.mixed_shift_count))
                 try:
                     busy = max(cpu_busy_percent(before, read_cpu_counters(sibling_cpus)).values())
                 except ValueError:
@@ -498,7 +529,7 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                         or status["lookup_calls"] <= 0 or player.result_updates <= updates):
                     raise RuntimeError(f"Invalid paired transaction: {crafted}, {menu}, {status}")
                 batch_status = server.rcon_json("fastrecipes_batch_status") if batching else {}
-                if batching and (batch_status.get("batching") is not enabled or (enabled and batch_status.get("recomputations") is not True)):
+                if batching and (batch_status.get("batching") is not enabled or (enabled and batch_status.get("recomputations") is not (not packet_only))):
                     raise RuntimeError(f"Unexpected batching state: {batch_status}")
                 samples[arm] = {**window.result, **menu, **status, **batch_status, "crafts": crafted,
                                 "result_updates": player.result_updates - updates,
@@ -507,8 +538,10 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                                     and busy <= args.smt_sibling_max_busy_percent}
             a, b = samples[0], samples[1]
             if batching == "on":
-                if not (b["lookup_calls"] < a["lookup_calls"] and b["result_updates"] < a["result_updates"]):
-                    raise RuntimeError(f"Expected recomputation and packet reductions: {a}, {b}")
+                lookup_ok = (b["lookup_calls"] == a["lookup_calls"] if packet_only
+                             else b["lookup_calls"] < a["lookup_calls"])
+                if not (lookup_ok and b["result_updates"] < a["result_updates"]):
+                    raise RuntimeError(f"Unexpected batching lookup/packet counts (packet_only={packet_only}): {a}, {b}")
             elif batching == "off" and a["result_updates"] != b["result_updates"]:
                 raise RuntimeError("Identical batching arms sent different result update counts")
             if batching != "on" and a["lookup_calls"] != b["lookup_calls"]:
@@ -588,6 +621,7 @@ def measure(args) -> None:
         dense_misses = args.dataset == "dense-pivot"
         four_slots = args.four_slot_craft or args.dataset == "same-slots" or args.table_craft
         pack_hash = install_heavy_pack(server.world, args.dataset) if args.dataset != "vanilla" else None
+        fabric_hash = install_fabric_fixture(server.world) if args.packet_only_batching else None
         craft = "invalid_grid" if dense_misses else "crafting_table" if four_slots else "oak_planks"
         if args.mixed_crafting:
             craft = "mixed_pickup_and_shift_click"
@@ -595,6 +629,7 @@ def measure(args) -> None:
             craft = "server_recipe_manager_probe"
         metadata = {"dataset": args.dataset, "craft": craft,
                     "additional_recipes": HEAVY_COUNT if pack_hash else 0,
+                    "fabric_fixture_recipe_sha256": fabric_hash, "packet_only_batching": args.packet_only_batching,
                     "datapack_sha256": pack_hash, "jar_sha256": hashlib.sha256(args.mod.read_bytes()).hexdigest(),
                     "trials": args.trials, "warmup": args.warmup, "mc_lab": lab_version, "host": snapshot_host(),
                     "extra_mods": {jar.name: hashlib.sha256(jar.read_bytes()).hexdigest() for jar in args.extra_mod},
@@ -669,6 +704,8 @@ def measure(args) -> None:
                 f"Unlocked 1 recipe(s) for {player.name}", "No new recipes were learned",
             ):
                 raise RuntimeError(f"The heavy dataset did not load: {enabled}; {reply}")
+        if fabric_hash and "file/fast-recipes-fabric-fixture" not in server.rcon("datapack list enabled"):
+            raise RuntimeError("Public Fabric ingredient pack did not load")
         if args.table_craft:
             player.open_crafting_table(server)
         if args.check_remainders:
@@ -872,6 +909,8 @@ def main() -> None:
     parser.add_argument("--mixed-crafting", action="store_true", help="alternate ordinary clicks and shift-click runs")
     parser.add_argument("--paired-transactions", choices=("off", "adaptive-cache", "adaptive-hashed"), help="alternate production lookup arms inside one experimental server")
     parser.add_argument("--paired-batching", choices=("off", "on"), help="compare batching with hash16 in both arms; off is A/A")
+    parser.add_argument("--packet-only-batching", action="store_true",
+                        help="install and exercise a public Fabric custom ingredient in paired batching")
     parser.add_argument("--isolated-transactions", action="store_true", help="also time result-taking phases with staging outside")
     parser.add_argument("--menu-probe", action="store_true", help="measure menu-click CPU and allocation with the companion JAR")
     parser.add_argument("--recrafted-mixed", action="store_true", help="append eight packaged Recrafted copper-shears crafts per mixed window")
@@ -920,6 +959,8 @@ def main() -> None:
     if args.server_thread_cpu is not None and not ((args.lookup_probe and args.profile)
                                                    or args.paired_lookup_mode is not None):
         parser.error("--server-thread-cpu requires a profiled or paired lookup probe")
+    if args.packet_only_batching and args.paired_batching is None:
+        parser.error("--packet-only-batching requires --paired-batching")
     if args.paired_batching is not None and (args.paired_transactions != "adaptive-hashed" or args.cache_entries != 16 or args.batch_crafting):
         parser.error("paired batching requires hash16 arms and startup batching off")
     if args.paired_transactions is not None and (args.lookup != "off" or not args.mixed_crafting
