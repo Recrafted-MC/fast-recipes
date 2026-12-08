@@ -58,8 +58,7 @@ server-thread CPU for the verified 72-craft transaction workload by
 registry. Crafting-menu CPU fell 71.73% and 91.58%, and menu allocation
 fell approximately 28%. See [the confirmation campaign](https://github.com/qwasdf-1/fast-recipes/actions/runs/47906636631).
 These are warmed crafting-workload results, not whole-server MSPT or
-independent-launch speedups. Native Recrafted performance has not been
-quantified. Results vary by workload.
+independent-launch speedups. Results vary by workload.
 
 ## Build and verify
 
