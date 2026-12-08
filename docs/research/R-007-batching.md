@@ -201,3 +201,57 @@ separately; the 50% direct-packet threshold applies only to table9 in
 this screen. Ordinary counts must remain equal; packet-only lookup
 counts must remain equal. Do not infer calibrated CPU qualification
 from this functional pilot. No production or default changes.
+
+### Expanded uninstrumented screen and calibration plan
+
+Run 48095087969 passed 24/24 JVMs, 95/96 measured pairs (48/48 A/B),
+24 stable isolation audits; one stock table9 A/A pair exceeded the SMT
+limit. Per-transaction lookup and direct result-packet counts (off/on):
+ordinary 34/34 and 18/18; remainder stock 144/88, packet-only 144/144,
+packets 136/80; table9 stock 650/138, packet-only 650/650, packets 585/73.
+Stock menu allocation medians: remainder -25.56%, table9 -47.55%.
+Stock table9 menu CPU -43.48%, whole transaction +6.16%; ordinary
+packet-only whole transaction +3.35%. Four of six short A/A cell medians
+outside +/-3%. Functional gates passed; CPU non-regression not qualified.
+
+Stage 1: aggregation pilot on built-in recipes, four workloads (ordinary,
+mixed, remainders, table9) by two registry conditions. A/A hash16, batching
+off. Compare one versus four complete transactions per window in fresh
+JVMs, both initial orders per size, four JVMs per cell (32 total). Equal
+16 warmup transactions per arm, eight scheduled measured pairs per JVM.
+Use hardened inventory tracking even for stock mixed. No tracing; one
+CPU/menu window per arm, preserve per-unit output/remainder checks,
+exact aggregate craft/click counts and A/A lookup/packet equality,
+unique per-unit markers, arm isolation, existing quality thresholds.
+Report all rows and independent JVM/order summaries; require >=3 accepted
+pairs per order per JVM to interpret a size. Compare order medians,
+absolute paired effects and broad CPU/window duration; descriptive +/-3%
+screen only (two independent JVMs per size cannot qualify a CI). Prefer
+the smallest stable size per workload if both registry conditions agree;
+if neither qualifies, adjust warmup/window length or investigate order
+bias before confirmation. No post-hoc exclusion of valid slow samples.
+
+Stage 2: predeclare independent confirmatory A/A and A/B with selected
+window lengths, equal warmup exposure, matched registry/dataset/fixture
+and artifact hashes, balanced initial order, fixed selection of first
+quality-passing pairs per order, independent JVM block medians and >=90%
+paired intervals using mc-lab. Start from R-006's 12 JVMs per phase,
+32 scheduled / 16 selected pairs (8 per order); size and resource plan
+must be fixed before launching treatment. Include built-in and synthetic
+heavy mixed and ordinary, plus remainder and table9 coverage. Require A/A
+interval entirely inside +/-3% and both order medians within +/-3%;
+A/B upper endpoint <=+3% and both order medians <=+3% for broad server
+thread CPU, no required CPU gain for packet-only. Retain functional
+operation/packet gates and report menu CPU, allocation and full snapshots.
+If a cell fails calibration, do not interpret its treatment as qualified;
+if a valid treatment fails, investigate rather than weakening the gate.
+
+Stage 3: pin compatible Lithium version and SHA, exercise production
+hash16 batching off/on, ordinary, remainders, sustained four/nine-slot,
+custom ingredient and reload cases; verify actual path/operation counts
+and incremental CPU non-regression against Lithium + hash16 baseline.
+Any changed execution path requires explicit classification and a matched
+A/A calibration. Recrafted supplementary only. No release promotion
+without reviewed evidence, startup configuration/default migration and
+artifact checks; decide stock and packet-only support independently if
+needed. No automatic default change.

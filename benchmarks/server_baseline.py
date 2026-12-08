@@ -682,7 +682,11 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
     batching = getattr(args, "paired_batching", None)
     packet_only = getattr(args, "packet_only_batching", False)
     workload = getattr(args, "paired_workload", "mixed")
-    expected_crafts, expected_clicks = paired_workload_shape(workload, args.mixed_shift_count)
+    repetitions = getattr(args, "paired_window_transactions", 1)
+    if repetitions < 1:
+        raise ValueError("Paired window requires positive transaction count")
+    unit_crafts, unit_clicks = paired_workload_shape(workload, args.mixed_shift_count)
+    expected_crafts, expected_clicks = unit_crafts * repetitions, unit_clicks * repetitions
     baseline_mode = "adaptive-hashed" if batching else "off"
     baseline_capacity = 16 if batching else 1
     audits = {}
@@ -712,7 +716,13 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                 full_updates = getattr(player, "full_content_updates", 0)
                 with thread.window(args.paired_max_wait_fraction) as window:
                     runner = trace_paired_workload if getattr(args, "trace_workload", False) else run_paired_workload
-                    crafted = runner(server, player, label, workload, args.mixed_shift_count, packet_only)
+                    crafted = 0
+                    for repetition in range(repetitions):
+                        unit_label = label if repetitions == 1 else f"{label}-tx-{repetition}"
+                        completed = runner(server, player, unit_label, workload, args.mixed_shift_count, packet_only)
+                        if completed != unit_crafts:
+                            raise RuntimeError(f"Unexpected transaction craft count: {unit_label}: {completed}")
+                        crafted += completed
                 try:
                     busy = max(cpu_busy_percent(before, read_cpu_counters(sibling_cpus)).values())
                 except ValueError:
@@ -728,7 +738,7 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                 batch_status = server.rcon_json("fastrecipes_batch_status") if batching else {}
                 if batching and (batch_status.get("batching") is not enabled or (enabled and workload != "ordinary" and batch_status.get("recomputations") is not (not packet_only))):
                     raise RuntimeError(f"Unexpected batching state: {batch_status}")
-                samples[arm] = {**window.result, **menu, **status, **batch_status, "crafts": crafted,
+                samples[arm] = {**window.result, **menu, **status, **batch_status, "crafts": crafted, "transactions": repetitions,
                                 "result_updates": player.result_updates - updates,
                                 "full_content_updates": getattr(player, "full_content_updates", 0) - full_updates,
                                 "smt_sibling_cpu_busy_percent": busy,
@@ -820,7 +830,7 @@ def measure(args) -> None:
     report.mkdir(parents=True)
     print(f"Results: {report}; console: {server.directory / 'console.log'}", flush=True)
     player = InventoryClient("RecipeBaseline", "127.0.0.1", server.port, packets, protocol_version=777)
-    if args.packet_only_batching or args.paired_workload != "mixed":
+    if args.packet_only_batching or args.paired_workload != "mixed" or args.paired_inventory_tracking:
         player.enable_inventory_tracking(args.packets)
     try:
         dense_misses = args.dataset == "dense-pivot"
@@ -848,6 +858,8 @@ def measure(args) -> None:
                     "isolated_transactions": args.isolated_transactions,
                     "paired_transactions": args.paired_transactions, "paired_batching": args.paired_batching,
                     "paired_workload": args.paired_workload, "trace_workload": args.trace_workload,
+                    "paired_window_transactions": args.paired_window_transactions,
+                    "paired_inventory_tracking": args.paired_inventory_tracking,
                     "natural_gc": args.natural_gc,
                     "heap_key_exposure": args.heap_key_exposure,
                     "lab": lab.as_dict(), "heap_diagnostic": args.heap_diagnostic}
@@ -1117,6 +1129,10 @@ def main() -> None:
     parser.add_argument("--mixed-crafting", action="store_true", help="alternate ordinary clicks and shift-click runs")
     parser.add_argument("--paired-transactions", choices=("off", "adaptive-cache", "adaptive-hashed"), help="alternate production lookup arms inside one experimental server")
     parser.add_argument("--paired-batching", choices=("off", "on"), help="compare batching with hash16 in both arms; off is A/A")
+    parser.add_argument("--paired-window-transactions", type=int, choices=(1, 2, 4, 8, 16), default=1,
+                        help="complete transactions per arm window; experimental calibration")
+    parser.add_argument("--paired-inventory-tracking", action="store_true",
+                        help="use exact inventory acknowledgements in stock mixed crossover too")
     parser.add_argument("--trace-workload", action="store_true",
                         help="baseline-only functional click trace, not performance evidence")
     parser.add_argument("--paired-workload", choices=("mixed", "ordinary", "remainders", "table9"),
@@ -1175,6 +1191,10 @@ def main() -> None:
         parser.error("--packet-only-batching requires --paired-batching")
     if args.paired_batching is not None and (args.paired_transactions != "adaptive-hashed" or args.cache_entries != 16 or args.batch_crafting):
         parser.error("paired batching requires hash16 arms and startup batching off")
+    if (args.paired_window_transactions != 1 or args.paired_inventory_tracking) and args.paired_batching is None:
+        parser.error("aggregated windows and paired inventory tracking require paired batching")
+    if args.trace_workload and args.paired_window_transactions != 1:
+        parser.error("trace individual transactions, not aggregated windows")
     if args.trace_workload and (args.paired_batching != "off" or args.paired_workload == "mixed"):
         parser.error("--trace-workload requires a batching-disabled expanded workload")
     if args.paired_workload != "mixed" and (args.paired_batching is None or args.mixed_crafting

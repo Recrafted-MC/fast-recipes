@@ -35,6 +35,7 @@ class FakeServer:
         self.packet_only = packet_only
         self.wrong_lookup_count = wrong_lookup_count
         self.workload = "mixed"
+        self.repetitions = 1
 
     def rcon(self, command):
         self.events.append(command)
@@ -49,7 +50,7 @@ class FakeServer:
             self.modes[int(arm)] = (mode, int(capacity))
             return self.current.copy()
         if command == "fastrecipes_menu_finish":
-            return dict(menu_clicks={"mixed": 15, "ordinary": 18, "remainders": 72, "table9": 10}[self.workload],
+            return dict(menu_clicks=self.repetitions * {"mixed": 15, "ordinary": 18, "remainders": 72, "table9": 10}[self.workload],
                         menu_cpu_ns=50, menu_allocated_bytes=100)
         if parts[0] == "fastrecipes_batch_arm":
             self.batching = parts[1] == "true"
@@ -57,7 +58,7 @@ class FakeServer:
         if command == "fastrecipes_batch_status":
             return {"batching": self.batching, "recomputations": self.batching and not self.packet_only}
         if command == "fastrecipes_arm_status":
-            return dict(self.current, lookup_calls=151 if self.batching and self.workload != "ordinary" and (not self.packet_only or self.wrong_lookup_count) else 343)
+            return dict(self.current, lookup_calls=self.repetitions * (151 if self.batching and self.workload != "ordinary" and (not self.packet_only or self.wrong_lookup_count) else 343))
         if command == "fastrecipes_arm_audit":
             self.audit_count += 1
             return dict(production_lookup_absent=not self.bad_state,
@@ -195,6 +196,30 @@ class HarnessTests(unittest.TestCase):
                             self.assertEqual(a["result_updates"], b["result_updates"])
                         else:
                             self.assertLess(b["result_updates"], a["result_updates"])
+
+    def test_aggregated_windows(self):
+        self.args.paired_batching = "off"
+        self.args.paired_window_transactions = 4
+        server = FakeServer()
+        server.repetitions = 4
+        self.run_transactions(server)
+        rows = [json.loads(line) for line in (self.report / "windows.jsonl").read_text().splitlines()]
+        for row in rows:
+            for name in ("baseline", "candidate"):
+                self.assertEqual(row[name]["transactions"], 4)
+                self.assertEqual(row[name]["crafts"], 288)
+                self.assertEqual(row[name]["menu_clicks"], 60)
+                self.assertEqual(row[name]["lookup_calls"], 1372)
+        labels = [event for event in server.events if event.startswith("pair-")]
+        self.assertEqual(len(labels), 24)
+        self.assertEqual(len(set(labels)), 24)
+
+    def test_aggregation_rejects_incorrect_unit(self):
+        self.args.paired_batching = "off"
+        self.args.paired_window_transactions = 4
+        self.harness["craft_mixed"] = lambda *args, **kwargs: 71
+        with self.assertRaisesRegex(RuntimeError, "Unexpected transaction craft count"):
+            self.run_transactions(FakeServer())
 
     def test_changed_audit_fails_and_preserves_evidence(self):
         with self.assertRaisesRegex(RuntimeError, "changed or missing"):

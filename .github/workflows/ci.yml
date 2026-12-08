@@ -32,3 +32,4 @@ jobs:
       - run: python3 scripts/test-paired-harness.py
       - run: python3 scripts/test-inventory-client.py
       - run: python3 scripts/test-crafting-workloads.py
+      - run: python3 -m py_compile scripts/summarize-batching-calibration.py
