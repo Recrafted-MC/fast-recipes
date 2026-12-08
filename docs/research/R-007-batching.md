@@ -284,3 +284,37 @@ and aggregation are insufficient, isolate measured result-taking work or
 instrument packet handling separately, keeping whole-transaction CPU as
 primary non-regression endpoint. Do not select or launch the next matrix
 until the remaining mixed, remainder and table9 evidence is reviewed.
+
+### Completed calibration pilot I and pilot II protocol
+
+Run 48101928563 completed all eight cells (32 JVMs, 253/256 accepted
+measured pairs, stable arm audits). Archived summaries: preliminary
++/-3% screen passed 7/16 cell/size combinations; only mixed size 4
+passed both registry conditions. Median absolute broad A/A differences
+for size 1 / size 4 (%): ordinary stock 14.27/8.44, packet-only
+12.65/10.53; mixed stock 3.30/2.17, packet-only 3.34/2.90;
+remainders stock 2.80/2.83, packet-only 6.40/7.67; table9 stock
+7.69/4.69, packet-only 4.40/2.78. Four-transaction late-warmup to
+measurement broad CPU per transaction declined in every cell, by
+approximately 7-32%; this is not proof of JIT causation. Remainders
+already have long windows and larger aggregation did not improve
+absolute dispersion. No confirmatory qualification.
+
+Pilot II (separate workflow, preserve pilot I reproducibility): all
+cells on built-in recipes, both registry conditions, two independent
+JVMs per chosen size with balanced initial order. Ordinary/table9
+sizes 8 and 16; mixed size 4; remainders sizes 1 and 4. 64 warmup
+transactions per arm (warmup pairs = 64 / window size); eight measured
+pairs per JVM, 28 JVMs and 224 measured pairs total. A/A hash16 only,
+no tracing, same fixture/host/arm/correctness gates and descriptive
++/-3% screen. Retain all raw observations. Report four consecutive
+16-transaction warmup groups, early/late measurement halves, accepted
+counts and per-arm normalized broad/menu CPU, with signed changes
+between final two warmup quarters, final warmup to first measurement
+half, and measurement halves. Missing qualified groups remain undefined;
+no adaptive stopping or exclusion based on measured CPU. At size 16
+a quarter contains only one pair, so interpret drift diagnostically,
+not as a statistical stationarity test. Compare pilot I and II as
+separate campaigns, not a randomized causal estimate of warmup effects.
+No changes to production or confirmatory release thresholds. Select
+window size only after review; additional calibration if necessary.
