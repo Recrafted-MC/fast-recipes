@@ -327,11 +327,13 @@ def craft_table9(server, player, count=64):
     """Fill all nine table slots and take exactly count iron blocks."""
     if not player.container_id:
         raise ValueError("Nine-slot fixture requires a crafting table")
-    # Filling row-major exposes iron nuggets (one ingot) and iron bars
-    # (two complete rows) before the final iron-block recipe.
-    previews = {1: ("iron_nugget", 9), 6: ("iron_bars", 16), 9: ("iron_block", 1)}
-    for slot in range(1, 10):
-        item, result_count = previews.get(slot, (None, 0))
+    # Opposite corners first establish a 3x3 bounding box. Fill the
+    # remaining corners, center and edges without forming intermediate
+    # iron-only recipes (including armor). Keep the exact preview checks.
+    order = (1, 9, 3, 7, 5, 2, 4, 6, 8)
+    previews = {1: ("iron_nugget", 9), 9: ("iron_block", 1)}
+    for stage, slot in enumerate(order, 1):
+        item, result_count = previews.get(stage, (None, 0))
         fill_crafting_slot(server, player, slot, "iron_ingot", count, result_count)
         if player.slot_stacks is not None:
             player.await_stack(0, (player.item_ids["minecraft:" + item] if item else None, result_count))

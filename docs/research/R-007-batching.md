@@ -163,3 +163,21 @@ pair each, no treatment. Record outgoing clicks, entry/return snapshots and
 final authoritative menu state even on failure. Trace costs are diagnostic
 only. Existing 24-JVM workflow is not triggered by this commit; rerun only
 after baseline validity is established. No production changes.
+
+### Nine-slot baseline follow-up
+
+Run 48012417977 passed both ordinary and both remainder baseline cells.
+Across their 16 transactions, 720/720 menu clicks completed, 512 planks
+and 64 honey blocks were produced, all 256 glass bottles were verified,
+and final menus were empty. Ordinary retains 18 clicks and remainder
+72 clicks per transaction. Both table9 failures have authoritative
+snapshots after two completed swaps: the result is a heavy weighted
+pressure plate, not empty. This is a fixture expectation error, not a
+batching or synchronization failure. Stage in order 1,9,3,7,5,2,4,6,8
+(opposite corners first) to avoid the known intermediate iron-only
+recipes, checking the nugget, seven empty previews and iron block by
+identity/count. Unit model now recognizes overlapping shapes instead of
+only counting occupied slots; the pinned real server remains authoritative.
+Only the two table9 baseline cells are repeated; the full uninstrumented
+screen remains deferred until they pass. No production changes or weaker
+gates. Traced baseline results are not performance qualification.

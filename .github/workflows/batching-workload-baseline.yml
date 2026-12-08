@@ -22,7 +22,9 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        workload: [ordinary, remainders, table9]
+        # Ordinary and remainder cells passed in 48012417977.
+        # Repeat only the unresolved nine-slot baseline cells.
+        workload: [table9]
         path: [stock, packet-only]
     defaults:
       run:

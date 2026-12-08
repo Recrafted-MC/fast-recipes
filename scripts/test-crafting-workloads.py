@@ -17,6 +17,38 @@ exec(compile(ast.Module(body=nodes, type_ignores=[]), str(SOURCE), "exec"), ns)
 EMPTY = (None, 0)
 
 
+def iron_preview(occupied):
+    """Independent shape model for overlapping iron-only vanilla recipes.
+
+    This is intentionally not a substitute for the pinned server registry.
+    Trim the occupied bounding box and accept mirrored shaped recipes.
+    """
+    if not occupied:
+        return EMPTY
+    coords = {divmod(slot - 1, 3) for slot in occupied}
+    rows, cols = zip(*coords)
+    pattern = tuple("".join("X" if (r, c) in coords else " "
+                            for c in range(min(cols), max(cols) + 1))
+                    for r in range(min(rows), max(rows) + 1))
+    recipes = {
+        ("X",): ("iron_nugget", 9),
+        ("XX",): ("heavy_weighted_pressure_plate", 1),
+        ("XXX", "XXX"): ("iron_bars", 16),
+        ("XXX", "XXX", "XXX"): ("iron_block", 1),
+        ("XXX", "X X"): ("iron_helmet", 1),
+        ("X X", "XXX", "XXX"): ("iron_chestplate", 1),
+        ("XXX", "X X", "X X"): ("iron_leggings", 1),
+        ("X X", "X X"): ("iron_boots", 1),
+        ("X X", "XXX"): ("minecart", 1),
+        ("X X", "X X", "XXX"): ("cauldron", 1),
+        ("X X", " X "): ("bucket", 1),
+        ("XX", "XX", "XX"): ("iron_door", 3),
+        ("XX", "XX"): ("iron_trapdoor", 1),
+        ("X ", " X"): ("shears", 1),
+    }
+    return recipes.get(pattern, recipes.get(tuple(row[::-1] for row in pattern), EMPTY))
+
+
 class Fixture:
     """Model only the specified workload, not arbitrary Minecraft recipes."""
     def __init__(self, workload, *, missing_deposit=False, missing_remainder=False):
@@ -25,7 +57,8 @@ class Fixture:
         self.name = "RecipeBaseline"
         self.item_ids = {"minecraft:" + item: item for item in
                          ("oak_log", "oak_planks", "iron_ingot", "iron_nugget", "iron_bars",
-                          "iron_block", "honey_bottle", "honey_block", "glass_bottle")}
+                          "iron_block", "heavy_weighted_pressure_plate", "honey_bottle",
+                          "honey_block", "glass_bottle")}
         self.slot_stacks = dict.fromkeys(range(46), EMPTY)
         self.inventory_updates = self.result_observations = 0
         self.result_count = 0
@@ -64,8 +97,7 @@ class Fixture:
         if self.workload == "ordinary" and occupied:
             result = ("oak_planks", 4)
         elif self.workload == "table9":
-            result = {1: ("iron_nugget", 9), 6: ("iron_bars", 16),
-                      9: ("iron_block", 1)}.get(len(occupied), EMPTY)
+            result = iron_preview({i for i in range(1, 10) if self.slot_stacks[i][1]})
         elif self.workload == "remainders" and len(occupied) == 4 and all(
                 stack == ("honey_bottle", 1) for stack in occupied):
             result = ("honey_block", 1)
@@ -150,9 +182,17 @@ class Tests(unittest.TestCase):
     def test_table9_real_sequence_and_previews(self):
         f = Fixture("table9")
         self.assertEqual(ns["craft_table9"](f, f, 64), 64)
-        self.assertEqual(f.previews, [("iron_nugget", 9)] + [EMPTY] * 4 +
-                         [("iron_bars", 16)] + [EMPTY] * 2 + [("iron_block", 1)])
-        self.assertEqual(f.clicks, [(i, 0, 2) for i in range(1, 10)] + [(0, 0, 1)])
+        self.assertEqual(f.previews, [("iron_nugget", 9)] + [EMPTY] * 7 +
+                         [("iron_block", 1)])
+        self.assertEqual(f.clicks, [(i, 0, 2) for i in (1, 9, 3, 7, 5, 2, 4, 6, 8)] + [(0, 0, 1)])
+        self.assertEqual(len(f.clicks), ns["paired_workload_shape"]("table9", 64)[1])
+        self.assertFalse(any(stack[1] for stack in f.slot_stacks.values()))
+
+    def test_shape_model_detects_old_staging_conflicts(self):
+        self.assertEqual(iron_preview({1, 2}), ("heavy_weighted_pressure_plate", 1))
+        self.assertEqual(iron_preview(set(range(1, 7))), ("iron_bars", 16))
+        self.assertEqual(iron_preview({1, 2, 3, 4, 6, 7, 9}), ("iron_leggings", 1))
+        self.assertEqual(iron_preview({1, 9}), EMPTY)
 
     def test_remainders_real_sequence(self):
         f = Fixture("remainders")
