@@ -79,6 +79,7 @@ class InventoryClient(Bot):
     full_result_updates = 0
     slot_stacks = None
     item_ids = None
+    trace_workload = False
 
     def enable_inventory_tracking(self, packets_path):
         registries = json.loads(packets_path.with_name("registries.json").read_text())
@@ -169,6 +170,11 @@ class InventoryClient(Bot):
     def click(self, slot: int, button: int, action: int) -> None:
         if self.inventory_state is None:
             raise RuntimeError("Player inventory has no server-provided state ID")
+        if self.trace_workload:
+            print(json.dumps({"workload_click": {"menu": self.container_id,
+                "state": self.inventory_state, "slot": slot, "button": button,
+                "action": action, "result": self.result_count,
+                "observations": self.result_observations}}), flush=True)
         packet = (Writer().varint(self.container_id).varint(self.inventory_state)
                   .raw(struct.pack(">hb", slot, button)).varint(action)
                   .varint(0).raw(b"\0").bytes())
@@ -301,6 +307,9 @@ def craft_ordinary(server, player, batch, count=16):
     marker = f"fast-recipes-mixed-{batch}-deposit"
     player.command(f"tellraw {player.name} " + json.dumps({"text": marker}))
     player.wait_for_message(marker, 10)
+    if count == 16 and player.slot_stacks is not None:
+        # /clear can also remove a carried stack: require the actual deposit.
+        player.await_stack(9, (player.item_ids["minecraft:oak_planks"], 4 * count))
     reply = server.rcon(f"clear {player.name} minecraft:oak_planks")
     if not reply.startswith(f"Removed {4 * count} "):
         raise RuntimeError(f"Unexpected ordinary crafting output: {reply}")
@@ -318,8 +327,14 @@ def craft_table9(server, player, count=64):
     """Fill all nine table slots and take exactly count iron blocks."""
     if not player.container_id:
         raise ValueError("Nine-slot fixture requires a crafting table")
+    # Filling row-major exposes iron nuggets (one ingot) and iron bars
+    # (two complete rows) before the final iron-block recipe.
+    previews = {1: ("iron_nugget", 9), 6: ("iron_bars", 16), 9: ("iron_block", 1)}
     for slot in range(1, 10):
-        fill_crafting_slot(server, player, slot, "iron_ingot", count, 1 if slot == 9 else 0)
+        item, result_count = previews.get(slot, (None, 0))
+        fill_crafting_slot(server, player, slot, "iron_ingot", count, result_count)
+        if player.slot_stacks is not None:
+            player.await_stack(0, (player.item_ids["minecraft:" + item] if item else None, result_count))
     updates = player.result_observations
     player.click(0, 0, 1)
     player.await_result(updates, 0)
@@ -399,15 +414,25 @@ def check_remainders(server: ServerProcess, player: InventoryClient) -> None:
         raise RuntimeError(f"Expected one honey block: {reply}")
 
     for slot in slots:
+        tracked = player.slot_stacks is not None
+        if tracked:
+            bottle = (player.item_ids["minecraft:glass_bottle"], 1)
+            player.await_stack(slot, bottle)
+            player.await_stack(player.hotbar_zero(), (None, 0))
         updates = player.result_observations
         player.click(slot, 0, 2)
+        if tracked:
+            # Observe the actual exchange before a command reads or clears it.
+            player.await_stack(slot, (None, 0))
+            player.await_stack(player.hotbar_zero(), bottle)
         player.await_result(updates, 0)
         contents = server.rcon(f"data get entity {player.name} Inventory[{{Slot:0b}}]")
         if 'id: "minecraft:glass_bottle"' not in contents or "count: 1" not in contents:
             raise RuntimeError(f"Expected one glass bottle in grid slot {slot}: {contents}")
-        server.rcon(f"item replace entity {player.name} hotbar.0 with minecraft:air")
-        if player.slot_stacks is not None:
-            player.await_stack(slot, (None, 0))
+        cleared = server.rcon(f"item replace entity {player.name} hotbar.0 with minecraft:air")
+        if not cleared.startswith("Replaced 1 slot(s)"):
+            raise RuntimeError(f"Could not clear verified remainder: {cleared}")
+        if tracked:
             player.await_stack(player.hotbar_zero(), (None, 0))
     print("Verified one honey block and four glass bottle remainders", flush=True)
 
@@ -436,6 +461,35 @@ def run_paired_workload(server, player, label, workload, shift_count, packet_onl
         raise ValueError(f"Unknown paired workload: {workload}")
     return (craft_mixed(server, player, label, shift_count, fabric_fixture=True)
             if packet_only else craft_mixed(server, player, label, shift_count))
+
+
+def trace_paired_workload(server, player, label, workload, shift_count, packet_only):
+    """Diagnostic only: retain completed and failed transaction evidence."""
+    server.rcon("fastrecipes_click_trace_start")
+    player.trace_workload = True
+    failure = None
+    try:
+        return run_paired_workload(server, player, label, workload, shift_count, packet_only)
+    except BaseException as error:
+        failure = repr(error)
+        raise
+    finally:
+        player.trace_workload = False
+        try:
+            print(json.dumps({"workload_snapshot": server.rcon_json("fastrecipes_click_snapshot"),
+                              "label": label, "failure": failure}), flush=True)
+        except Exception as error:
+            print(json.dumps({"workload_snapshot_error": repr(error), "label": label}), flush=True)
+            if failure is None:
+                raise
+        finally:
+            try:
+                print(json.dumps({"workload_trace_finish": server.rcon_json("fastrecipes_click_trace_finish"),
+                                  "label": label}), flush=True)
+            except Exception as error:
+                print(json.dumps({"workload_trace_error": repr(error), "label": label}), flush=True)
+                if failure is None:
+                    raise
 
 
 def await_client_fence(server: ServerProcess, player: InventoryClient, batch: int | str) -> None:
@@ -655,7 +709,8 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                 updates = player.result_updates
                 full_updates = getattr(player, "full_content_updates", 0)
                 with thread.window(args.paired_max_wait_fraction) as window:
-                    crafted = run_paired_workload(server, player, label, workload, args.mixed_shift_count, packet_only)
+                    runner = trace_paired_workload if getattr(args, "trace_workload", False) else run_paired_workload
+                    crafted = runner(server, player, label, workload, args.mixed_shift_count, packet_only)
                 try:
                     busy = max(cpu_busy_percent(before, read_cpu_counters(sibling_cpus)).values())
                 except ValueError:
@@ -790,7 +845,7 @@ def measure(args) -> None:
                     "menu_probe": args.menu_probe, "recrafted_mixed": args.recrafted_mixed,
                     "isolated_transactions": args.isolated_transactions,
                     "paired_transactions": args.paired_transactions, "paired_batching": args.paired_batching,
-                    "paired_workload": args.paired_workload,
+                    "paired_workload": args.paired_workload, "trace_workload": args.trace_workload,
                     "natural_gc": args.natural_gc,
                     "heap_key_exposure": args.heap_key_exposure,
                     "lab": lab.as_dict(), "heap_diagnostic": args.heap_diagnostic}
@@ -1060,6 +1115,8 @@ def main() -> None:
     parser.add_argument("--mixed-crafting", action="store_true", help="alternate ordinary clicks and shift-click runs")
     parser.add_argument("--paired-transactions", choices=("off", "adaptive-cache", "adaptive-hashed"), help="alternate production lookup arms inside one experimental server")
     parser.add_argument("--paired-batching", choices=("off", "on"), help="compare batching with hash16 in both arms; off is A/A")
+    parser.add_argument("--trace-workload", action="store_true",
+                        help="baseline-only functional click trace, not performance evidence")
     parser.add_argument("--paired-workload", choices=("mixed", "ordinary", "remainders", "table9"),
                         default="mixed", help="paired batching workload; expanded fixtures opt into inventory tracking")
     parser.add_argument("--packet-only-batching", action="store_true",
@@ -1116,6 +1173,8 @@ def main() -> None:
         parser.error("--packet-only-batching requires --paired-batching")
     if args.paired_batching is not None and (args.paired_transactions != "adaptive-hashed" or args.cache_entries != 16 or args.batch_crafting):
         parser.error("paired batching requires hash16 arms and startup batching off")
+    if args.trace_workload and (args.paired_batching != "off" or args.paired_workload == "mixed"):
+        parser.error("--trace-workload requires a batching-disabled expanded workload")
     if args.paired_workload != "mixed" and (args.paired_batching is None or args.mixed_crafting
             or args.dataset not in ("vanilla", "same-slots") or args.check_remainders
             or args.table_craft != (args.paired_workload == "table9")):

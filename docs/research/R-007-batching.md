@@ -143,3 +143,23 @@ Exact client inventory tracking enabled in all expanded cells. Two warmup
 and four measured pairs in each of four fresh JVMs per cell (24 JVMs,
 96 measured pairs total); both initial orders and A/A controls retained.
 No heavy-dataset expansion or calibrated performance decision yet.
+
+### Expanded baseline failure and fixture diagnostics
+
+Run 48010104421 failed all six cells in the first batching-disabled A/A
+session: ordinary returned 16 crafts and 34 lookups but 17/18 measured
+clicks; remainder recovery queried an empty hotbar; table9 timed out
+waiting for a preview during staging. No A/B result and no new CPU evidence.
+Table9 now checks iron nuggets (one input), iron bars (six inputs) and
+iron blocks (nine inputs) explicitly, including result identity. Remainder
+recovery requires observed source/destination stacks before the authoritative
+query and clear. Ordinary still requires 18 clicks and now observes the
+actual 64-plank deposit, rather than relying on /clear alone. Do not classify
+the ordinary discrepancy or remainder timeout as solved before real-server
+verification. New tests execute real fixture functions against a small
+stateful boundary model. Separate baseline-only trace workflow: six JVMs,
+one per existing workload/registry cell, one warmup and one measured A/A
+pair each, no treatment. Record outgoing clicks, entry/return snapshots and
+final authoritative menu state even on failure. Trace costs are diagnostic
+only. Existing 24-JVM workflow is not triggered by this commit; rerun only
+after baseline validity is established. No production changes.
