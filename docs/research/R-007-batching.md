@@ -504,3 +504,23 @@ Regression tests check all 36 records and reject mismatched identities.
 No source artifacts or job outcomes are changed. Future failures without
 matching log provenance are not recovered automatically if native log
 retrieval fails. No measurement or statistical threshold changes.
+
+### Completed source run: final heavy-stock provenance
+
+Source run 48187168990 finished: 144/144 A/A jobs succeeded, 132/132
+A/B jobs finished (84 originally successful, 48 rejected at the original
+offline assertion). Final recovery snapshot 48227216738 downloaded all
+277 original artifacts and recovered the original 36 stock jobs; all 12
+heavy mixed-stock jobs reached the same missing connector-provenance check.
+Preserve their original timestamped log excerpts in the two additional
+same-slots-mixed-stock bundles, with identical source identity requirements.
+All 48 records now have exact matching failure provenance. The regression
+test requires the complete four-cell, twelve-block set. Re-run the offline
+recovery on the completed source; no Minecraft reruns or threshold changes.
+
+Completed cell results before this last recovery: eight A/B gates passed,
+two packet-only A/B gates missed (built-in table9 upper +3.7798%; heavy
+ordinary upper +3.6053%, candidate-first median +3.5743%), one ordinary
+packet-only A/A gate missed (+3.4814% upper), and heavy mixed stock awaits
+provenance recovery. Investigate packet-only costs independently of the
+stock path; do not pool post-hoc samples into the fixed confirmatory study.

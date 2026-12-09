@@ -39,9 +39,10 @@ class Tests(unittest.TestCase):
                     r.connector_log(job, artifact, "0" * 64, manifest)
                 with self.assertRaisesRegex(ValueError, "identity mismatch"):
                     r.connector_log(job, {**artifact, "id": 0}, gate, manifest)
-        for cell in ("vanilla-mixed-stock", "vanilla-remainders-stock", "vanilla-table9-stock"):
+        for cell in ("vanilla-mixed-stock", "vanilla-remainders-stock", "vanilla-table9-stock",
+                     "same-slots-mixed-stock"):
             self.assertEqual(cells.get(cell), set(range(12)))
-        self.assertGreaterEqual(len(jobs), 36)
+        self.assertEqual(len(jobs), 48)
 
     def test_exact_failure_provenance(self):
         gate = "a" * 64

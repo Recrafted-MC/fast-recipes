@@ -29,7 +29,7 @@ jobs:
       - run: |
           python3 scripts/test-batching-confirmatory.py
           python3 scripts/test-batching-recovery.py
-      - name: Download sequentially and recover with source-bound job-log fallback
+      - name: Recover all 48 rejected treatment archives with source-bound provenance
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 scripts/recover-batching-confirmatory.py evidence "$GITHUB_REPOSITORY" recovered-decision.json
