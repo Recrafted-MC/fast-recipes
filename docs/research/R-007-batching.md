@@ -478,3 +478,29 @@ SHA256 artifact digest checks when provided, bounded transient retry
 backoff, and serial source log requests. Capture source completion status
 before the downloads so a mid-run snapshot cannot claim finality. The
 original run and evidence remain unchanged.
+
+### Connector provenance fallback for original failed treatment jobs
+
+Recovery run 48219276326 downloaded 206/206 artifacts, reproduced the
+original A/A report exactly, and reached the log provenance check for
+all 25 then-present failed jobs. Native job-log API requests failed;
+no recovered markers were authorized. Three A/B cells passed in that
+snapshot (ordinary stock, mixed packet-only, remainder packet-only).
+
+Retrieve original decoded GitHub Actions logs through the authenticated
+GitHub connector in bounded batches. All 36 currently failed treatment
+jobs (12 each of built-in mixed stock, remainders stock and table9 stock)
+have exactly the known validator exception and original artifact upload
+IDs. The six evidence files in docs/research/evidence/r007-v2-*-logs-*.json
+retain the original timestamped lines, source run/head/attempt, job,
+cell/block, gate, artifact ID, session, source URL and observed original
+error count. These are excerpts, not copies of entire job logs. The
+recovery report hashes each excerpt and its source bundle separately;
+it never represents the excerpt hash as a full-log hash. Original API
+retrieval remains the first choice; connector fallback is permitted
+only if that API fails and the original job/artifact metadata, gate,
+session and exact failure predicates all match the preserved record.
+Regression tests check all 36 records and reject mismatched identities.
+No source artifacts or job outcomes are changed. Future failures without
+matching log provenance are not recovered automatically if native log
+retrieval fails. No measurement or statistical threshold changes.

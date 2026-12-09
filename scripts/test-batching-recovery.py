@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import importlib.util
 from pathlib import Path
+import json
 import unittest
 
 spec = importlib.util.spec_from_file_location("recovery", Path(__file__).with_name("recover-batching-confirmatory.py"))
@@ -9,6 +10,39 @@ spec.loader.exec_module(r)
 
 
 class Tests(unittest.TestCase):
+    def test_archived_connector_provenance(self):
+        directory = Path(__file__).resolve().parents[1] / "docs/research/evidence"
+        jobs, artifact_ids, cells = set(), set(), {}
+        for path in directory.glob("r007-v2-*-logs-*.json"):
+            for key, record in json.loads(path.read_text()).items():
+                job_id = record["job_id"]
+                cell, block, gate = record["cell"], record["block"], record["gate"]
+                self.assertEqual(key, str(job_id))
+                self.assertNotIn(job_id, jobs)
+                self.assertNotIn(record["artifact_id"], artifact_ids)
+                jobs.add(job_id)
+                artifact_ids.add(record["artifact_id"])
+                cells.setdefault(cell, set()).add(block)
+                manifest = {"cell": cell, "block": block, "session": record["session"]}
+                artifact = {"id": record["artifact_id"],
+                            "name": f"batching-confirmatory-ab-{cell}-{block}"}
+                job = {"id": job_id, "name": f"ab ({cell}, {block}, {gate}) / measure",
+                       "conclusion": "failure",
+                       "steps": [{"name": "Run fixed confirmatory JVM", "conclusion": "failure"}]}
+                evidence = r.connector_log(job, artifact, gate, manifest)
+                self.assertEqual(evidence["job_id"], job_id)
+                self.assertEqual(evidence["artifact_id"], artifact["id"])
+                self.assertEqual(evidence["log_source"], "github_connector_decoded_job_log")
+                self.assertNotIn("job_log_sha256", evidence)
+                self.assertEqual(len(evidence["log_excerpt_sha256"]), 64)
+                with self.assertRaisesRegex(ValueError, "identity mismatch"):
+                    r.connector_log(job, artifact, "0" * 64, manifest)
+                with self.assertRaisesRegex(ValueError, "identity mismatch"):
+                    r.connector_log(job, {**artifact, "id": 0}, gate, manifest)
+        for cell in ("vanilla-mixed-stock", "vanilla-remainders-stock", "vanilla-table9-stock"):
+            self.assertEqual(cells.get(cell), set(range(12)))
+        self.assertGreaterEqual(len(jobs), 36)
+
     def test_exact_failure_provenance(self):
         gate = "a" * 64
         manifest = {"cell": "vanilla-mixed-stock", "block": 0, "session": "recipe-baseline-example"}

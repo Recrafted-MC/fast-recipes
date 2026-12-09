@@ -137,7 +137,8 @@ def connector_log(job, artifact, gate, manifest):
     expected = {"source_run": SOURCE_RUN, "source_head": SOURCE_HEAD, "source_attempt": 1,
                 "job_id": job["id"], "cell": manifest["cell"], "block": manifest["block"],
                 "artifact_id": artifact["id"], "gate": gate, "session": manifest["session"],
-                "original_error_count": 1, "log_source": "github_connector_decoded_job_log"}
+                "original_error_count": 1, "log_source": "github_connector_decoded_job_log",
+                "log_url": f"https://api.github.com/repos/Recrafted-MC/fast-recipes/actions/jobs/{job['id']}/logs"}
     require(all(record.get(key) == value for key, value in expected.items()),
             "Connector log identity mismatch")
     evidence = matching_failure(record["excerpt"], job, artifact, gate, manifest)
