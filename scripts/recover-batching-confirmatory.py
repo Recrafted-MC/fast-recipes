@@ -6,11 +6,14 @@ only to a separate local evidence copy, with explicit job/log provenance.
 """
 import argparse
 import importlib.util
+import io
 import json
 from hashlib import sha256
 from pathlib import Path
 import re
 import subprocess
+import time
+import zipfile
 
 spec = importlib.util.spec_from_file_location("confirm", Path(__file__).with_name("batching-confirmatory.py"))
 c = importlib.util.module_from_spec(spec)
@@ -54,14 +57,32 @@ def matching_failure(log, job, artifact, gate, manifest):
             "original_error": ERROR, "manifest": manifest}
 
 
-def gh_json(endpoint, paginate=False):
+def gh_bytes(endpoint, paginate=False):
     cmd = ["gh", "api", endpoint]
     if paginate:
         cmd += ["--paginate", "--slurp"]
-    return json.loads(subprocess.check_output(cmd, text=True))
+    # A single request at a time, including redirects. Bounded retries for
+    # transient transport/secondary-rate-limit errors, never auth failures.
+    for attempt in range(6):
+        result = subprocess.run(cmd, capture_output=True)
+        if result.returncode == 0:
+            return result.stdout
+        error = result.stderr.decode(errors="replace")
+        retryable = any(s in error.lower() for s in
+                        ("rate limit", "http 429", "http 502", "http 503",
+                         "http 504", "connection reset", "timeout", "unexpected eof"))
+        if not retryable or attempt == 5:
+            raise subprocess.CalledProcessError(result.returncode, cmd, stderr=result.stderr)
+        delay = min(120, 15 * 2**attempt)
+        print(f"Transient GitHub API failure; retrying after {delay}s: {error[:250]}", flush=True)
+        time.sleep(delay)
 
 
-def recover(root, repo, out):
+def gh_json(endpoint, paginate=False):
+    return json.loads(gh_bytes(endpoint, paginate))
+
+
+def source_snapshot(repo):
     run = gh_json(f"repos/{repo}/actions/runs/{SOURCE_RUN}")
     require(run["head_sha"] == SOURCE_HEAD and run["id"] == SOURCE_RUN, "Wrong source revision")
     require(run["run_attempt"] == 1, "Source attempt changed; investigate before pooling")
@@ -73,6 +94,41 @@ def recover(root, repo, out):
     for artifact in artifacts:
         require(artifact["name"] not in by_name, "Duplicate artifact name")
         by_name[artifact["name"]] = artifact
+    return run, jobs, by_name
+
+
+def download_evidence(root, repo, artifacts):
+    """Sequential downloads from the fixed inventory; no concurrent burst."""
+    root.mkdir(parents=True, exist_ok=True)
+    wanted = [a for name, a in sorted(artifacts.items())
+              if name == "batching-confirmatory-calibration" or
+              re.fullmatch(r"batching-confirmatory-(aa|ab)-[a-z0-9-]+-\d+", name)]
+    require(any(a["name"] == "batching-confirmatory-calibration" for a in wanted),
+            "Original calibration artifact not available")
+    for i, artifact in enumerate(wanted, 1):
+        folder = root / artifact["name"]
+        require(not folder.exists(), f"Evidence folder already exists: {folder}")
+        payload = gh_bytes(f"repos/{repo}/actions/artifacts/{artifact['id']}/zip")
+        expected = artifact.get("digest")
+        if expected:
+            require(expected == "sha256:" + sha256(payload).hexdigest(),
+                    f"Archive digest mismatch: {artifact['name']}")
+        with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+            for member in archive.infolist():
+                path = Path(member.filename)
+                require(not path.is_absolute() and ".." not in path.parts,
+                        "Unsafe artifact path")
+            archive.extractall(folder)
+        if i % 20 == 0 or i == len(wanted):
+            print(f"Downloaded {i}/{len(wanted)} original artifacts", flush=True)
+        time.sleep(1)
+
+
+def recover(root, repo, out):
+    # Freeze status and inventory before downloads: a mid-run snapshot stays
+    # provisional even if the source completes while we are downloading.
+    run, jobs, by_name = source_snapshot(repo)
+    download_evidence(root, repo, by_name)
     aa = c.aggregate(root, "aa")
     original = root / "batching-confirmatory-calibration" / "calibration.json"
     require(original.is_file(), "Missing original calibration report")
@@ -97,7 +153,8 @@ def recover(root, repo, out):
             a = aa[cell]["runs"][0]["manifest"]
             require(a["input_sha256"] == manifest["input_sha256"] and a["fixture"] == manifest["fixture"],
                     "A/A and A/B input/fixture mismatch")
-            log = subprocess.check_output(["gh", "api", f"repos/{repo}/actions/jobs/{job['id']}/logs"], text=True)
+            log = gh_bytes(f"repos/{repo}/actions/jobs/{job['id']}/logs").decode("utf-8", errors="replace")
+            time.sleep(1)
             evidence = matching_failure(log, job, by_name[name], gate, manifest)
             # This marker belongs only to the recovered evidence copy.
             marker = next(folder.rglob("confirmatory-inputs.txt")).with_name("confirmatory-complete.json")

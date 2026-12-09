@@ -469,3 +469,12 @@ recover different failure causes or incomplete evidence. Push launches
 an interim snapshot; source workflow completion triggers final recovery.
 Interim reports are provisional, and no release promotion occurs.
 No resampling of calibrated cells or pooling with a different protocol.
+
+The initial recovery execution 48219123453 passed regression tests but
+hit GitHub's secondary rate limit in parallel artifact downloading before
+any evidence analysis. Replace concurrent cross-run downloads with a
+fixed source inventory, serial archive downloads (one-second pacing),
+SHA256 artifact digest checks when provided, bounded transient retry
+backoff, and serial source log requests. Capture source completion status
+before the downloads so a mid-run snapshot cannot claim finality. The
+original run and evidence remain unchanged.
