@@ -52,7 +52,9 @@ jobs:
           python-version: '3.14'
       - uses: gradle/actions/setup-gradle@v6
       - name: Build mod and separate diagnostic companions
-        run: ./gradlew build lookupProbeJar batchHookProbeJar verifyBatchHookProbe
+        run: |
+          ./gradlew build lookupProbeJar batchHookProbeJar verifyBatchHookProbe
+          python3 scripts/test-batching-hooks.py
       - name: Prepare official Minecraft and Fabric server
         shell: bash
         run: |

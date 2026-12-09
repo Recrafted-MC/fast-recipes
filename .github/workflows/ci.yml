@@ -37,4 +37,4 @@ jobs:
       - run: python3 scripts/test-batching-confirmatory.py
       - run: python3 scripts/test-batching-recovery.py
       - run: python3 scripts/test-batching-overhead.py
-      - run: python3 -m py_compile scripts/summarize-batching-hooks.py
+      - run: python3 scripts/test-batching-hooks.py
