@@ -688,3 +688,10 @@ transaction. No hook profiler loaded. Functional parity must pass first.
 If there is no materially useful repeatable signal, avoid further
 optimization churn and consider qualification of the original stock
 path separately. No release defaults changed.
+
+Reuse status additionally audits actual idle occupancy and all five cleared
+Batch fields outside the measured region: enabled reuse on nonordinary
+workloads must return a cleared idle scope, ordinary and fresh arms must
+have no idle scope. Startup/reload candidate parity checks empty storage
+before work and cleared occupied storage after work. This is not an
+allocation counter; the allocation effect is measured separately.

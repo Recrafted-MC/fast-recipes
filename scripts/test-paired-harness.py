@@ -67,7 +67,7 @@ class FakeServer:
             self.reuse_scope = parts[1] == "true"
             return {"reuse_scope": self.reuse_scope}
         if command == "fastrecipes_batch_reuse_status":
-            return {"reuse_scope": self.reuse_scope}
+            return {"reuse_scope": self.reuse_scope, "idle_scope": self.reuse_scope and self.workload != "ordinary"}
         if command == "fastrecipes_batch_status":
             return {"batching": self.batching, "recomputations": self.batching and not self.packet_only}
         if command == "fastrecipes_arm_status":
@@ -248,6 +248,8 @@ class HarnessTests(unittest.TestCase):
                 self.assertTrue(a["batching"] and b["batching"])
                 self.assertFalse(a["reuse_scope"])
                 self.assertIs(b["reuse_scope"], phase == "ab")
+                self.assertFalse(a["idle_scope"])
+                self.assertIs(b["idle_scope"], phase == "ab")
                 self.assertEqual(a["lookup_calls"], b["lookup_calls"])
                 self.assertEqual(a["result_updates"], b["result_updates"])
             self.assertFalse(server.reuse_scope)

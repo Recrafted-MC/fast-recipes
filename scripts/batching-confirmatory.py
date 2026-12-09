@@ -100,9 +100,11 @@ def check_row(row, spec, phase, block, *, lifecycle=False, reuse=False):
         require(("retain_entry" in sample) == lifecycle, "Wrong lifecycle protocol")
         if lifecycle:
             require(sample["retain_entry"] is (phase == "ab" and i == 1), "Wrong lifecycle selection")
-        require(("reuse_scope" in sample) == reuse, "Wrong reuse protocol")
+        require(("reuse_scope" in sample) == reuse and ("idle_scope" in sample) == reuse, "Wrong reuse protocol")
         if reuse:
             require(sample["reuse_scope"] is (phase == "ab" and i == 1), "Wrong reuse selection")
+            require(sample["idle_scope"] is (sample["reuse_scope"] and spec["workload"] != "ordinary"),
+                    "Wrong cleared idle-scope audit")
         enabled = lifecycle or reuse or (phase == "ab" and i == 1)
         require(all(sample.get(k) == v for k, v in {
             "arm": i, "mode": "adaptive-hashed", "capacity": 16, "batching": enabled,

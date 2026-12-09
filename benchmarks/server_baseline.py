@@ -821,9 +821,10 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                     samples[arm]["retain_entry"] = retain
                 if reuse:
                     reuse_state = server.rcon_json("fastrecipes_batch_reuse_status")
-                    if reuse_state != {"reuse_scope": reuse_scope}:
-                        raise RuntimeError("Unexpected reuse state")
-                    samples[arm]["reuse_scope"] = reuse_scope
+                    expected_reuse = {"reuse_scope": reuse_scope, "idle_scope": reuse_scope and workload != "ordinary"}
+                    if reuse_state != expected_reuse:
+                        raise RuntimeError(f"Unexpected reuse state: {reuse_state}, expected {expected_reuse}")
+                    samples[arm].update(reuse_state)
                 if hook_diagnostic:
                     if not isinstance(hooks, dict) or hooks.get("mode") != hook_diagnostic:
                         raise RuntimeError(f"Invalid hook diagnostic: {hooks}")

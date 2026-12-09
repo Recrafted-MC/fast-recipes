@@ -480,8 +480,8 @@ def main() -> None:
             if server.rcon_json("fastrecipes_batch_lifecycle_status") != {"retain_entry": True}:
                 raise RuntimeError("Experimental lifecycle not selected")
         if args.experimental_batch_reuse:
-            if server.rcon_json("fastrecipes_batch_reuse_status") != {"reuse_scope": True}:
-                raise RuntimeError("Experimental reuse not selected")
+            if server.rcon_json("fastrecipes_batch_reuse_status") != {"reuse_scope": True, "idle_scope": False}:
+                raise RuntimeError("Experimental reuse not selected or idle scope not empty at startup")
         server.rcon("whitelist off")
         player.connect()
         player.wait_for(lambda _: player.inventory_state is not None, 10, "receive inventory")
@@ -509,6 +509,9 @@ def main() -> None:
             server.wait_for_log(f"Fast Recipes crafting {kind} experiment initialized", 5)
         if args.fabric_reload:
             fabric_ingredient_reload(server, player, data)
+        if args.experimental_batch_reuse:
+            if server.rcon_json("fastrecipes_batch_reuse_status") != {"reuse_scope": True, "idle_scope": True}:
+                raise RuntimeError("Expected cleared reusable scope after parity")
         if args.lookup != "off":
             server.wait_for_log(f"Fast Recipes recipe experiment initialized: {args.lookup}", 5)
         if server.suspicious_lines():

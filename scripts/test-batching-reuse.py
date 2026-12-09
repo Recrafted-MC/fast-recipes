@@ -14,6 +14,7 @@ class Tests(unittest.TestCase):
                 row=fixture.sample_row(workload=cfg["workload"],registry=cfg["registry"])
                 for i,arm in enumerate(("baseline","candidate")):
                     row[arm].update(batching=True,reuse_scope=phase=="ab" and i==1,
+                        idle_scope=phase=="ab" and i==1 and cfg["workload"]!="ordinary",
                         recomputations=cfg["registry"]=="stock" and cfg["workload"]!="ordinary",
                         lookup_calls=s.COUNTS[cell][0]*cfg["transactions"],
                         result_updates=s.COUNTS[cell][1]*cfg["transactions"])
@@ -24,6 +25,10 @@ class Tests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"Wrong reuse selection"):
                     s.validate_row(row,cell,phase,0)
                 row["candidate"]["reuse_scope"]=phase=="ab"
+                row["candidate"]["idle_scope"]=not row["candidate"]["idle_scope"]
+                with self.assertRaisesRegex(ValueError,"cleared idle-scope audit"):
+                    s.validate_row(row,cell,phase,0)
+                row["candidate"]["idle_scope"]=not row["candidate"]["idle_scope"]
                 for arm in ("baseline","candidate"): row[arm]["result_updates"]+=1
                 with self.assertRaisesRegex(ValueError,"established operation counts"):
                     s.validate_row(row,cell,phase,0)

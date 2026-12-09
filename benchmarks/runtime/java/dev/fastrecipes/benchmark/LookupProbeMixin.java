@@ -160,8 +160,8 @@ abstract class LookupProbeMixin {
         getDispatcher().register(Commands.literal("fastrecipes_batch_reuse_status")
                 .requires(source -> source.getEntity() == null)
                 .executes(context -> {
-                    boolean reuse = dev.fastrecipes.experiment.CraftingUpdateBatch.benchmarkReuseStatus();
-                    context.getSource().sendSuccess(() -> Component.literal("{\"reuse_scope\":" + reuse + "}"), false);
+                    String status = dev.fastrecipes.experiment.CraftingUpdateBatch.benchmarkReuseStatus();
+                    context.getSource().sendSuccess(() -> Component.literal(status), false);
                     return 1;
                 }));
         getDispatcher().register(Commands.literal("fastrecipes_batch_status")

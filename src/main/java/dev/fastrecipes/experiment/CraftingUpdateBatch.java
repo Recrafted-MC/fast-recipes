@@ -49,13 +49,13 @@ public final class CraftingUpdateBatch {
         return benchmarkReuseScope;
     }
 
-    public static boolean benchmarkReuseStatus() {
+    public static String benchmarkReuseStatus() {
         if (!FabricLoader.getInstance().isModLoaded("fast_recipes_lookup_probe") || ACTIVE.get() != null)
             throw new IllegalStateException("Invalid or active reuse check");
         Batch idle = IDLE.peek();
         if (idle != null && (!reuseScope() || !idle.isCleared()))
             throw new IllegalStateException("Idle scope retained live state");
-        return reuseScope();
+        return "{\"reuse_scope\":" + reuseScope() + ",\"idle_scope\":" + (idle != null) + "}";
     }
 
     private static boolean retainEntry() { return BENCHMARK ? benchmarkRetainEntry : PARITY_RETAIN_ENTRY; }
