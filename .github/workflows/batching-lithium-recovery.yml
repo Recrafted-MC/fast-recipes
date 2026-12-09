@@ -1,0 +1,39 @@
+name: R-007 archived Lithium composition recovery
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/batching-lithium-recovery.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: batching-lithium-recovery
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Validate recovery code and provenance
+        run: |
+          python3 scripts/test-batching-confirmatory.py
+          python3 scripts/test-batching-lithium.py
+          python3 scripts/test-batching-lithium-recovery.py
+      - name: Revalidate original 24 archives (no Minecraft execution)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/recover-batching-lithium.py evidence "$GITHUB_REPOSITORY" lithium-recovered.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lithium-screen-recovered-summary
+          path: lithium-recovered.json
+          retention-days: 30
