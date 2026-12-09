@@ -725,3 +725,39 @@ historical recovery tools. No change to batching activation defaults.
 Prior stock qualification is evidence for that restored implementation,
 not an automatic release promotion. Lithium composition and separate
 stock/packet-only policy decision remain open.
+
+### Lithium composition screen (restored original batching)
+
+Pinned official CaffeineMC release [mc26.3-0.26.6](https://github.com/CaffeineMC/lithium/releases/tag/mc26.3-0.26.6),
+published 2026-12-08. Fabric asset SHA-256 1105ac94bed633f32e5d79de00139dd2425dca322ba6da74550aceaa889695af,
+verified against release API metadata and checked before every shared
+build is distributed. Minecraft 26.3, Fabric Loader 0.20.1 and pinned
+Fabric API remain unchanged. Default Lithium configuration; no mixin
+options overridden. No scope reuse or retained-entry variant. No
+production activation changes.
+
+Four production-mode parity sessions with Lithium: stock disabled,
+packet-only disabled/enabled (public custom ingredient from startup),
+stock enabled then reload to packet-only. Adaptive-hashed16 lookup is
+active. Require actual Lithium loader log confirmation and existing
+completion/recipe book/remainder/transition/fixture checks.
+
+All 12 original workload/dataset/registry cells, two independent
+runner blocks per cell; each block fresh A/A (batching off/off) and A/B
+(off/on) JVMs, matched host and counterbalanced phase/initial arm order.
+Lithium present in both arms; both lookup arms adaptive-hashed16.
+Reuse the calibrated window/warmup sizes, eight measured pairs, select
+first three accepted per order; 48 JVMs, 384 scheduled, 288 selected.
+This isolates incremental batching with Lithium, not whole Fast Recipes
+versus Lithium alone. Preserve exact original lookup and direct result
+packet counts as a differential check; a count change warrants analysis
+rather than automatic assertion that Lithium is incorrect. Original
+world/arm/quality/registry-capability and shared input gates retained.
+Require actual loader version and jar digest in evidence. No hook
+profiler. Separate protocol and artifact prefix from standalone formal
+qualification. Two independent blocks are a compatibility/performance
+screen, not a formal confidence interval or non-regression gate.
+Report both orders, raw JVM medians, allocation delta and matched
+A/B-minus-A/A descriptively. Do not pool into v2. Further qualification
+only where evidence warrants; stock and packet-only release decisions
+remain separate and neither automatically enables by default.

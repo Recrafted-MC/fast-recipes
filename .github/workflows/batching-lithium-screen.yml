@@ -1,0 +1,321 @@
+name: R-007 Lithium composition screen
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/batching-lithium-screen.yml'
+permissions:
+  contents: read
+concurrency:
+  group: batching-lithium-screen
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew build lookupProbeJar
+      - run: |
+          python3 scripts/test-batching-confirmatory.py
+          python3 scripts/test-paired-harness.py
+          python3 scripts/test-crafting-workloads.py
+          python3 scripts/test-inventory-client.py
+          python3 scripts/test-batching-lithium.py
+      - name: Prepare one shared official Minecraft and Fabric server
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p run/smoke-install/mods prepared
+          install_dir="$PWD/run/smoke-install"
+          server_jar="$install_dir/minecraft-server.jar"
+          cached_jar="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.3/minecraft-server.jar"
+          cp "$cached_jar" "$server_jar"
+          echo "d052f14d7a173734fba553711e5b570162e2f2a313267ee31a21b975a679be64  $server_jar" | sha256sum -c -
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/fabric-installer.jar" https://maven.fabricmc.net/net/fabricmc/fabric-installer/1.1.0/fabric-installer-1.1.0.jar
+          echo "c20c407d5ca4b119aae97847eb2fbb1d34c92969b647fbbb1de2fd36ca00738e  $RUNNER_TEMP/fabric-installer.jar" | sha256sum -c -
+          java -jar "$RUNNER_TEMP/fabric-installer.jar" server -dir "$install_dir" -mcversion 26.3 -loader 0.20.1
+          test -s "$install_dir/fabric-server-launch.jar"
+          printf 'serverJar=%s\n' "$server_jar" > "$install_dir/fabric-server-launcher.properties"
+          java -DbundlerMainClass=net.minecraft.data.Main -jar "$server_jar" --reports --output "$install_dir/reports"
+          test -s "$install_dir/reports/reports/packets.json"
+          test -s "$install_dir/reports/reports/registries.json"
+          tar -czf prepared/server-install.tar.gz -C "$install_dir" .
+          curl --fail --location --retry 3 --output prepared/fabric-api.jar 'https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.165.0+26.3/fabric-api-0.165.0+26.3.jar'
+          echo "18442e2ad466d6ef41c37dbb4cb68495e6ca6658b1f1ee9be76143d155ef2c88  prepared/fabric-api.jar" | sha256sum -c -
+          curl --fail --location --retry 3 --output prepared/lithium.jar 'https://github.com/CaffeineMC/lithium/releases/download/mc26.3-0.26.6/lithium-fabric-0.26.6%2Bmc26.3.jar'
+          echo "1105ac94bed633f32e5d79de00139dd2425dca322ba6da74550aceaa889695af  prepared/lithium.jar" | sha256sum -c -
+      - name: Archive identical build for all independent JVMs
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          mkdir -p prepared
+          cp "build/libs/fast-recipes-$version.jar" prepared/fast-recipes.jar
+          cp "build/benchmark-libs/fast-recipes-$version-lookup-probe.jar" prepared/lookup-probe.jar
+          cd prepared
+          sha256sum fast-recipes.jar lookup-probe.jar server-install.tar.gz fabric-api.jar lithium.jar > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: batching-lithium-build
+          path: prepared/
+          overwrite: true
+          retention-days: 30
+      - id: plan
+        run: |
+          echo "matrix=$(python3 scripts/batching-lithium-screen.py matrix)" >> "$GITHUB_OUTPUT"
+  parity:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scenario: stock-off
+            flags: ""
+          - scenario: packet-off
+            flags: "--fabric-fixture"
+          - scenario: packet-on
+            flags: "--fabric-fixture --batch-crafting"
+          - scenario: stock-reload-on
+            flags: "--fabric-reload --batch-crafting"
+    defaults:
+      run:
+        working-directory: fast-recipes
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: fast-recipes
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Recrafted-MC/mc-tooling
+          token: ${{ secrets.MC_TOOLING_TOKEN }}
+          ref: b8f6dac58bfc32b828037e302e8ff5a96e09bcdb
+          path: mc-tooling
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: actions/download-artifact@v4
+        with:
+          name: batching-lithium-build
+          path: fast-recipes/prepared
+      - name: Verify shared build
+        run: |
+          cd prepared
+          sha256sum -c SHA256SUMS
+      - name: Unpack identical shared server installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results/hosted run/smoke-install run/fixtures
+          tar -xzf prepared/server-install.tar.gz -C run/smoke-install
+          cp prepared/fabric-api.jar run/fixtures/fabric-api.jar
+          printf 'serverJar=%s\n' "$PWD/run/smoke-install/minecraft-server.jar" > run/smoke-install/fabric-server-launcher.properties
+          test -s run/smoke-install/reports/reports/packets.json
+          test -s run/smoke-install/reports/reports/registries.json
+          sha256sum prepared/server-install.tar.gz run/smoke-install/minecraft-server.jar \
+            run/smoke-install/fabric-server-launch.jar run/smoke-install/reports/reports/packets.json \
+            run/smoke-install/reports/reports/registries.json > results/hosted/install-sha256.txt
+      - name: Check full parity with selected lithium
+        shell: bash
+        run: |
+          set -euo pipefail
+          flags=()
+          read -r -a flags <<< "${{ matrix.flags }}" || true
+          python3 benchmarks/crafting_parity.py --install run/smoke-install --packets run/smoke-install/reports/reports/packets.json \
+            --mod prepared/fast-recipes.jar --completion-probe prepared/lookup-probe.jar --extra-mod run/fixtures/fabric-api.jar --extra-mod prepared/lithium.jar \
+            --lookup adaptive-hashed --cache-entries 16 --accept-eula "${flags[@]}" 2>&1 | tee results/hosted/parity.log
+          grep -Eq -- '- lithium 0\.26\.6(\+mc26\.3)?([[:space:]]|$)' run/smoke-install/sessions/*/console.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lithium-parity-${{ matrix.scenario }}
+          path: |
+            fast-recipes/results/hosted/**
+            fast-recipes/run/smoke-install/sessions/*/console.log
+          retention-days: 30
+  paired:
+    needs: [prepare, parity]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    defaults:
+      run:
+        working-directory: fast-recipes
+    env:
+      CELL: ${{ matrix.cell }}
+      BLOCK: ${{ matrix.block }}
+      MC_TOOLING_SHA: b8f6dac58bfc32b828037e302e8ff5a96e09bcdb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: fast-recipes
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Recrafted-MC/mc-tooling
+          token: ${{ secrets.MC_TOOLING_TOKEN }}
+          ref: b8f6dac58bfc32b828037e302e8ff5a96e09bcdb
+          path: mc-tooling
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: actions/download-artifact@v4
+        with:
+          name: batching-lithium-build
+          path: fast-recipes/prepared
+      - name: Verify shared build
+        run: |
+          cd prepared
+          sha256sum -c SHA256SUMS
+      - name: Unpack identical shared server installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results/hosted run/smoke-install run/fixtures
+          tar -xzf prepared/server-install.tar.gz -C run/smoke-install
+          cp prepared/fabric-api.jar run/fixtures/fabric-api.jar
+          printf 'serverJar=%s\n' "$PWD/run/smoke-install/minecraft-server.jar" > run/smoke-install/fabric-server-launcher.properties
+          test -s run/smoke-install/reports/reports/packets.json
+          test -s run/smoke-install/reports/reports/registries.json
+          sha256sum prepared/server-install.tar.gz run/smoke-install/minecraft-server.jar \
+            run/smoke-install/fabric-server-launch.jar run/smoke-install/reports/reports/packets.json \
+            run/smoke-install/reports/reports/registries.json > results/hosted/install-sha256.txt
+      - name: Qualify exposed CPU topology
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results/hosted
+          {
+            uname -a
+            lscpu || echo "lscpu unavailable"
+            grep Cpus_allowed_list /proc/self/status || echo "CPU affinity listing unavailable"
+            for path in /proc/pressure/cpu /proc/self/cgroup /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu.stat /proc/sys/kernel/sched_schedstats; do
+              echo "=== $path ==="
+              cat "$path" || echo "Unavailable: $path"
+            done
+            java -version
+            python3 --version
+            git -C ../mc-tooling rev-parse HEAD
+          } 2>&1 | tee results/hosted/host.txt
+          PYTHONPATH=../mc-tooling/mc-lab python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from mc_lab.host import cpu_thread_siblings, cpu_pressure_some_avg10
+          allowed = os.sched_getaffinity(0)
+          choices = [(cpu, cpu_thread_siblings(cpu)) for cpu in sorted(allowed)]
+          if cpu_pressure_some_avg10() is None:
+              raise SystemExit("CPU pressure is not observable")
+          print(f"Allowed CPUs: {sorted(allowed)}; exposed topology: {choices}", flush=True)
+          eligible = [(cpu, siblings) for cpu, siblings in choices if len(siblings) == 2 and len(allowed - set(siblings)) >= 2]
+          if not eligible:
+              raise SystemExit("No supported exposed CPU topology")
+          cpu, siblings = max(eligible, key=lambda x: (len(x[1]), x[0]))
+          print(f"Selected CPU {cpu}, exposed siblings {siblings}", flush=True)
+          with Path("results/hosted/host.txt").open("a") as out:
+              print(f"Exposed topology: {choices}; selected {cpu}, siblings={siblings}", file=out)
+          with open(os.environ["GITHUB_ENV"], "a") as out:
+              print(f"BENCHMARK_CPU={cpu}", file=out)
+          PY
+      - name: Run matched batching-off/off and batching-off/on JVMs with Lithium
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r dataset workload registry size warmup order <<< "$(python3 scripts/batching-confirmatory.py settings "$CELL" "$BLOCK")"
+          export MC_LAB_CPUS=$(PYTHONPATH=../mc-tooling/mc-lab python3 - "$BENCHMARK_CPU" <<'PY'
+          import sys, os
+          from mc_lab.host import cpu_thread_siblings
+          print(",".join(f"{cpu}-{cpu}" for cpu in sorted(os.sched_getaffinity(0) - set(cpu_thread_siblings(int(sys.argv[1]))))))
+          PY
+          )
+          fixture=()
+          if [ "$registry" = packet-only ]; then fixture+=(--packet-only-batching); fi
+          if [ "$workload" = table9 ]; then fixture+=(--table-craft); fi
+          if [ "$workload" = mixed ]; then fixture+=(--mixed-crafting); fi
+          if [ "$order" = ba ]; then fixture+=(--paired-candidate-first); fi
+          {
+            git rev-parse HEAD
+            git -C ../mc-tooling rev-parse HEAD
+            java -version 2>&1
+            python3 --version
+            sha256sum prepared/fast-recipes.jar prepared/lookup-probe.jar prepared/server-install.tar.gz run/fixtures/fabric-api.jar prepared/lithium.jar \
+              run/smoke-install/minecraft-server.jar run/smoke-install/fabric-server-launch.jar \
+              run/smoke-install/reports/reports/packets.json run/smoke-install/reports/reports/registries.json \
+              benchmarks/server_baseline.py scripts/batching-confirmatory.py scripts/batching-lithium-screen.py
+          } > results/hosted/lithium-inputs.txt
+          phases=(aa ab)
+          if [ "$BLOCK" = 1 ]; then phases=(ab aa); fi
+          for phase in "${phases[@]}"; do
+            mode=off
+            if [ "$phase" = ab ]; then mode=on; fi
+            python3 scripts/check-hosted-cgroup.py "results/hosted/cgroup-$phase-before.json"
+            python3 benchmarks/server_baseline.py --accept-eula --install run/smoke-install \
+            --packets run/smoke-install/reports/reports/packets.json --mod prepared/fast-recipes.jar \
+            --extra-mod prepared/lookup-probe.jar --extra-mod run/fixtures/fabric-api.jar --extra-mod prepared/lithium.jar \
+            --dataset "$dataset" --lookup off --paired-transactions adaptive-hashed --cache-entries 16 \
+            --paired-workload "$workload" --mixed-shift-count 64 "${fixture[@]}" \
+            --paired-batching "$mode" --paired-inventory-tracking --isolated-benchmark-world --paired-window-transactions "$size" \
+            --warmup "$warmup" --trials 8 --transaction-quality-cpu "$BENCHMARK_CPU" \
+            --separate-transaction-workers --quiet-core-cpu "$BENCHMARK_CPU" --quiet-core-stable-samples 10 \
+            --quiet-core-busy-percent 10 --quiet-core-pressure 5 --quiet-timeout 600 \
+            --paired-max-wait-fraction 0.25 --smt-sibling-max-busy-percent 15 2>&1 | tee "results/hosted/measurement-$phase.log"
+            python3 scripts/check-hosted-cgroup.py "results/hosted/cgroup-$phase-after.json" --compare "results/hosted/cgroup-$phase-before.json"
+          done
+          python3 scripts/batching-lithium-screen.py record results "$CELL" "$BLOCK" results/hosted/lithium-complete.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: batching-lithium-${{ matrix.cell }}-${{ matrix.block }}
+          path: |
+            fast-recipes/results/**/run.json
+            fast-recipes/results/**/windows.jsonl
+            fast-recipes/results/**/arm-audit.json
+            fast-recipes/results/**/world-isolation.json
+            fast-recipes/results/hosted/**
+            fast-recipes/run/smoke-install/sessions/*/console.log
+          retention-days: 30
+  summarize:
+    needs: paired
+    if: ${{ always() && needs.paired.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: batching-lithium-*-*[0-1]
+          path: evidence
+      - run: python3 scripts/batching-lithium-screen.py aggregate evidence lithium.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lithium-screen-summary
+          path: lithium.json
+          retention-days: 30
