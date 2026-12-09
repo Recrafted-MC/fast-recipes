@@ -1,0 +1,59 @@
+name: R-007 archived confirmatory evidence recovery
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/batching-confirmatory-recovery.yml'
+  workflow_run:
+    workflows: ["R-007 confirmatory CPU non-regression"]
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: batching-confirmatory-recovery
+  cancel-in-progress: false
+jobs:
+  recover:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.id == 48187168990 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - run: |
+          python3 scripts/test-batching-confirmatory.py
+          python3 scripts/test-batching-recovery.py
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 48187168990
+          pattern: batching-confirmatory-aa-*
+          path: evidence
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 48187168990
+          name: batching-confirmatory-calibration
+          path: evidence/batching-confirmatory-calibration
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 48187168990
+          pattern: batching-confirmatory-ab-*
+          path: evidence
+      - name: Revalidate source evidence and recover exact assertion failures
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/recover-batching-confirmatory.py evidence "$GITHUB_REPOSITORY" recovered-decision.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: batching-confirmatory-recovered-decision
+          path: recovered-decision.json
+          retention-days: 30

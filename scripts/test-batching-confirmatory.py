@@ -75,6 +75,20 @@ class Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "quality threshold"):
             c.check_row(r, c.settings("vanilla-mixed-stock"), "aa", 0)
 
+    def test_cached_registry_capability_is_not_active_batching(self):
+        for workload in ("mixed", "remainders", "table9"):
+            r = sample_row(batch=1, phase="ab", workload=workload)
+            r["baseline"]["recomputations"] = True
+            c.check_row(r, c.settings(f"vanilla-{workload}-stock"), "ab", 0)
+            r["baseline"]["batching"] = True
+            with self.assertRaisesRegex(ValueError, "Invalid arm measurement"):
+                c.check_row(r, c.settings(f"vanilla-{workload}-stock"), "ab", 0)
+        for phase, registry in (("aa", "stock"), ("ab", "packet-only")):
+            r = sample_row(phase=phase, registry=registry)
+            r["baseline"]["recomputations"] = True
+            with self.assertRaisesRegex(ValueError, "Unexpected cached registry"):
+                c.check_row(r, c.settings(f"vanilla-mixed-{registry}"), phase, 0)
+
     def test_survival_gate(self):
         for key in ("survival_before", "survival_after"):
             r = sample_row()

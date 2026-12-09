@@ -114,10 +114,14 @@ def check_row(row, spec, phase, block):
             require(busy is not None and isfinite(busy) and busy <= 15 and
                     sample["runqueue_wait_fraction"] <= .25 and sample["throttling_observed"] is True,
                     "Accepted arm violates quality threshold")
-        if not enabled:
-            require(sample["recomputations"] is False, "Disabled arm recomputed via batching")
-        elif spec["workload"] != "ordinary":
-            require(sample["recomputations"] is (spec["registry"] == "stock"), "Wrong batching path")
+        # This field is cached registry compatibility, not active work.
+        # Disabled take/defer/sendPreview paths check batching independently.
+        capability = sample["recomputations"]
+        require(type(capability) is bool, "Invalid registry capability flag")
+        if phase == "aa" or spec["registry"] == "packet-only":
+            require(capability is False, "Unexpected cached registry capability")
+        elif enabled and spec["workload"] != "ordinary":
+            require(capability is True, "Wrong batching path")
     require(a["pid"] == b["pid"] and a["tid"] == b["tid"], "Not same JVM/thread pair")
     require(row["quality_pass"] == (a["quality_pass"] and b["quality_pass"]), "Inconsistent quality flag")
     ordinary = spec["workload"] == "ordinary"
@@ -178,6 +182,17 @@ def collect(root, cell, phase, block, gate, require_marker=True):
             "Incomplete scheduled pairs")
     for row in rows:
         check_row(row, spec, phase, block)
+    # Fresh JVM starts unchecked. The first enabled stock result-taking
+    # scope establishes compatibility; the cached value survives arm switches.
+    # Ordinary pickup never establishes this capability.
+    capability = False
+    for row in rows:
+        for name in (("candidate", "baseline") if row["candidate_first"] else ("baseline", "candidate")):
+            sample = row[name]
+            if (phase == "ab" and spec["registry"] == "stock" and
+                    spec["workload"] != "ordinary" and name == "candidate"):
+                capability = True
+            require(sample["recomputations"] is capability, "Unexpected registry capability history")
     require(len({(r[a]["pid"], r[a]["tid"]) for r in rows for a in ("baseline", "candidate")}) == 1,
             "JVM/thread changed within run")
     audit = json.loads(file.with_name("arm-audit.json").read_text())

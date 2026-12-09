@@ -437,3 +437,35 @@ checks, not confidence intervals; exclude their samples from qualification.
 Only upon successful preflight does the new 144-JVM A/A phase start;
 existing per-cell A/A gates then govern A/B. Keep old run artifacts for
 diagnosis, no reuse or pooling. No production changes or promotion.
+
+### Confirmatory v2 offline capability-field correction
+
+Source run 48187168990 (commit 559bdfd) passed all 144 A/A JVMs;
+11/12 cells calibrated. Built-in ordinary packet-only missed the upper
+bound (+3.4814%, limit +3%), so no A/B is authorized there. A/B remains
+in progress when this correction is prepared. Stock mixed/remainder
+jobs failed at the offline check after successful measurement, not at
+crafting. CraftingUpdateBatch.benchmarkBatchingStatus reports the cached
+batchRecomputations registry capability, not executed recomputation
+activity. It remains true after a stock candidate first initializes it,
+even with batching false. Archives 16241432894 and 16244041576 show the
+first baseline false, enabled candidate true, subsequent baseline true
+with unchanged expected stock lookup/packet count reductions. Ordinary
+and packet-only examples 16241932103 and 16243161168 remain false.
+
+Correct the row validator and require the chronological capability
+history from a fresh JVM (false until first enabled stock nonordinary
+arm, true thereafter). Preserve independent batching enablement,
+operation counts, host/quality, world/arm isolation, input fingerprints,
+selection, intervals and decision thresholds. No measurement/production
+changes. Original A/A report must match exactly on reanalysis, preserving
+all treatment authorization digests. The offline recovery workflow is
+pinned to source run and commit, original attempt only; require failed
+job at measurement step, original exact validator traceback, gate and
+session identity, source artifact upload ID and all raw evidence. Generate
+completion markers only in local recovery evidence copies, record job,
+artifact and log hashes and keep the source archives unchanged. Never
+recover different failure causes or incomplete evidence. Push launches
+an interim snapshot; source workflow completion triggers final recovery.
+Interim reports are provisional, and no release promotion occurs.
+No resampling of calibrated cells or pooling with a different protocol.
