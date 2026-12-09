@@ -124,6 +124,31 @@ def download_evidence(root, repo, artifacts):
         time.sleep(1)
 
 
+def connector_log(job, artifact, gate, manifest):
+    """Recheck timestamped source-log excerpts captured via the connector."""
+    directory = Path(__file__).resolve().parents[1] / "docs/research/evidence"
+    matches = []
+    for path in directory.glob("r007-v2-*-logs-*.json"):
+        records = json.loads(path.read_text())
+        if str(job["id"]) in records:
+            matches.append((path, records[str(job["id"])]))
+    require(len(matches) == 1, "Missing or ambiguous connector log provenance")
+    path, record = matches[0]
+    expected = {"source_run": SOURCE_RUN, "source_head": SOURCE_HEAD, "source_attempt": 1,
+                "job_id": job["id"], "cell": manifest["cell"], "block": manifest["block"],
+                "artifact_id": artifact["id"], "gate": gate, "session": manifest["session"],
+                "original_error_count": 1, "log_source": "github_connector_decoded_job_log"}
+    require(all(record.get(key) == value for key, value in expected.items()),
+            "Connector log identity mismatch")
+    evidence = matching_failure(record["excerpt"], job, artifact, gate, manifest)
+    evidence["log_excerpt_sha256"] = evidence.pop("job_log_sha256")
+    evidence["log_source"] = record["log_source"]
+    evidence["log_url"] = record["log_url"]
+    evidence["log_excerpt"] = record["excerpt"]
+    evidence["connector_bundle_sha256"] = sha256(path.read_bytes()).hexdigest()
+    return evidence
+
+
 def recover(root, repo, out):
     # Freeze status and inventory before downloads: a mid-run snapshot stays
     # provisional even if the source completes while we are downloading.
@@ -153,9 +178,15 @@ def recover(root, repo, out):
             a = aa[cell]["runs"][0]["manifest"]
             require(a["input_sha256"] == manifest["input_sha256"] and a["fixture"] == manifest["fixture"],
                     "A/A and A/B input/fixture mismatch")
-            log = gh_bytes(f"repos/{repo}/actions/jobs/{job['id']}/logs").decode("utf-8", errors="replace")
-            time.sleep(1)
-            evidence = matching_failure(log, job, by_name[name], gate, manifest)
+            try:
+                log = gh_bytes(f"repos/{repo}/actions/jobs/{job['id']}/logs").decode("utf-8", errors="replace")
+                time.sleep(1)
+            except subprocess.CalledProcessError as error:
+                print(f"Source log API failed for {job['id']}: {error.stderr.decode(errors='replace')[:300]}", flush=True)
+                evidence = connector_log(job, by_name[name], gate, manifest)
+            else:
+                evidence = matching_failure(log, job, by_name[name], gate, manifest)
+                evidence["log_source"] = "github_actions_job_log_api"
             # This marker belongs only to the recovered evidence copy.
             marker = next(folder.rglob("confirmatory-inputs.txt")).with_name("confirmatory-complete.json")
             c.save(marker, manifest)
