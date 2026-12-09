@@ -65,6 +65,12 @@ sourceSets {
         resources.srcDirs = ['benchmarks/runtime/resources']
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
     }
+    batchHookProbe {
+        java.srcDirs = ['benchmarks/batch-hooks/java']
+        resources.srcDirs = ['benchmarks/batch-hooks/resources']
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
 }
 
 tasks.register('lookupProbeJar', Jar) {
@@ -73,6 +79,20 @@ tasks.register('lookupProbeJar', Jar) {
     archiveClassifier = 'lookup-probe'
     destinationDirectory = layout.buildDirectory.dir('benchmark-libs')
     from sourceSets.lookupProbe.output
+}
+
+tasks.register('batchHookProbeJar', Jar) {
+    group = 'verification'
+    description = 'Package opt-in diagnostic batching hooks, never included in the production mod.'
+    archiveClassifier = 'batch-hook-probe'
+    destinationDirectory = layout.buildDirectory.dir('benchmark-libs')
+    from sourceSets.batchHookProbe.output
+}
+
+tasks.register('verifyBatchHookProbe', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.batchHookProbe.runtimeClasspath
+    mainClass = 'dev.fastrecipes.batchprobe.BatchHookProbeVerification'
 }
 
 tasks.register('benchmarkLookup', JavaExec) {

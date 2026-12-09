@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "fast_recipes_batch_hook_probe",
+  "version": "1.0.0",
+  "name": "Fast Recipes Batch Hook Diagnostic",
+  "environment": "server",
+  "mixins": [
+    "fast_recipes_batch_hook_probe.mixins.json"
+  ],
+  "depends": {
+    "fast_recipes": "*",
+    "fast_recipes_lookup_probe": "*",
+    "minecraft": "=26.3"
+  }
+}

@@ -26,7 +26,7 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew build lookupProbeJar
+      - run: ./gradlew build lookupProbeJar batchHookProbeJar verifyBatchHookProbe
       - run: python3 -m py_compile benchmarks/server_baseline.py benchmarks/crafting_parity.py scripts/run-release-study.py scripts/run-paired-lookup-study.py scripts/run-paired-crafting-study.py scripts/check-crossover-release.py scripts/smoke-server.py
       - run: python3 scripts/test-crossover-release.py
       - run: python3 scripts/test-paired-harness.py
@@ -37,3 +37,4 @@ jobs:
       - run: python3 scripts/test-batching-confirmatory.py
       - run: python3 scripts/test-batching-recovery.py
       - run: python3 scripts/test-batching-overhead.py
+      - run: python3 -m py_compile scripts/summarize-batching-hooks.py

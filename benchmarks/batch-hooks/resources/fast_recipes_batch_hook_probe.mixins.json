@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "package": "dev.fastrecipes.batchprobe.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "BatchHooksMixin",
+    "BatchScopeMixin",
+    "HookCommandsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

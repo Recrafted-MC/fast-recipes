@@ -734,6 +734,7 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
     workload = getattr(args, "paired_workload", "mixed")
     repetitions = getattr(args, "paired_window_transactions", 1)
     isolated_world = getattr(args, "isolated_benchmark_world", False)
+    hook_diagnostic = getattr(args, "batch_hook_diagnostic", None)
     if repetitions < 1:
         raise ValueError("Paired window requires positive transaction count")
     unit_crafts, unit_clicks = paired_workload_shape(workload, args.mixed_shift_count)
@@ -763,6 +764,9 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                 if batching and server.rcon_json(f"fastrecipes_batch_arm {str(enabled).lower()}") != {"batching": enabled}:
                     raise RuntimeError("Batch arm selection failed")
                 server.rcon("fastrecipes_menu_start")
+                if hook_diagnostic:
+                    if server.rcon_json(f"fastrecipes_batch_hooks_start {hook_diagnostic}") != {"mode": hook_diagnostic}:
+                        raise RuntimeError("Batch hook diagnostic did not start")
                 before = read_cpu_counters(sibling_cpus)
                 updates = player.result_updates
                 full_updates = getattr(player, "full_content_updates", 0)
@@ -783,6 +787,7 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                     busy = None
                 await_client_fence(server, player, label)
                 survival_after = benchmark_player_state(player) if isolated_world else None
+                hooks = server.rcon_json("fastrecipes_batch_hooks_finish") if hook_diagnostic else None
                 menu = server.rcon_json("fastrecipes_menu_finish")
                 status = server.rcon_json("fastrecipes_arm_status")
                 if (crafted != expected_crafts or menu["menu_clicks"] != expected_clicks
@@ -799,6 +804,10 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                                 "smt_sibling_cpu_busy_percent": busy,
                                 "quality_pass": window.result["quality_pass"] and busy is not None
                                     and busy <= args.smt_sibling_max_busy_percent}
+                if hook_diagnostic:
+                    if not isinstance(hooks, dict) or hooks.get("mode") != hook_diagnostic:
+                        raise RuntimeError(f"Invalid hook diagnostic: {hooks}")
+                    samples[arm]["batch_hooks"] = hooks
                 if isolated_world:
                     samples[arm]["survival_before"] = survival_before
                     samples[arm]["survival_after"] = survival_after
@@ -919,6 +928,7 @@ def measure(args) -> None:
                     "paired_window_transactions": args.paired_window_transactions,
                     "paired_inventory_tracking": args.paired_inventory_tracking,
                     "isolated_benchmark_world": args.isolated_benchmark_world,
+                    "batch_hook_diagnostic": args.batch_hook_diagnostic,
                     "natural_gc": args.natural_gc,
                     "heap_key_exposure": args.heap_key_exposure,
                     "lab": lab.as_dict(), "heap_diagnostic": args.heap_diagnostic}
@@ -1207,6 +1217,8 @@ def main() -> None:
                         help="complete transactions per arm window; experimental calibration")
     parser.add_argument("--paired-inventory-tracking", action="store_true",
                         help="use exact inventory acknowledgements in stock mixed crossover too")
+    parser.add_argument("--batch-hook-diagnostic", choices=("counts", "timed"),
+                        help="companion-only instrumented hook diagnostic, not qualification")
     parser.add_argument("--isolated-benchmark-world", action="store_true",
                         help="freeze daylight/weather, prevent spawning and assert full player health")
     parser.add_argument("--trace-workload", action="store_true",
@@ -1267,6 +1279,9 @@ def main() -> None:
         parser.error("--packet-only-batching requires --paired-batching")
     if args.paired_batching is not None and (args.paired_transactions != "adaptive-hashed" or args.cache_entries != 16 or args.batch_crafting):
         parser.error("paired batching requires hash16 arms and startup batching off")
+    if args.batch_hook_diagnostic and (args.paired_batching != "on" or not args.isolated_benchmark_world
+            or args.trace_workload or not args.paired_inventory_tracking):
+        parser.error("batch hook diagnostic requires isolated, tracked A/B batching without click tracing")
     if args.isolated_benchmark_world and args.paired_batching is None:
         parser.error("isolated benchmark world requires paired batching")
     if (args.paired_window_transactions != 1 or args.paired_inventory_tracking) and args.paired_batching is None:

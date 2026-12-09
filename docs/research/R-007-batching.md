@@ -570,3 +570,40 @@ For ordinary, characterize order and residual effects before attributing
 cost to inactive hooks. Use a separately frozen targeted A/A and A/B
 protocol for any changed implementation; no post-hoc pooling, default
 change or release promotion. Lithium composition remains downstream.
+
+### Final v2 recovery and hook attribution experiment
+
+Recovery 48231382244: 48/48 recovered, no unrecovered failures; final
+non-provisional decision. Heavy mixed stock CPU -1.9444%, interval
+[-2.7186,+0.1951], order medians -2.6457/-0.8439; 376/384 accepted.
+Stock 6/6 CPU cells qualified, packet-only 3/6; no release promotion.
+Offline diagnostic 48231884222: all 84 archived JVMs analyzed. Heavy
+ordinary packet-only broad +1.949%, menu -0.023%, paired median menu
+contribution +0.008 pp, residual +1.813 pp; +0.209 us/menu click.
+Nine-slot packet-only broad -0.248%, menu +7.839%, menu contribution
++1.390 pp, approximate residual -1.934 pp; +20.924 us/menu click
+(interval +12.355 to +25.459). Both orders exhibit active menu cost;
+512 direct result packets saved per complete nine-slot transaction,
+no lookup reduction. Residual is not direct attribution, and medians
+need not sum. Ordinary order/residual effect is not proven inactive-hook
+regression. Avoid changing production based on that assumption.
+
+New opt-in diagnostic JAR (separate source set; never packaged in
+production mod or normal lookup companion) instruments take, vanilla
+Slot.onTake, supports, defer, sendPreview, direct send, scope construction,
+flush, flushPreview and actual flush send. Counts-only and nested thread
+CPU timing modes in fresh JVMs. Exclusive time removes instrumented child
+intervals, not all vanilla work or instrumentation overhead; take exclusive
+includes setup/teardown, flush exclusive can include uninstrumented vanilla
+callbacks. No per-call CPU claim from instrumented clocks alone. Keep
+scope/packet conservation and ordinary inactive-path checks explicit.
+Four cells: heavy ordinary packet-only, built-in table9 packet-only,
+table9 stock control and mixed packet-only. Both initial orders; one
+count and one timed JVM per host block, counterbalanced mode order;
+16 JVMs, four warmup and four measured pairs, two complete transactions
+per arm. World/arm isolation, click/craft/lookup/packet invariants and host
+checks preserved. Validate count medians agree between clock modes.
+Diagnostic only, no pooling or changes to production/qualification gates;
+normal confirmatory validator explicitly rejects instrumented metadata/rows.
+Use hook attribution to select a scope-safe optimization, then uninstrumented
+paired comparison and targeted requalification. Lithium remains pending.

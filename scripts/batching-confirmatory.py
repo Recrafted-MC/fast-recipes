@@ -96,6 +96,7 @@ def check_row(row, spec, phase, block):
     require(row["candidate_first"] == ((row["batch"] % 2 == 0) == INITIAL[block]), "Wrong arm order")
     a, b = row["baseline"], row["candidate"]
     for i, sample in enumerate((a, b)):
+        require("batch_hooks" not in sample, "Instrumented hook sample cannot qualify")
         enabled = phase == "ab" and i == 1
         require(all(sample.get(k) == v for k, v in {
             "arm": i, "mode": "adaptive-hashed", "capacity": 16, "batching": enabled,
@@ -167,6 +168,7 @@ def collect(root, cell, phase, block, gate, require_marker=True):
                 "table_menu": spec["workload"] == "table9", "profiled": False,
                 "natural_gc": False, "isolated_transactions": False}
     require(all(meta.get(k) == v for k, v in expected.items()), "Manifest mismatch")
+    require(meta.get("batch_hook_diagnostic") is None, "Instrumented hook diagnostic cannot qualify")
     require((meta["datapack_sha256"] is not None) == (spec["dataset"] == "same-slots") and
             (meta["fabric_fixture_recipe_sha256"] is not None) == (spec["registry"] == "packet-only"),
             "Fixture hash missing or unexpected")
