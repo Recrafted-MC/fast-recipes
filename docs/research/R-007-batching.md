@@ -643,3 +643,48 @@ explicit selector readback. Report independent JVM medians and both
 orders; compare A/B signal to A/A noise, then decide whether a larger
 candidate qualification is worthwhile. Historical v2 validator rejects
 lifecycle metadata/rows. Production release defaults unchanged.
+
+### Detached scope-storage reuse screen
+
+Lifecycle screen 48374188842: all 32 JVMs and four parity sessions
+passed; 252/256 accepted, 192 balanced selected. A/B broad/menu/alloc
+percent: table9 packet -2.687/-0.418/-0.265; table9 stock
+-1.383/-2.156/-0.559; mixed packet -1.510/+0.076/-0.313; heavy ordinary
++1.746/-0.491/0. A/A broad variability includes +12.31% (table9 packet)
+and +16.14% (mixed packet); order effects persist. All twelve active
+scope A/B JVMs saved allocation, but CPU benefit inconclusive. Do not
+promote the retained-entry-only candidate or qualify it separately yet.
+
+Test a one-slot detached thread-local idle store. Checkout removes the
+object from the idle slot; only return it after the original active scope
+has been cleared and flush completes or throws. Reset menu, connection,
+pending, preview and compatibility flag before storing; initialize from
+current arguments and registry capability on every checkout. Reentrant
+callbacks during flush cannot access the checked-out outer scope, and
+may allocate a different scope; retain at most one cleared idle object.
+Nested suspension/restoration in take remains unchanged. A disabled
+reuse selector clears idle storage outside the measured window. Separate
+startup/reload parity selector and benchmark selector, both companion
+restricted; retain-entry experiment and reuse are mutually exclusive.
+Both arms retain the original ACTIVE.remove() lifecycle, to isolate
+object reuse (additional idle ThreadLocal operations are part of cost).
+Normal production still allocates a fresh Batch. Mutable scope fields
+are a source-level change even in the fresh arm; no automatic transfer
+of prior qualification to a promoted implementation.
+
+Java verification exercises the real storage checkout/finish/reset
+protocol, reentrant flush, flush exception propagation, bounded idle
+slot and cross-thread isolation with synthetic scopes; actual Batch
+reference audit on each completed arm and Minecraft parity provide
+additional coverage, not a proof of every mod-induced reentry path.
+Use same four cells and four independent blocks, original warmup/window
+sizes, eight measured pairs, first three quality-passing per order,
+32 JVMs (256 scheduled,192 selected), both phase/initial arm orders.
+Require exact historical lookup/packet counts, host/world/arm checks,
+selector readback, identical fixture/input fingerprints; new protocol
+r007-reuse-screen-v1 cannot qualify historical v2. Report matched
+A/B minus A/A contrasts descriptively and absolute allocation bytes per
+transaction. No hook profiler loaded. Functional parity must pass first.
+If there is no materially useful repeatable signal, avoid further
+optimization churn and consider qualification of the original stock
+path separately. No release defaults changed.

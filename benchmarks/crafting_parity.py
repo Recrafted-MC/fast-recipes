@@ -414,6 +414,8 @@ def main() -> None:
     parser.add_argument("--capacity-only", action="store_true", help="run ordinary and capacity checks only in a fresh server")
     parser.add_argument("--recrafted", action="store_true", help="exercise Recrafted predicates and serializer")
     parser.add_argument("--batch-crafting", action="store_true")
+    parser.add_argument("--experimental-batch-reuse", action="store_true",
+                        help="exercise opt-in reusable scope with completion probe")
     parser.add_argument("--experimental-batch-clear", action="store_true",
                         help="exercise opt-in retained thread-local entry with completion probe")
     parser.add_argument("--trace-fabric-swaps", action="store_true",
@@ -440,7 +442,9 @@ def main() -> None:
         parser.error("--fabric-fixture requires full standalone parity without reload fixture")
     if args.fabric_reload and (not args.batch_crafting or args.recrafted):
         parser.error("--fabric-reload requires --batch-crafting on a Fabric API stack without Recrafted")
-    if args.experimental_batch_clear and (not args.batch_crafting or not args.completion_probe or args.use_config_defaults):
+    if args.experimental_batch_reuse and args.experimental_batch_clear:
+        parser.error("reuse and retained-entry parity are mutually exclusive")
+    if (args.experimental_batch_clear or args.experimental_batch_reuse) and (not args.batch_crafting or not args.completion_probe or args.use_config_defaults):
         parser.error("experimental batch clear requires explicit batching and companion")
     session = f"crafting-parity-{uuid4().hex[:10]}"
     install = args.install.resolve()
@@ -455,6 +459,8 @@ def main() -> None:
                     f"-Dfastrecipes.batchCrafting={str(args.batch_crafting).lower()}"]
     if args.experimental_batch_clear:
         options.append("-Dfastrecipes.experimentalBatchClear=true")
+    if args.experimental_batch_reuse:
+        options.append("-Dfastrecipes.experimentalBatchReuse=true")
     server = ServerProcess(install, session, "java", packets, loader="fabric", mods=mods, jvm_args=options)
     player = CraftingClient("RecipeParity", "127.0.0.1", server.port, packets, protocol_version=777)
     if args.fabric_fixture or args.fabric_reload:
@@ -473,6 +479,9 @@ def main() -> None:
         if args.experimental_batch_clear:
             if server.rcon_json("fastrecipes_batch_lifecycle_status") != {"retain_entry": True}:
                 raise RuntimeError("Experimental lifecycle not selected")
+        if args.experimental_batch_reuse:
+            if server.rcon_json("fastrecipes_batch_reuse_status") != {"reuse_scope": True}:
+                raise RuntimeError("Experimental reuse not selected")
         server.rcon("whitelist off")
         player.connect()
         player.wait_for(lambda _: player.inventory_state is not None, 10, "receive inventory")

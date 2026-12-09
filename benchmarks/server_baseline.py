@@ -736,6 +736,7 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
     isolated_world = getattr(args, "isolated_benchmark_world", False)
     hook_diagnostic = getattr(args, "batch_hook_diagnostic", None)
     lifecycle = getattr(args, "batch_lifecycle_experiment", None)
+    reuse = getattr(args, "batch_reuse_experiment", None)
     if repetitions < 1:
         raise ValueError("Paired window requires positive transaction count")
     unit_crafts, unit_clicks = paired_workload_shape(workload, args.mixed_shift_count)
@@ -761,13 +762,17 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                 actual = server.rcon_json(f"fastrecipes_select_arm {arm} {mode} {capacity}")
                 if actual != expected:
                     raise RuntimeError(f"Arm selection failed: expected {expected}; got {actual}")
-                enabled = batching == "on" and (lifecycle is not None or arm == 1)
+                enabled = batching == "on" and (lifecycle is not None or reuse is not None or arm == 1)
                 if batching and server.rcon_json(f"fastrecipes_batch_arm {str(enabled).lower()}") != {"batching": enabled}:
                     raise RuntimeError("Batch arm selection failed")
                 if lifecycle:
                     retain = lifecycle == "ab" and arm == 1
                     if server.rcon_json(f"fastrecipes_batch_lifecycle {str(retain).lower()}") != {"retain_entry": retain}:
                         raise RuntimeError("Lifecycle selection failed")
+                if reuse:
+                    reuse_scope = reuse == "ab" and arm == 1
+                    if server.rcon_json(f"fastrecipes_batch_reuse {str(reuse_scope).lower()}") != {"reuse_scope": reuse_scope}:
+                        raise RuntimeError("Reuse selection failed")
                 server.rcon("fastrecipes_menu_start")
                 if hook_diagnostic:
                     if server.rcon_json(f"fastrecipes_batch_hooks_start {hook_diagnostic}") != {"mode": hook_diagnostic}:
@@ -814,6 +819,11 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                     if lifecycle_state != {"retain_entry": retain}:
                         raise RuntimeError("Unexpected lifecycle state")
                     samples[arm]["retain_entry"] = retain
+                if reuse:
+                    reuse_state = server.rcon_json("fastrecipes_batch_reuse_status")
+                    if reuse_state != {"reuse_scope": reuse_scope}:
+                        raise RuntimeError("Unexpected reuse state")
+                    samples[arm]["reuse_scope"] = reuse_scope
                 if hook_diagnostic:
                     if not isinstance(hooks, dict) or hooks.get("mode") != hook_diagnostic:
                         raise RuntimeError(f"Invalid hook diagnostic: {hooks}")
@@ -822,7 +832,7 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
                     samples[arm]["survival_before"] = survival_before
                     samples[arm]["survival_after"] = survival_after
             a, b = samples[0], samples[1]
-            if lifecycle:
+            if lifecycle or reuse:
                 if any(a[key] != b[key] for key in ("lookup_calls", "result_updates", "crafts", "menu_clicks")):
                     raise RuntimeError(f"Lifecycle variants changed functional counts: {a}, {b}")
             elif batching == "on":
@@ -850,6 +860,8 @@ def measure_paired_transactions(server, player, thread, sibling_cpus, report, ar
         raise RuntimeError("Could not reset benchmark batching")
     if lifecycle and server.rcon_json("fastrecipes_batch_lifecycle false") != {"retain_entry": False}:
         raise RuntimeError("Could not reset benchmark lifecycle")
+    if reuse and server.rcon_json("fastrecipes_batch_reuse false") != {"reuse_scope": False}:
+        raise RuntimeError("Could not reset benchmark reuse")
     audits["after_measurement"] = server.rcon_json("fastrecipes_arm_audit")
     audit_path.write_text(json.dumps(audits, indent=2) + "\n")
     if set(audits) != {"after_warmup", "after_measurement"} or audits["after_warmup"] != audits["after_measurement"]:
@@ -945,6 +957,7 @@ def measure(args) -> None:
                     "isolated_benchmark_world": args.isolated_benchmark_world,
                     "batch_hook_diagnostic": args.batch_hook_diagnostic,
                     "batch_lifecycle_experiment": args.batch_lifecycle_experiment,
+                    "batch_reuse_experiment": args.batch_reuse_experiment,
                     "natural_gc": args.natural_gc,
                     "heap_key_exposure": args.heap_key_exposure,
                     "lab": lab.as_dict(), "heap_diagnostic": args.heap_diagnostic}
@@ -1233,6 +1246,8 @@ def main() -> None:
                         help="complete transactions per arm window; experimental calibration")
     parser.add_argument("--paired-inventory-tracking", action="store_true",
                         help="use exact inventory acknowledgements in stock mixed crossover too")
+    parser.add_argument("--batch-reuse-experiment", choices=("aa", "ab"),
+                        help="both batching arms enabled; compare fresh/fresh or fresh/reused scope storage")
     parser.add_argument("--batch-lifecycle-experiment", choices=("aa", "ab"),
                         help="both batching arms enabled; compare remove/remove or remove/set(null)")
     parser.add_argument("--batch-hook-diagnostic", choices=("counts", "timed"),
@@ -1297,7 +1312,9 @@ def main() -> None:
         parser.error("--packet-only-batching requires --paired-batching")
     if args.paired_batching is not None and (args.paired_transactions != "adaptive-hashed" or args.cache_entries != 16 or args.batch_crafting):
         parser.error("paired batching requires hash16 arms and startup batching off")
-    if args.batch_lifecycle_experiment and (args.paired_batching != "on" or not args.isolated_benchmark_world
+    if args.batch_reuse_experiment and args.batch_lifecycle_experiment:
+        parser.error("reuse and lifecycle experiments are mutually exclusive")
+    if (args.batch_lifecycle_experiment or args.batch_reuse_experiment) and (args.paired_batching != "on" or not args.isolated_benchmark_world
             or not args.paired_inventory_tracking or args.batch_hook_diagnostic or args.trace_workload
             or args.paired_transactions != "adaptive-hashed" or args.cache_entries != 16):
         parser.error("lifecycle experiment requires isolated uninstrumented hash16 batching")

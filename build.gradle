@@ -123,6 +123,12 @@ tasks.register('verifyLookup', JavaExec) {
     args '--verify-only'
 }
 
+tasks.register('verifyBatchStorage', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'dev.fastrecipes.experiment.BatchStorageVerification'
+}
+
 tasks.register('verifyConfig', JavaExec) {
     group = 'verification'
     description = 'Verify startup defaults, legacy configuration and safety fallback.'
@@ -132,6 +138,7 @@ tasks.register('verifyConfig', JavaExec) {
 
 tasks.named('check') {
     dependsOn tasks.named('verifyConfig')
+    dependsOn tasks.named('verifyBatchStorage')
     dependsOn tasks.named('verifyLookup')
 }
 

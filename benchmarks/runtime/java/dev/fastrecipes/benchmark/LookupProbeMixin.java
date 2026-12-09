@@ -142,6 +142,28 @@ abstract class LookupProbeMixin {
                     context.getSource().sendSuccess(() -> Component.literal("{\"retain_entry\":" + retain + "}"), false);
                     return 1;
                 }));
+        getDispatcher().register(Commands.literal("fastrecipes_batch_reuse")
+                .requires(source -> source.getEntity() == null)
+                .then(Commands.argument("reuse", BoolArgumentType.bool()).executes(context -> {
+                    var source = context.getSource();
+                    var players = source.getServer().getPlayerList().getPlayers();
+                    if (players.size() != 1) throw new IllegalStateException("Expected one benchmark player");
+                    var menu = players.getFirst().containerMenu;
+                    if (!(menu instanceof InventoryMenu || menu instanceof CraftingMenu) || !menu.getCarried().isEmpty()
+                            || menu.slots.stream().anyMatch(slot -> !slot.getItem().isEmpty()))
+                        throw new IllegalStateException("Reuse switch requires empty crafting menu");
+                    boolean reuse = dev.fastrecipes.experiment.CraftingUpdateBatch.selectBenchmarkReuse(
+                            BoolArgumentType.getBool(context, "reuse"));
+                    source.sendSuccess(() -> Component.literal("{\"reuse_scope\":" + reuse + "}"), false);
+                    return 1;
+                })));
+        getDispatcher().register(Commands.literal("fastrecipes_batch_reuse_status")
+                .requires(source -> source.getEntity() == null)
+                .executes(context -> {
+                    boolean reuse = dev.fastrecipes.experiment.CraftingUpdateBatch.benchmarkReuseStatus();
+                    context.getSource().sendSuccess(() -> Component.literal("{\"reuse_scope\":" + reuse + "}"), false);
+                    return 1;
+                }));
         getDispatcher().register(Commands.literal("fastrecipes_batch_status")
                 .requires(source -> source.getEntity() == null)
                 .executes(context -> {

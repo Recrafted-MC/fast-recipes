@@ -34,6 +34,29 @@ public final class CraftingUpdateBatch {
             && FabricLoader.getInstance().isModLoaded("fast_recipes_lookup_probe");
     private static boolean benchmarkEnabled;
     private static boolean benchmarkRetainEntry;
+    private static final boolean PARITY_REUSE_SCOPE = Boolean.getBoolean("fastrecipes.experimentalBatchReuse")
+            && FabricLoader.getInstance().isModLoaded("fast_recipes_lookup_probe");
+    private static final BatchStorage<Batch> IDLE = new BatchStorage<>();
+    private static boolean benchmarkReuseScope;
+
+    private static boolean reuseScope() { return BENCHMARK ? benchmarkReuseScope : PARITY_REUSE_SCOPE; }
+
+    public static boolean selectBenchmarkReuse(boolean reuse) {
+        if (!BENCHMARK || ENABLED || ACTIVE.get() != null || benchmarkRetainEntry)
+            throw new IllegalStateException("Invalid or active reuse benchmark");
+        if (!reuse) IDLE.clear();
+        benchmarkReuseScope = reuse;
+        return benchmarkReuseScope;
+    }
+
+    public static boolean benchmarkReuseStatus() {
+        if (!FabricLoader.getInstance().isModLoaded("fast_recipes_lookup_probe") || ACTIVE.get() != null)
+            throw new IllegalStateException("Invalid or active reuse check");
+        Batch idle = IDLE.peek();
+        if (idle != null && (!reuseScope() || !idle.isCleared()))
+            throw new IllegalStateException("Idle scope retained live state");
+        return reuseScope();
+    }
 
     private static boolean retainEntry() { return BENCHMARK ? benchmarkRetainEntry : PARITY_RETAIN_ENTRY; }
 
@@ -43,7 +66,7 @@ public final class CraftingUpdateBatch {
     }
 
     public static boolean selectBenchmarkLifecycle(boolean retain) {
-        if (!BENCHMARK || ENABLED || ACTIVE.get() != null)
+        if (!BENCHMARK || ENABLED || ACTIVE.get() != null || benchmarkReuseScope)
             throw new IllegalStateException("Invalid or active lifecycle benchmark");
         benchmarkRetainEntry = retain;
         return benchmarkRetainEntry;
@@ -98,13 +121,20 @@ public final class CraftingUpdateBatch {
             return;
         }
 
-        Batch batch = new Batch(menu, serverPlayer.connection, batchRecomputations);
+        boolean reuse = reuseScope();
+        Batch batch = reuse ? IDLE.checkout() : null;
+        if (batch == null) {
+            batch = new Batch(menu, serverPlayer.connection, batchRecomputations);
+        } else {
+            batch.initialize(menu, serverPlayer.connection, batchRecomputations);
+        }
         ACTIVE.set(batch);
         try {
             slot.onTake(player, stack);
         } finally {
             clearActive();
-            batch.flush();
+            if (reuse) IDLE.finish(batch);
+            else batch.flush();
         }
     }
 
@@ -170,20 +200,39 @@ public final class CraftingUpdateBatch {
                 || FabricRecipePredicates.hasOnlyVanillaIngredients(recipe);
     }
 
-    private static final class Batch {
-        private final AbstractContainerMenu menu;
-        private final ServerGamePacketListenerImpl connection;
-        private final boolean recomputations;
+    private static final class Batch implements BatchStorage.Reusable {
+        private AbstractContainerMenu menu;
+        private ServerGamePacketListenerImpl connection;
+        private boolean recomputations;
         private Container pending;
         private Packet<?> preview;
 
         private Batch(AbstractContainerMenu menu, ServerGamePacketListenerImpl connection, boolean recomputations) {
+            initialize(menu, connection, recomputations);
+        }
+
+        private void initialize(AbstractContainerMenu menu, ServerGamePacketListenerImpl connection, boolean recomputations) {
+            if (!isCleared()) throw new IllegalStateException("Reusing a live crafting scope");
             this.menu = menu;
             this.connection = connection;
             this.recomputations = recomputations;
         }
 
-        private void flush() {
+        private boolean isCleared() {
+            return menu == null && connection == null && pending == null && preview == null && !recomputations;
+        }
+
+        @Override
+        public void reset() {
+            menu = null;
+            connection = null;
+            pending = null;
+            preview = null;
+            recomputations = false;
+        }
+
+        @Override
+        public void flush() {
             if (pending != null) {
                 Container container = pending;
                 pending = null;
