@@ -7,6 +7,25 @@ s=importlib.util.module_from_spec(spec);spec.loader.exec_module(s)
 fixture_spec=importlib.util.spec_from_file_location("fixture",Path(__file__).with_name("test-batching-confirmatory.py"))
 fixture=importlib.util.module_from_spec(fixture_spec);fixture_spec.loader.exec_module(fixture)
 class Tests(unittest.TestCase):
+    def test_session_console_layouts(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            results=root/"results"
+            results.mkdir()
+            console=root/"run"/"smoke-install"/"sessions"/"session-a"/"console.log"
+            console.parent.mkdir(parents=True)
+            console.write_text("Lithium")
+            self.assertEqual(s.session_console(results,"session-a"),console)
+            self.assertEqual(s.session_console(root,"session-a"),console)
+            with self.assertRaisesRegex(ValueError,"Missing or duplicate"):
+                s.session_console(results,"missing")
+            duplicate=results/"session-a"/"console.log"
+            duplicate.parent.mkdir()
+            duplicate.write_text("duplicate")
+            for layout in (root,results):
+                with self.assertRaisesRegex(ValueError,"Missing or duplicate"):
+                    s.session_console(layout,"session-a")
     def test_matrix(self):
         self.assertEqual(len(s.CELLS),12)
         self.assertEqual(len(s.matrix()["include"]),24)
