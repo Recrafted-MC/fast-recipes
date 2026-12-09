@@ -31,6 +31,13 @@ class Tests(unittest.TestCase):
         meta["extra_mods"]["lithium.jar"]="b"*64
         with self.assertRaisesRegex(ValueError,"pinned composition"):
             s.check_mods(meta,"- lithium 0.26.6")
+    def test_incomplete_report_preserves_cell_errors(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            report=s.aggregate(Path(root))
+        self.assertFalse(report["screen_complete"])
+        self.assertEqual(len(report["cells"]),12)
+        self.assertTrue(all(r["status"]=="incomplete" and len(r["errors"])==2 for r in report["cells"].values()))
     def test_selection(self):
         rows=[{"batch":i,"quality_pass":True,"candidate_first":bool(i%2)} for i in range(-2,8)]
         self.assertEqual([r["batch"] for r in s.select(rows)],[0,2,4,1,3,5])

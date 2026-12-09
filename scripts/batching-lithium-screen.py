@@ -137,13 +137,25 @@ def aggregate(root):
     all_runs=[]
     for cell in CELLS:
         blocks=[]
+        errors={}
         for block in range(BLOCKS):
             folder=root/f"batching-lithium-{cell}-{block}"
-            record=block_result(folder,cell,block)
-            markers=list(folder.rglob("lithium-complete.json"))
-            c.require(len(markers)==1 and json.loads(markers[0].read_text())==record,"Missing block completion evidence")
-            blocks.append(record)
+            try:
+                record=block_result(folder,cell,block)
+                markers=list(folder.rglob("lithium-complete.json"))
+                c.require(len(markers)==1 and json.loads(markers[0].read_text())==record,"Missing block completion evidence")
+                blocks.append(record)
+            except (ValueError, KeyError, OSError, TypeError) as error:
+                errors[str(block)]=str(error)
         all_runs.extend(r for b in blocks for r in b["runs"].values())
+        if errors:
+            results[cell]={"status":"incomplete","errors":errors,"blocks":blocks}
+            print(json.dumps({"cell":cell,"status":"incomplete","errors":errors}),flush=True)
+            continue
+        if len({c.digest(b["runs"]["aa"]["fixture"]) for b in blocks})!=1:
+            results[cell]={"status":"invalid","errors":{"fixture":"Mixed fixtures across blocks"},"blocks":blocks}
+            print(json.dumps({"cell":cell,"status":"invalid","errors":results[cell]["errors"]}),flush=True)
+            continue
         summary={}
         for phase in ("aa","ab"):
             metrics={}
@@ -158,11 +170,14 @@ def aggregate(root):
         summary["matched_ab_minus_aa"] = {key: {"block_differences_pp":[b["runs"]["ab"]["metrics"][key]["median"]-b["runs"]["aa"]["metrics"][key]["median"] for b in blocks],
               "median_pp":median([b["runs"]["ab"]["metrics"][key]["median"]-b["runs"]["aa"]["metrics"][key]["median"] for b in blocks])}
               for key in ("cpu_ns","menu_cpu_ns","menu_allocated_bytes","wall_ns")}
-        results[cell]={"summary":summary,"blocks":blocks}
+        results[cell]={"status":"complete","summary":summary,"blocks":blocks}
         print(json.dumps({"cell":cell,**summary}),flush=True)
-    c.require(len({r["session"] for r in all_runs})==len(all_runs),"Duplicate sessions")
-    c.require(len({r["input_sha256"] for r in all_runs})==1,"Mixed shared input fingerprints")
+    errors=[]
+    if len({r["session"] for r in all_runs})!=len(all_runs): errors.append("Duplicate sessions")
+    if len({r["input_sha256"] for r in all_runs})!=1: errors.append("Missing or mixed shared input fingerprints")
+    complete=not errors and all(r["status"]=="complete" for r in results.values())
     return {"protocol":PROTOCOL,"diagnostic_only":True,"release_promoted":False,
+            "screen_complete":complete,"global_errors":errors,
             "lithium_sha256":LITHIUM_SHA256,"cells":results}
 
 
@@ -175,4 +190,8 @@ if __name__=="__main__":
     args=p.parse_args()
     if args.command=="matrix": print(json.dumps(matrix(),separators=(",",":")))
     elif args.command=="record": c.save(args.output,block_result(args.root,args.cell,args.block))
-    else: c.save(args.output,aggregate(args.root))
+    else:
+        report=aggregate(args.root)
+        c.save(args.output,report)
+        if not report["screen_complete"]:
+            raise SystemExit("Incomplete composition screen; inspect retained per-cell evidence")
