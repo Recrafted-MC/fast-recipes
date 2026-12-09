@@ -298,7 +298,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: batching-lifecycle-*-*
+          pattern: batching-lifecycle-*-*[0-3]
           path: evidence
       - run: python3 scripts/batching-lifecycle-screen.py aggregate evidence lifecycle.json
       - uses: actions/upload-artifact@v4
