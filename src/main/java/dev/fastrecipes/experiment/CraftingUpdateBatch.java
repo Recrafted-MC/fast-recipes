@@ -29,54 +29,7 @@ public final class CraftingUpdateBatch {
     private static final ThreadLocal<Batch> ACTIVE = new ThreadLocal<>();
     private static final boolean BENCHMARK = Boolean.getBoolean("fastrecipes.benchmarkBatching")
             && FabricLoader.getInstance().isModLoaded("fast_recipes_lookup_probe");
-    // Experimental only: the production default remains ThreadLocal.remove().
-    private static final boolean PARITY_RETAIN_ENTRY = Boolean.getBoolean("fastrecipes.experimentalBatchClear")
-            && FabricLoader.getInstance().isModLoaded("fast_recipes_lookup_probe");
     private static boolean benchmarkEnabled;
-    private static boolean benchmarkRetainEntry;
-    private static final boolean PARITY_REUSE_SCOPE = Boolean.getBoolean("fastrecipes.experimentalBatchReuse")
-            && FabricLoader.getInstance().isModLoaded("fast_recipes_lookup_probe");
-    private static final BatchStorage<Batch> IDLE = new BatchStorage<>();
-    private static boolean benchmarkReuseScope;
-
-    private static boolean reuseScope() { return BENCHMARK ? benchmarkReuseScope : PARITY_REUSE_SCOPE; }
-
-    public static boolean selectBenchmarkReuse(boolean reuse) {
-        if (!BENCHMARK || ENABLED || ACTIVE.get() != null || benchmarkRetainEntry)
-            throw new IllegalStateException("Invalid or active reuse benchmark");
-        if (!reuse) IDLE.clear();
-        benchmarkReuseScope = reuse;
-        return benchmarkReuseScope;
-    }
-
-    public static String benchmarkReuseStatus() {
-        if (!FabricLoader.getInstance().isModLoaded("fast_recipes_lookup_probe") || ACTIVE.get() != null)
-            throw new IllegalStateException("Invalid or active reuse check");
-        Batch idle = IDLE.peek();
-        if (idle != null && (!reuseScope() || !idle.isCleared()))
-            throw new IllegalStateException("Idle scope retained live state");
-        return "{\"reuse_scope\":" + reuseScope() + ",\"idle_scope\":" + (idle != null) + "}";
-    }
-
-    private static boolean retainEntry() { return BENCHMARK ? benchmarkRetainEntry : PARITY_RETAIN_ENTRY; }
-
-    private static void clearActive() {
-        if (retainEntry()) ACTIVE.set(null);
-        else ACTIVE.remove();
-    }
-
-    public static boolean selectBenchmarkLifecycle(boolean retain) {
-        if (!BENCHMARK || ENABLED || ACTIVE.get() != null || benchmarkReuseScope)
-            throw new IllegalStateException("Invalid or active lifecycle benchmark");
-        benchmarkRetainEntry = retain;
-        return benchmarkRetainEntry;
-    }
-
-    public static boolean benchmarkLifecycleStatus() {
-        if (!FabricLoader.getInstance().isModLoaded("fast_recipes_lookup_probe") || ACTIVE.get() != null)
-            throw new IllegalStateException("Invalid or active lifecycle check");
-        return retainEntry();
-    }
 
     private static boolean enabled() { return BENCHMARK ? benchmarkEnabled : ENABLED; }
 
@@ -107,7 +60,7 @@ public final class CraftingUpdateBatch {
         }
         Batch previous = ACTIVE.get();
         if (previous != null) {
-            clearActive();
+            ACTIVE.remove();
             try {
                 previous.flush();
                 slot.onTake(player, stack);
@@ -121,20 +74,13 @@ public final class CraftingUpdateBatch {
             return;
         }
 
-        boolean reuse = reuseScope();
-        Batch batch = reuse ? IDLE.checkout() : null;
-        if (batch == null) {
-            batch = new Batch(menu, serverPlayer.connection, batchRecomputations);
-        } else {
-            batch.initialize(menu, serverPlayer.connection, batchRecomputations);
-        }
+        Batch batch = new Batch(menu, serverPlayer.connection, batchRecomputations);
         ACTIVE.set(batch);
         try {
             slot.onTake(player, stack);
         } finally {
-            clearActive();
-            if (reuse) IDLE.finish(batch);
-            else batch.flush();
+            ACTIVE.remove();
+            batch.flush();
         }
     }
 
@@ -200,39 +146,20 @@ public final class CraftingUpdateBatch {
                 || FabricRecipePredicates.hasOnlyVanillaIngredients(recipe);
     }
 
-    private static final class Batch implements BatchStorage.Reusable {
-        private AbstractContainerMenu menu;
-        private ServerGamePacketListenerImpl connection;
-        private boolean recomputations;
+    private static final class Batch {
+        private final AbstractContainerMenu menu;
+        private final ServerGamePacketListenerImpl connection;
+        private final boolean recomputations;
         private Container pending;
         private Packet<?> preview;
 
         private Batch(AbstractContainerMenu menu, ServerGamePacketListenerImpl connection, boolean recomputations) {
-            initialize(menu, connection, recomputations);
-        }
-
-        private void initialize(AbstractContainerMenu menu, ServerGamePacketListenerImpl connection, boolean recomputations) {
-            if (!isCleared()) throw new IllegalStateException("Reusing a live crafting scope");
             this.menu = menu;
             this.connection = connection;
             this.recomputations = recomputations;
         }
 
-        private boolean isCleared() {
-            return menu == null && connection == null && pending == null && preview == null && !recomputations;
-        }
-
-        @Override
-        public void reset() {
-            menu = null;
-            connection = null;
-            pending = null;
-            preview = null;
-            recomputations = false;
-        }
-
-        @Override
-        public void flush() {
+        private void flush() {
             if (pending != null) {
                 Container container = pending;
                 pending = null;

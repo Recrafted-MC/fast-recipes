@@ -695,3 +695,33 @@ workloads must return a cleared idle scope, ordinary and fresh arms must
 have no idle scope. Startup/reload candidate parity checks empty storage
 before work and cleared occupied storage after work. This is not an
 allocation counter; the allocation effect is measured separately.
+
+### Close micro-optimization investigation; restore qualified implementation
+
+Reuse screen 48386154562 and CI 48386154674 passed: 32/32 JVMs,
+four startup/reload parity sessions, 255/256 accepted, 192 selected.
+A/B broad/menu/allocation percent: table9 packet -1.663/-3.467/-0.215;
+table9 stock -0.690/-1.160/-0.477; mixed packet -1.683/-0.619/-0.253;
+heavy ordinary -0.060/-1.855/0. Matched A/B minus A/A broad/menu
+percentage points: +1.159/-1.032, -2.730/+1.061, -2.919/+1.004,
+-0.696/-3.232 respectively. The ordinary negative control never enters
+a scope, and A/A variation remains substantial. Median active-workload
+allocation savings about 3066-3071 bytes per 64-craft transaction,
+approximately 48 bytes per craft; no causal allocation-object count.
+All twelve active A/B JVMs saved allocation. Neither optimization
+has convincing CPU benefit and reuse adds mutable scope complexity.
+Do not promote either candidate; close R-007 micro-optimization screens.
+
+Archive exact per-cell JSON summary rows from successful summarize jobs,
+original commit/run/job/artifact IDs and ZIP digests in
+[evidence/r007-optimization-screen-summaries.json](evidence/r007-optimization-screen-summaries.json).
+Raw artifacts remain subject to Actions retention; source and runnable
+experiment workflows preserved at commits 6d3e718 and edf89d4. Restore
+all experimental production/harness/build/CI edits to 350670b, remove
+both experimental workflow/script sets and reuse storage/test classes.
+Verified CraftingUpdateBatch.java at 350670b is byte-identical to
+qualified v2 source 559bdfd. Retain the independent hook diagnostic and
+historical recovery tools. No change to batching activation defaults.
+Prior stock qualification is evidence for that restored implementation,
+not an automatic release promotion. Lithium composition and separate
+stock/packet-only policy decision remain open.
