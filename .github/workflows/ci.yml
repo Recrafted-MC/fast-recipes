@@ -38,3 +38,4 @@ jobs:
       - run: python3 scripts/test-batching-recovery.py
       - run: python3 scripts/test-batching-overhead.py
       - run: python3 scripts/test-batching-hooks.py
+      - run: python3 scripts/test-batching-lifecycle.py

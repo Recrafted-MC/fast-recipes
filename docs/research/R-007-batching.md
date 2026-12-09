@@ -607,3 +607,39 @@ Diagnostic only, no pooling or changes to production/qualification gates;
 normal confirmatory validator explicitly rejects instrumented metadata/rows.
 Use hook attribution to select a scope-safe optimization, then uninstrumented
 paired comparison and targeted requalification. Lithium remains pending.
+
+### Minimal thread-local lifecycle screen
+
+Hook diagnostic 48242746178 and CI 48242746054 passed (16/16 JVMs,
+64/64 measured quality pairs). Ordinary creates zero scopes, with 18
+defer and preview calls per transaction. Nine-slot packet-only creates
+64 scopes, 64 eligibility checks, 586 unsuccessful deferral checks,
+586 previews, 576 buffered previews and 64 flush sends (74 total
+hook sends vs 586). Mixed packet-only creates 64 scopes, buffers 256
+of 271 previews and sends 79. Stock table9 creates 64 scopes, defers
+576 of 650 grid changes and sends 74 previews. Timed hooks are heavily
+instrumented; they do not establish causal uninstrumented costs.
+
+Test only replacing ACTIVE.remove() with ACTIVE.set(null) at both
+clear boundaries (nested suspension and outer finally). Retain the
+Batch object lifetime, restored previous scope, exception handling,
+flush order, registry checks and packet semantics. The normal production
+path still removes; experimental parity flag is restricted to the
+companion, crossover variant switching requires benchmark mode and an
+empty menu. No active-scope widening or reuse. Original versus candidate
+is a runtime-selected comparison in the same JVM, so the branch exists
+in both arms; an eventual production implementation needs its own
+qualification after selection. Do not interpret the screen as release
+performance. Four startup/reload parity sessions for original and
+candidate gate measurement. Four cells, four matched host blocks each,
+fresh A/A (remove/remove, batching enabled) and A/B (remove/retain,
+batching enabled), counterbalanced JVM phase order and initial arm order.
+Use original calibrated window and warmup sizes, eight measured pairs,
+first three quality-passing per order; 32 JVMs, 256 scheduled pairs,
+192 selected. No new confidence or promotion threshold in this pilot.
+Require exact established lookup/direct-packet counts, preserved arm/world
+and host audits, shared artifact identities, no instrumentation, and
+explicit selector readback. Report independent JVM medians and both
+orders; compare A/B signal to A/A noise, then decide whether a larger
+candidate qualification is worthwhile. Historical v2 validator rejects
+lifecycle metadata/rows. Production release defaults unchanged.

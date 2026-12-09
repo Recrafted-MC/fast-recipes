@@ -120,6 +120,28 @@ abstract class LookupProbeMixin {
                             source.sendSuccess(() -> Component.literal("{\"batching\":" + selected + "}"), false);
                             return 1;
                         })));
+        getDispatcher().register(Commands.literal("fastrecipes_batch_lifecycle")
+                .requires(source -> source.getEntity() == null)
+                .then(Commands.argument("retain", BoolArgumentType.bool()).executes(context -> {
+                    var source = context.getSource();
+                    var players = source.getServer().getPlayerList().getPlayers();
+                    if (players.size() != 1) throw new IllegalStateException("Expected one benchmark player");
+                    var menu = players.getFirst().containerMenu;
+                    if (!(menu instanceof InventoryMenu || menu instanceof CraftingMenu) || !menu.getCarried().isEmpty()
+                            || menu.slots.stream().anyMatch(slot -> !slot.getItem().isEmpty()))
+                        throw new IllegalStateException("Lifecycle switch requires empty crafting menu");
+                    boolean retain = dev.fastrecipes.experiment.CraftingUpdateBatch.selectBenchmarkLifecycle(
+                            BoolArgumentType.getBool(context, "retain"));
+                    source.sendSuccess(() -> Component.literal("{\"retain_entry\":" + retain + "}"), false);
+                    return 1;
+                })));
+        getDispatcher().register(Commands.literal("fastrecipes_batch_lifecycle_status")
+                .requires(source -> source.getEntity() == null)
+                .executes(context -> {
+                    boolean retain = dev.fastrecipes.experiment.CraftingUpdateBatch.benchmarkLifecycleStatus();
+                    context.getSource().sendSuccess(() -> Component.literal("{\"retain_entry\":" + retain + "}"), false);
+                    return 1;
+                }));
         getDispatcher().register(Commands.literal("fastrecipes_batch_status")
                 .requires(source -> source.getEntity() == null)
                 .executes(context -> {

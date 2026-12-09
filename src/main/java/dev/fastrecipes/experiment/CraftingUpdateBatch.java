@@ -29,7 +29,31 @@ public final class CraftingUpdateBatch {
     private static final ThreadLocal<Batch> ACTIVE = new ThreadLocal<>();
     private static final boolean BENCHMARK = Boolean.getBoolean("fastrecipes.benchmarkBatching")
             && FabricLoader.getInstance().isModLoaded("fast_recipes_lookup_probe");
+    // Experimental only: the production default remains ThreadLocal.remove().
+    private static final boolean PARITY_RETAIN_ENTRY = Boolean.getBoolean("fastrecipes.experimentalBatchClear")
+            && FabricLoader.getInstance().isModLoaded("fast_recipes_lookup_probe");
     private static boolean benchmarkEnabled;
+    private static boolean benchmarkRetainEntry;
+
+    private static boolean retainEntry() { return BENCHMARK ? benchmarkRetainEntry : PARITY_RETAIN_ENTRY; }
+
+    private static void clearActive() {
+        if (retainEntry()) ACTIVE.set(null);
+        else ACTIVE.remove();
+    }
+
+    public static boolean selectBenchmarkLifecycle(boolean retain) {
+        if (!BENCHMARK || ENABLED || ACTIVE.get() != null)
+            throw new IllegalStateException("Invalid or active lifecycle benchmark");
+        benchmarkRetainEntry = retain;
+        return benchmarkRetainEntry;
+    }
+
+    public static boolean benchmarkLifecycleStatus() {
+        if (!FabricLoader.getInstance().isModLoaded("fast_recipes_lookup_probe") || ACTIVE.get() != null)
+            throw new IllegalStateException("Invalid or active lifecycle check");
+        return retainEntry();
+    }
 
     private static boolean enabled() { return BENCHMARK ? benchmarkEnabled : ENABLED; }
 
@@ -60,7 +84,7 @@ public final class CraftingUpdateBatch {
         }
         Batch previous = ACTIVE.get();
         if (previous != null) {
-            ACTIVE.remove();
+            clearActive();
             try {
                 previous.flush();
                 slot.onTake(player, stack);
@@ -79,7 +103,7 @@ public final class CraftingUpdateBatch {
         try {
             slot.onTake(player, stack);
         } finally {
-            ACTIVE.remove();
+            clearActive();
             batch.flush();
         }
     }

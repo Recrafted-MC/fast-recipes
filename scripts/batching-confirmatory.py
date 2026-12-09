@@ -92,12 +92,15 @@ def audit_valid(audit):
             arms[0]["lookup_identity"] != arms[1]["lookup_identity"], "Shared lookup instance")
 
 
-def check_row(row, spec, phase, block):
+def check_row(row, spec, phase, block, *, lifecycle=False):
     require(row["candidate_first"] == ((row["batch"] % 2 == 0) == INITIAL[block]), "Wrong arm order")
     a, b = row["baseline"], row["candidate"]
     for i, sample in enumerate((a, b)):
         require("batch_hooks" not in sample, "Instrumented hook sample cannot qualify")
-        enabled = phase == "ab" and i == 1
+        require(("retain_entry" in sample) == lifecycle, "Wrong lifecycle protocol")
+        if lifecycle:
+            require(sample["retain_entry"] is (phase == "ab" and i == 1), "Wrong lifecycle selection")
+        enabled = lifecycle or (phase == "ab" and i == 1)
         require(all(sample.get(k) == v for k, v in {
             "arm": i, "mode": "adaptive-hashed", "capacity": 16, "batching": enabled,
             "transactions": spec["transactions"], "crafts": spec["crafts"],
@@ -119,14 +122,17 @@ def check_row(row, spec, phase, block):
         # Disabled take/defer/sendPreview paths check batching independently.
         capability = sample["recomputations"]
         require(type(capability) is bool, "Invalid registry capability flag")
-        if phase == "aa" or spec["registry"] == "packet-only":
+        if lifecycle:
+            require(capability is (spec["registry"] == "stock" and spec["workload"] != "ordinary"),
+                    "Wrong lifecycle registry capability")
+        elif phase == "aa" or spec["registry"] == "packet-only":
             require(capability is False, "Unexpected cached registry capability")
         elif enabled and spec["workload"] != "ordinary":
             require(capability is True, "Wrong batching path")
     require(a["pid"] == b["pid"] and a["tid"] == b["tid"], "Not same JVM/thread pair")
     require(row["quality_pass"] == (a["quality_pass"] and b["quality_pass"]), "Inconsistent quality flag")
     ordinary = spec["workload"] == "ordinary"
-    if phase == "aa" or ordinary:
+    if lifecycle or phase == "aa" or ordinary:
         require(a["lookup_calls"] == b["lookup_calls"] and a["result_updates"] == b["result_updates"],
                 "Identical operation counts changed")
     else:
@@ -169,6 +175,7 @@ def collect(root, cell, phase, block, gate, require_marker=True):
                 "natural_gc": False, "isolated_transactions": False}
     require(all(meta.get(k) == v for k, v in expected.items()), "Manifest mismatch")
     require(meta.get("batch_hook_diagnostic") is None, "Instrumented hook diagnostic cannot qualify")
+    require(meta.get("batch_lifecycle_experiment") is None, "Lifecycle experiment cannot qualify original protocol")
     require((meta["datapack_sha256"] is not None) == (spec["dataset"] == "same-slots") and
             (meta["fabric_fixture_recipe_sha256"] is not None) == (spec["registry"] == "packet-only"),
             "Fixture hash missing or unexpected")

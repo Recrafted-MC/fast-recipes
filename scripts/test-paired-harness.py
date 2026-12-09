@@ -31,6 +31,7 @@ class FakeServer:
         self.current = None
         self.modes = {}
         self.batching = False
+        self.retain_entry = False
         self.change = change
         self.bad_state = bad_state
         self.packet_only = packet_only
@@ -56,6 +57,11 @@ class FakeServer:
         if parts[0] == "fastrecipes_batch_arm":
             self.batching = parts[1] == "true"
             return {"batching": self.batching}
+        if parts[0] == "fastrecipes_batch_lifecycle":
+            self.retain_entry = parts[1] == "true"
+            return {"retain_entry": self.retain_entry}
+        if command == "fastrecipes_batch_lifecycle_status":
+            return {"retain_entry": self.retain_entry}
         if command == "fastrecipes_batch_status":
             return {"batching": self.batching, "recomputations": self.batching and not self.packet_only}
         if command == "fastrecipes_arm_status":
@@ -223,6 +229,28 @@ class HarnessTests(unittest.TestCase):
             self.assertTrue(row["candidate"]["batching"])
             self.assertLess(row["candidate"]["lookup_calls"], row["baseline"]["lookup_calls"])
             self.assertLess(row["candidate"]["result_updates"], row["baseline"]["result_updates"])
+
+    def test_lifecycle_compares_enabled_arms_and_resets(self):
+        self.args.paired_batching = "on"
+        self.args.packet_only_batching = True
+        for phase in ("aa", "ab"):
+            self.args.batch_lifecycle_experiment = phase
+            server = FakeServer(packet_only=True)
+            self.run_transactions(server)
+            for row in map(json.loads, (self.report / "windows.jsonl").read_text().splitlines()):
+                a, b = row["baseline"], row["candidate"]
+                self.assertTrue(a["batching"] and b["batching"])
+                self.assertFalse(a["retain_entry"])
+                self.assertIs(b["retain_entry"], phase == "ab")
+                self.assertEqual(a["lookup_calls"], b["lookup_calls"])
+                self.assertEqual(a["result_updates"], b["result_updates"])
+            self.assertFalse(server.retain_entry)
+            self.assertFalse(server.batching)
+            (self.report / "windows.jsonl").unlink()
+        self.harness["craft_mixed"] = lambda server, player, label, count, **kw: (
+            setattr(player, "result_updates", player.result_updates + (2 if server.retain_entry else 1)) or 8 + count)
+        with self.assertRaisesRegex(RuntimeError, "Lifecycle variants changed functional counts"):
+            self.run_transactions(FakeServer(packet_only=True))
 
     def test_packet_only_requires_same_lookup_count_and_reduced_packets(self):
         self.args.paired_batching = "on"
