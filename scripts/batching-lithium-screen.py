@@ -61,6 +61,18 @@ def check_mods(meta, console):
               "Pinned Lithium not confirmed in loader log")
 
 
+def session_console(root, session):
+    # Live record receives the results directory; downloaded artifact roots
+    # contain both results and run/smoke-install/sessions.
+    logs = [log for log in root.rglob("console.log") if log.parent.name == session]
+    if root.name == "results":
+        live = root.parent / "run" / "smoke-install" / "sessions" / session / "console.log"
+        if live.is_file():
+            logs.append(live)
+    c.require(len(logs) == 1, "Missing or duplicate session console")
+    return logs[0]
+
+
 def collect(root, cell, block, phase):
     folders = list(root.rglob("windows.jsonl"))
     candidates = [(p,json.loads(p.with_name("run.json").read_text())) for p in folders]
@@ -79,9 +91,8 @@ def collect(root, cell, block, phase):
     c.require(all(m.get(k)==v for k,v in expected.items()), "Wrong lithium manifest")
     c.require((m["datapack_sha256"] is not None)==(spec["dataset"]=="same-slots") and
               (m["fabric_fixture_recipe_sha256"] is not None)==(spec["registry"]=="packet-only"), "Wrong fixture")
-    logs = [log for log in root.rglob("console.log") if log.parent.name == p.parent.name]
-    c.require(len(logs)==1,"Missing or duplicate session console")
-    check_mods(m, logs[0].read_text(errors="replace"))
+    console = session_console(root, p.parent.name)
+    check_mods(m, console.read_text(errors="replace"))
     q, affinity = m["quiet_core_gate"], m["observed_transaction_affinity"]
     c.require(q["quiet"] and q["consecutive_quiet_samples"]>=10 and q["max_busy_percent"]==10
               and q["max_cpu_pressure_some_avg10"]==5 and len(q["siblings"])==2
