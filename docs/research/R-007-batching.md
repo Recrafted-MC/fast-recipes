@@ -524,3 +524,49 @@ ordinary upper +3.6053%, candidate-first median +3.5743%), one ordinary
 packet-only A/A gate missed (+3.4814% upper), and heavy mixed stock awaits
 provenance recovery. Investigate packet-only costs independently of the
 stock path; do not pool post-hoc samples into the fixed confirmatory study.
+
+### Packet-only overhead diagnosis (offline, frozen v2 source)
+
+The completed-source recovery snapshot 48227216738 (artifact 16248751138)
+shows nine-slot packet-only menu CPU +7.839% (interval +6.836 to +11.302),
+positive in all twelve JVMs; A/A menu CPU +0.115%. Mixed packet-only menu
+CPU +3.346% (built-in) and +3.794% (heavy); remainders +2.365%. Heavy
+ordinary packet-only has broad CPU +1.949% but menu CPU -0.023% (interval
+-0.723 to +7.660); its order medians +0.586/+3.574%. Built-in ordinary
+packet-only A/A misses equivalence before treatment. Do not conflate
+active scope overhead with an ordinary broad-window/order effect.
+
+Source audit: CraftingMenuBatchMixin redirects quickMoveStack Slot.onTake
+and injects slotsChanged. CraftingPreviewMixin redirects the result send
+in slotChangedCraftingGrid. CraftingUpdateBatch.take creates one active
+scope per supported result onTake, not per whole shift-click; defer does
+an enabled check and a ThreadLocal lookup even for a packet-only scope;
+sendPreview performs enabled/active/menu/connection/type checks and
+buffers the already-created packet. Ordinary PICKUP does not enter the
+quickMoveStack scope. Inactive hooks can still check ACTIVE when enabled.
+These are candidate overhead locations, not causal measurements. Do not
+substitute a global cached registry capability for a scope snapshot:
+reentrant/fallback behavior and thread confinement must remain correct.
+
+Add a strictly offline seven-group diagnostic (84 existing JVMs): built-in
+ordinary packet-only A/A, heavy ordinary packet-only A/A and A/B, heavy
+ordinary stock A/A and A/B control, built-in table9 packet-only A/A and
+A/B. Revalidate raw archives and original completion markers; require
+exact A/A results and original A/B calibration digests and fixture/input
+identity. Use unchanged 16 selected balanced pairs per JVM. Decompose
+each pair's broad CPU delta into menu delta and approximate non-menu
+residual, both divided by that pair's baseline broad CPU (percentage
+points); report absolute microseconds per transaction/click, order
+contrasts, wall time, full snapshots, direct packets and lookups. Report
+all accepted early/late halves by order separately as diagnostics only.
+Different CPU clocks imply residual is approximate. Median contributions
+need not sum to the median broad change; identity holds per pair.
+
+The diagnostic is not a new qualification test. If the active menu cost
+persists after decomposition, isolate scope entry/exit, defer and preview
+hook invocation costs in a companion-only counting/profile run, then test
+a minimal scope-safe alternative against the existing implementation.
+For ordinary, characterize order and residual effects before attributing
+cost to inactive hooks. Use a separately frozen targeted A/A and A/B
+protocol for any changed implementation; no post-hoc pooling, default
+change or release promotion. Lithium composition remains downstream.

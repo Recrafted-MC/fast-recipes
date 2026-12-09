@@ -1,0 +1,35 @@
+name: R-007 packet-only overhead diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/batching-overhead-diagnostic.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: batching-overhead-diagnostic
+  cancel-in-progress: false
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - run: python3 scripts/test-batching-overhead.py
+      - name: Analyze frozen original measurement windows
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/analyze-batching-overhead.py "$GITHUB_REPOSITORY" evidence overhead.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: batching-overhead-diagnostic
+          path: overhead.json
+          retention-days: 30
