@@ -2,6 +2,9 @@ package dev.fastrecipes.probe;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.fastrecipes.experiment.PairedCraftingAccess;
+import dev.fastrecipes.experiment.CraftingUpdateBatch;
 import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
 import net.minecraft.commands.CommandSourceStack;
@@ -85,5 +88,134 @@ public final class FocusedCrafting {
         out.addProperty("cpu_ns", cpu);
         out.addProperty("allocated_bytes", allocated);
         return out.toString();
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new IllegalStateException(message);
+    }
+
+    private static boolean empty(InventoryMenu menu) {
+        return menu.getCarried().isEmpty() && menu.slots.stream().allMatch(slot -> slot.getItem().isEmpty());
+    }
+
+    private static int lookups(PairedCraftingAccess access) {
+        return JsonParser.parseString(access.fastrecipes$benchmarkArmStatus()).getAsJsonObject()
+                .get("lookup_calls").getAsInt();
+    }
+
+    /** Repeated prepared result-taking segments on the same real connected menu.
+     * Reset/setup have separate clocks; no subtraction of estimated overhead.
+     * Only A/A, bounded to four segments per command. */
+    public static String calibration(CommandSourceStack source, boolean quick, int segments) {
+        var player = player(source);
+        var menu = (InventoryMenu) player.containerMenu;
+        var access = (PairedCraftingAccess) source.getServer().getRecipeManager();
+        var status = JsonParser.parseString(CraftingUpdateBatch.benchmarkBatchingStatus()).getAsJsonObject();
+        check(!status.get("batching").getAsBoolean() && !status.get("recomputations").getAsBoolean(),
+                "Calibration requires fresh batching-off capability");
+        check(segments >= 1 && segments <= 4 && empty(menu), "Invalid calibration entry");
+        var arm = JsonParser.parseString(access.fastrecipes$benchmarkArmStatus()).getAsJsonObject();
+        check(arm.get("mode").getAsString().equals("adaptive-hashed") && arm.get("capacity").getAsInt() == 16,
+                "Calibration requires hash16 arm");
+        var bean = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+        bean.setThreadCpuTimeEnabled(true);
+        bean.setThreadAllocatedMemoryEnabled(true);
+        long tid = Thread.currentThread().threadId();
+        var rows = new JsonArray();
+        var floor = new JsonArray();
+        for (int i = 0; i < 16; i++) {
+            long a = bean.getCurrentThreadCpuTime();
+            floor.add(bean.getCurrentThreadCpuTime() - a);
+        }
+        var ingredient = quick ? Items.OAK_PLANKS : Items.OAK_LOG;
+        var product = quick ? Items.CRAFTING_TABLE : Items.OAK_PLANKS;
+        int crafts = quick ? 64 : 8;
+        int clicks = quick ? 1 : 8;
+        int slots = quick ? 4 : 1;
+        var action = quick ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP;
+        var stat = Stats.ITEM_CRAFTED.get(product);
+        for (int segment = 0; segment < segments; segment++) {
+            check(empty(menu), "Dirty segment entry");
+            int statBefore = player.getStats().getValue(stat);
+            int lookupBefore = lookups(access);
+            long setupAllocated = bean.getThreadAllocatedBytes(tid);
+            long setupCpu = bean.getCurrentThreadCpuTime();
+            for (int slot = 1; slot <= slots; slot++)
+                menu.getSlot(slot).set(new ItemStack(ingredient, crafts));
+            menu.broadcastChanges();
+            setupCpu = bean.getCurrentThreadCpuTime() - setupCpu;
+            setupAllocated = bean.getThreadAllocatedBytes(tid) - setupAllocated;
+            check(menu.getSlot(0).getItem().is(product)
+                    && menu.getSlot(0).getItem().getCount() == (quick ? 1 : 4), "Wrong prepared preview");
+            for (int slot = 1; slot <= slots; slot++)
+                check(menu.getSlot(slot).getItem().is(ingredient)
+                        && menu.getSlot(slot).getItem().getCount() == crafts, "Wrong prepared ingredient");
+            int lookupPrepared = lookups(access);
+            int stateBefore = menu.getStateId();
+            long allocated = bean.getThreadAllocatedBytes(tid);
+            long cpu = bean.getCurrentThreadCpuTime();
+            for (int i = 0; i < clicks; i++) {
+                menu.clicked(0, 0, action, player);
+                menu.broadcastChanges();
+            }
+            cpu = bean.getCurrentThreadCpuTime() - cpu;
+            allocated = bean.getThreadAllocatedBytes(tid) - allocated;
+            int stateDelta = (menu.getStateId() - stateBefore) & 32767;
+            int lookupTaken = lookups(access);
+            int crafted = player.getStats().getValue(stat) - statBefore;
+            check(crafted == crafts * (quick ? 1 : 4), "Wrong crafted statistics");
+            check(lookupTaken - lookupPrepared == (quick ? 320 : 16), "Result-taking lookup count changed");
+            check(menu.getSlot(0).getItem().isEmpty(), "Unexpected remaining preview");
+            for (int slot = 1; slot <= 4; slot++)
+                check(menu.getSlot(slot).getItem().isEmpty(), "Unexpected remaining ingredients");
+            int output = 0;
+            for (int slot = 5; slot < menu.slots.size(); slot++) {
+                var item = menu.getSlot(slot).getItem();
+                if (!item.isEmpty()) {
+                    check(quick && item.is(product), "Unexpected inventory output");
+                    output += item.getCount();
+                }
+            }
+            check(quick ? output == crafts && menu.getCarried().isEmpty()
+                        : output == 0 && menu.getCarried().is(product) && menu.getCarried().getCount() == crafts * 4,
+                    "Wrong result output");
+            long resetAllocated = bean.getThreadAllocatedBytes(tid);
+            long resetCpu = bean.getCurrentThreadCpuTime();
+            if (quick) {
+                for (int slot = 5; slot < menu.slots.size(); slot++)
+                    if (!menu.getSlot(slot).getItem().isEmpty()) menu.getSlot(slot).set(ItemStack.EMPTY);
+            } else {
+                menu.setCarried(ItemStack.EMPTY);
+            }
+            menu.broadcastChanges();
+            resetCpu = bean.getCurrentThreadCpuTime() - resetCpu;
+            resetAllocated = bean.getThreadAllocatedBytes(tid) - resetAllocated;
+            check(empty(menu) && player.containerMenu == menu, "Dirty segment exit");
+            check(cpu > 0 && allocated >= 0 && setupCpu > 0 && setupAllocated >= 0
+                    && resetCpu > 0 && resetAllocated >= 0, "Invalid segment counters");
+            var row = new JsonObject();
+            row.addProperty("cpu_ns", cpu);
+            row.addProperty("allocated_bytes", allocated);
+            row.addProperty("setup_cpu_ns", setupCpu);
+            row.addProperty("setup_allocated_bytes", setupAllocated);
+            row.addProperty("reset_cpu_ns", resetCpu);
+            row.addProperty("reset_allocated_bytes", resetAllocated);
+            row.addProperty("lookups", lookupTaken - lookupPrepared);
+            row.addProperty("setup_lookups", lookupPrepared - lookupBefore);
+            row.addProperty("reset_lookups", lookups(access) - lookupTaken);
+            row.addProperty("state_id_delta", stateDelta);
+            row.addProperty("crafted_stat_delta", crafted);
+            row.addProperty("crafts", crafts);
+            row.addProperty("clicks", clicks);
+            rows.add(row);
+        }
+        var result = new JsonObject();
+        result.addProperty("arm", arm.get("arm").getAsInt());
+        result.addProperty("quick", quick);
+        result.addProperty("segments", segments);
+        result.add("timer_floor_ns", floor);
+        result.add("rows", rows);
+        result.addProperty("clean", true);
+        return result.toString();
     }
 }
