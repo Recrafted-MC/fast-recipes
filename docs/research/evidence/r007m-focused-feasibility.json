@@ -1,0 +1,995 @@
+{
+  "protocol": "r007m-focused-feasibility-v1",
+  "run": 48451824955,
+  "head": "9c2ade2a68ab8a3cf056b901739a1abf81c66990",
+  "verify_job": 148830531105,
+  "feasibility_pass": true,
+  "diagnostic_only": true,
+  "summary_artifact": {
+    "id": 16357660495,
+    "digest": "sha256:f3a77f156c5902f65fe0914427adba8e34feb3e5df2eef644396189cb03d25fb"
+  },
+  "source_artifacts": [
+    {
+      "block": 0,
+      "id": 16357406299,
+      "digest": "sha256:7698fbf167b47785a71d6a0179d470a6b155cb353d1703f55b77739ad17155d4"
+    },
+    {
+      "block": 1,
+      "id": 16356874001,
+      "digest": "sha256:3abc232fc63a9e538077501cfe741de3855fa69751377513687b02e541cb5004"
+    }
+  ],
+  "scope": "Projected exact case rows from source job logs; full state snapshots and logs are in original archives. Timing exploratory only.",
+  "blocks": [
+    {
+      "block": 0,
+      "job": 148830182018,
+      "cases": [
+        {
+          "enabled": false,
+          "workload": "ordinary",
+          "driver": "protocol",
+          "timed": false,
+          "crafts": 8,
+          "clicks": 8,
+          "lookups": 16,
+          "result_packets": 8,
+          "full_packets": 6,
+          "timing": null,
+          "trace": {
+            "entered": 8,
+            "completed": 8,
+            "result_clicks": 0,
+            "pending": 0
+          },
+          "status": {
+            "batching": false,
+            "recomputations": false
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 32,
+            "tables": 0
+          },
+          "state_id_delta": 16
+        },
+        {
+          "enabled": false,
+          "workload": "ordinary",
+          "driver": "direct",
+          "timed": false,
+          "crafts": 8,
+          "clicks": 8,
+          "lookups": 16,
+          "result_packets": 8,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 8,
+            "timed": false,
+            "cpu_ns": 0,
+            "allocated_bytes": 0
+          },
+          "trace": {
+            "entered": 8,
+            "completed": 8,
+            "result_clicks": 0,
+            "pending": 0
+          },
+          "status": {
+            "batching": false,
+            "recomputations": false
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 32,
+            "tables": 0
+          },
+          "state_id_delta": 16
+        },
+        {
+          "enabled": false,
+          "workload": "sustained",
+          "driver": "protocol",
+          "timed": false,
+          "crafts": 64,
+          "clicks": 1,
+          "lookups": 320,
+          "result_packets": 256,
+          "full_packets": 0,
+          "timing": null,
+          "trace": {
+            "entered": 1,
+            "completed": 1,
+            "result_clicks": 1,
+            "pending": 0
+          },
+          "status": {
+            "batching": false,
+            "recomputations": false
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 64
+          },
+          "state_id_delta": 261
+        },
+        {
+          "enabled": false,
+          "workload": "sustained",
+          "driver": "direct",
+          "timed": false,
+          "crafts": 64,
+          "clicks": 1,
+          "lookups": 320,
+          "result_packets": 256,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 1,
+            "timed": false,
+            "cpu_ns": 0,
+            "allocated_bytes": 0
+          },
+          "trace": {
+            "entered": 1,
+            "completed": 1,
+            "result_clicks": 1,
+            "pending": 0
+          },
+          "status": {
+            "batching": false,
+            "recomputations": false
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 64
+          },
+          "state_id_delta": 261
+        },
+        {
+          "enabled": false,
+          "workload": "partial",
+          "driver": "protocol",
+          "timed": false,
+          "crafts": 1,
+          "clicks": 1,
+          "lookups": 5,
+          "result_packets": 4,
+          "full_packets": 0,
+          "timing": null,
+          "trace": {
+            "entered": 1,
+            "completed": 1,
+            "result_clicks": 1,
+            "pending": 0
+          },
+          "status": {
+            "batching": false,
+            "recomputations": false
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 1
+          },
+          "state_id_delta": 9
+        },
+        {
+          "enabled": false,
+          "workload": "partial",
+          "driver": "direct",
+          "timed": false,
+          "crafts": 1,
+          "clicks": 1,
+          "lookups": 5,
+          "result_packets": 4,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 1,
+            "timed": false,
+            "cpu_ns": 0,
+            "allocated_bytes": 0
+          },
+          "trace": {
+            "entered": 1,
+            "completed": 1,
+            "result_clicks": 1,
+            "pending": 0
+          },
+          "status": {
+            "batching": false,
+            "recomputations": false
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 1
+          },
+          "state_id_delta": 9
+        },
+        {
+          "enabled": false,
+          "workload": "ordinary",
+          "driver": "direct",
+          "timed": true,
+          "crafts": 8,
+          "clicks": 8,
+          "lookups": 16,
+          "result_packets": 8,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 8,
+            "timed": true,
+            "cpu_ns": 1257619,
+            "allocated_bytes": 122488
+          },
+          "trace": null,
+          "status": {
+            "batching": false,
+            "recomputations": false
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 32,
+            "tables": 0
+          },
+          "state_id_delta": 16
+        },
+        {
+          "enabled": false,
+          "workload": "sustained",
+          "driver": "direct",
+          "timed": true,
+          "crafts": 64,
+          "clicks": 1,
+          "lookups": 320,
+          "result_packets": 256,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 1,
+            "timed": true,
+            "cpu_ns": 6645288,
+            "allocated_bytes": 999040
+          },
+          "trace": null,
+          "status": {
+            "batching": false,
+            "recomputations": false
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 64
+          },
+          "state_id_delta": 261
+        },
+        {
+          "enabled": true,
+          "workload": "ordinary",
+          "driver": "protocol",
+          "timed": false,
+          "crafts": 8,
+          "clicks": 8,
+          "lookups": 16,
+          "result_packets": 8,
+          "full_packets": 3,
+          "timing": null,
+          "trace": {
+            "entered": 8,
+            "completed": 8,
+            "result_clicks": 0,
+            "pending": 0
+          },
+          "status": {
+            "batching": true,
+            "recomputations": false
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 32,
+            "tables": 0
+          },
+          "state_id_delta": 16
+        },
+        {
+          "enabled": true,
+          "workload": "ordinary",
+          "driver": "direct",
+          "timed": false,
+          "crafts": 8,
+          "clicks": 8,
+          "lookups": 16,
+          "result_packets": 8,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 8,
+            "timed": false,
+            "cpu_ns": 0,
+            "allocated_bytes": 0
+          },
+          "trace": {
+            "entered": 8,
+            "completed": 8,
+            "result_clicks": 0,
+            "pending": 0
+          },
+          "status": {
+            "batching": true,
+            "recomputations": false
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 32,
+            "tables": 0
+          },
+          "state_id_delta": 16
+        },
+        {
+          "enabled": true,
+          "workload": "sustained",
+          "driver": "protocol",
+          "timed": false,
+          "crafts": 64,
+          "clicks": 1,
+          "lookups": 128,
+          "result_packets": 64,
+          "full_packets": 0,
+          "timing": null,
+          "trace": {
+            "entered": 1,
+            "completed": 1,
+            "result_clicks": 1,
+            "pending": 0
+          },
+          "status": {
+            "batching": true,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 64
+          },
+          "state_id_delta": 69
+        },
+        {
+          "enabled": true,
+          "workload": "sustained",
+          "driver": "direct",
+          "timed": false,
+          "crafts": 64,
+          "clicks": 1,
+          "lookups": 128,
+          "result_packets": 64,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 1,
+            "timed": false,
+            "cpu_ns": 0,
+            "allocated_bytes": 0
+          },
+          "trace": {
+            "entered": 1,
+            "completed": 1,
+            "result_clicks": 1,
+            "pending": 0
+          },
+          "status": {
+            "batching": true,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 64
+          },
+          "state_id_delta": 69
+        },
+        {
+          "enabled": true,
+          "workload": "partial",
+          "driver": "protocol",
+          "timed": false,
+          "crafts": 1,
+          "clicks": 1,
+          "lookups": 2,
+          "result_packets": 1,
+          "full_packets": 0,
+          "timing": null,
+          "trace": {
+            "entered": 1,
+            "completed": 1,
+            "result_clicks": 1,
+            "pending": 0
+          },
+          "status": {
+            "batching": true,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 1
+          },
+          "state_id_delta": 6
+        },
+        {
+          "enabled": true,
+          "workload": "partial",
+          "driver": "direct",
+          "timed": false,
+          "crafts": 1,
+          "clicks": 1,
+          "lookups": 2,
+          "result_packets": 1,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 1,
+            "timed": false,
+            "cpu_ns": 0,
+            "allocated_bytes": 0
+          },
+          "trace": {
+            "entered": 1,
+            "completed": 1,
+            "result_clicks": 1,
+            "pending": 0
+          },
+          "status": {
+            "batching": true,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 1
+          },
+          "state_id_delta": 6
+        },
+        {
+          "enabled": true,
+          "workload": "ordinary",
+          "driver": "direct",
+          "timed": true,
+          "crafts": 8,
+          "clicks": 8,
+          "lookups": 16,
+          "result_packets": 8,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 8,
+            "timed": true,
+            "cpu_ns": 555249,
+            "allocated_bytes": 122232
+          },
+          "trace": null,
+          "status": {
+            "batching": true,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 32,
+            "tables": 0
+          },
+          "state_id_delta": 16
+        },
+        {
+          "enabled": true,
+          "workload": "sustained",
+          "driver": "direct",
+          "timed": true,
+          "crafts": 64,
+          "clicks": 1,
+          "lookups": 128,
+          "result_packets": 64,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 1,
+            "timed": true,
+            "cpu_ns": 1878628,
+            "allocated_bytes": 757064
+          },
+          "trace": null,
+          "status": {
+            "batching": true,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 64
+          },
+          "state_id_delta": 69
+        }
+      ]
+    },
+    {
+      "block": 1,
+      "job": 148830182043,
+      "cases": [
+        {
+          "enabled": true,
+          "workload": "ordinary",
+          "driver": "direct",
+          "timed": false,
+          "crafts": 8,
+          "clicks": 8,
+          "lookups": 16,
+          "result_packets": 8,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 8,
+            "timed": false,
+            "cpu_ns": 0,
+            "allocated_bytes": 0
+          },
+          "trace": {
+            "entered": 8,
+            "completed": 8,
+            "result_clicks": 0,
+            "pending": 0
+          },
+          "status": {
+            "batching": true,
+            "recomputations": false
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 32,
+            "tables": 0
+          },
+          "state_id_delta": 16
+        },
+        {
+          "enabled": true,
+          "workload": "ordinary",
+          "driver": "protocol",
+          "timed": false,
+          "crafts": 8,
+          "clicks": 8,
+          "lookups": 16,
+          "result_packets": 8,
+          "full_packets": 4,
+          "timing": null,
+          "trace": {
+            "entered": 8,
+            "completed": 8,
+            "result_clicks": 0,
+            "pending": 0
+          },
+          "status": {
+            "batching": true,
+            "recomputations": false
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 32,
+            "tables": 0
+          },
+          "state_id_delta": 16
+        },
+        {
+          "enabled": true,
+          "workload": "sustained",
+          "driver": "direct",
+          "timed": false,
+          "crafts": 64,
+          "clicks": 1,
+          "lookups": 128,
+          "result_packets": 64,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 1,
+            "timed": false,
+            "cpu_ns": 0,
+            "allocated_bytes": 0
+          },
+          "trace": {
+            "entered": 1,
+            "completed": 1,
+            "result_clicks": 1,
+            "pending": 0
+          },
+          "status": {
+            "batching": true,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 64
+          },
+          "state_id_delta": 69
+        },
+        {
+          "enabled": true,
+          "workload": "sustained",
+          "driver": "protocol",
+          "timed": false,
+          "crafts": 64,
+          "clicks": 1,
+          "lookups": 128,
+          "result_packets": 64,
+          "full_packets": 0,
+          "timing": null,
+          "trace": {
+            "entered": 1,
+            "completed": 1,
+            "result_clicks": 1,
+            "pending": 0
+          },
+          "status": {
+            "batching": true,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 64
+          },
+          "state_id_delta": 69
+        },
+        {
+          "enabled": true,
+          "workload": "partial",
+          "driver": "direct",
+          "timed": false,
+          "crafts": 1,
+          "clicks": 1,
+          "lookups": 2,
+          "result_packets": 1,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 1,
+            "timed": false,
+            "cpu_ns": 0,
+            "allocated_bytes": 0
+          },
+          "trace": {
+            "entered": 1,
+            "completed": 1,
+            "result_clicks": 1,
+            "pending": 0
+          },
+          "status": {
+            "batching": true,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 1
+          },
+          "state_id_delta": 6
+        },
+        {
+          "enabled": true,
+          "workload": "partial",
+          "driver": "protocol",
+          "timed": false,
+          "crafts": 1,
+          "clicks": 1,
+          "lookups": 2,
+          "result_packets": 1,
+          "full_packets": 0,
+          "timing": null,
+          "trace": {
+            "entered": 1,
+            "completed": 1,
+            "result_clicks": 1,
+            "pending": 0
+          },
+          "status": {
+            "batching": true,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 1
+          },
+          "state_id_delta": 6
+        },
+        {
+          "enabled": true,
+          "workload": "ordinary",
+          "driver": "direct",
+          "timed": true,
+          "crafts": 8,
+          "clicks": 8,
+          "lookups": 16,
+          "result_packets": 8,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 8,
+            "timed": true,
+            "cpu_ns": 918335,
+            "allocated_bytes": 122872
+          },
+          "trace": null,
+          "status": {
+            "batching": true,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 32,
+            "tables": 0
+          },
+          "state_id_delta": 16
+        },
+        {
+          "enabled": true,
+          "workload": "sustained",
+          "driver": "direct",
+          "timed": true,
+          "crafts": 64,
+          "clicks": 1,
+          "lookups": 128,
+          "result_packets": 64,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 1,
+            "timed": true,
+            "cpu_ns": 4855861,
+            "allocated_bytes": 756984
+          },
+          "trace": null,
+          "status": {
+            "batching": true,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 64
+          },
+          "state_id_delta": 69
+        },
+        {
+          "enabled": false,
+          "workload": "ordinary",
+          "driver": "direct",
+          "timed": false,
+          "crafts": 8,
+          "clicks": 8,
+          "lookups": 16,
+          "result_packets": 8,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 8,
+            "timed": false,
+            "cpu_ns": 0,
+            "allocated_bytes": 0
+          },
+          "trace": {
+            "entered": 8,
+            "completed": 8,
+            "result_clicks": 0,
+            "pending": 0
+          },
+          "status": {
+            "batching": false,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 32,
+            "tables": 0
+          },
+          "state_id_delta": 16
+        },
+        {
+          "enabled": false,
+          "workload": "ordinary",
+          "driver": "protocol",
+          "timed": false,
+          "crafts": 8,
+          "clicks": 8,
+          "lookups": 16,
+          "result_packets": 8,
+          "full_packets": 1,
+          "timing": null,
+          "trace": {
+            "entered": 8,
+            "completed": 8,
+            "result_clicks": 0,
+            "pending": 0
+          },
+          "status": {
+            "batching": false,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 32,
+            "tables": 0
+          },
+          "state_id_delta": 16
+        },
+        {
+          "enabled": false,
+          "workload": "sustained",
+          "driver": "direct",
+          "timed": false,
+          "crafts": 64,
+          "clicks": 1,
+          "lookups": 320,
+          "result_packets": 256,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 1,
+            "timed": false,
+            "cpu_ns": 0,
+            "allocated_bytes": 0
+          },
+          "trace": {
+            "entered": 1,
+            "completed": 1,
+            "result_clicks": 1,
+            "pending": 0
+          },
+          "status": {
+            "batching": false,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 64
+          },
+          "state_id_delta": 261
+        },
+        {
+          "enabled": false,
+          "workload": "sustained",
+          "driver": "protocol",
+          "timed": false,
+          "crafts": 64,
+          "clicks": 1,
+          "lookups": 320,
+          "result_packets": 256,
+          "full_packets": 0,
+          "timing": null,
+          "trace": {
+            "entered": 1,
+            "completed": 1,
+            "result_clicks": 1,
+            "pending": 0
+          },
+          "status": {
+            "batching": false,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 64
+          },
+          "state_id_delta": 261
+        },
+        {
+          "enabled": false,
+          "workload": "partial",
+          "driver": "direct",
+          "timed": false,
+          "crafts": 1,
+          "clicks": 1,
+          "lookups": 5,
+          "result_packets": 4,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 1,
+            "timed": false,
+            "cpu_ns": 0,
+            "allocated_bytes": 0
+          },
+          "trace": {
+            "entered": 1,
+            "completed": 1,
+            "result_clicks": 1,
+            "pending": 0
+          },
+          "status": {
+            "batching": false,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 1
+          },
+          "state_id_delta": 9
+        },
+        {
+          "enabled": false,
+          "workload": "partial",
+          "driver": "protocol",
+          "timed": false,
+          "crafts": 1,
+          "clicks": 1,
+          "lookups": 5,
+          "result_packets": 4,
+          "full_packets": 0,
+          "timing": null,
+          "trace": {
+            "entered": 1,
+            "completed": 1,
+            "result_clicks": 1,
+            "pending": 0
+          },
+          "status": {
+            "batching": false,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 1
+          },
+          "state_id_delta": 9
+        },
+        {
+          "enabled": false,
+          "workload": "ordinary",
+          "driver": "direct",
+          "timed": true,
+          "crafts": 8,
+          "clicks": 8,
+          "lookups": 16,
+          "result_packets": 8,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 8,
+            "timed": true,
+            "cpu_ns": 618119,
+            "allocated_bytes": 122232
+          },
+          "trace": null,
+          "status": {
+            "batching": false,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 32,
+            "tables": 0
+          },
+          "state_id_delta": 16
+        },
+        {
+          "enabled": false,
+          "workload": "sustained",
+          "driver": "direct",
+          "timed": true,
+          "crafts": 64,
+          "clicks": 1,
+          "lookups": 320,
+          "result_packets": 256,
+          "full_packets": 0,
+          "timing": {
+            "clicks": 1,
+            "timed": true,
+            "cpu_ns": 3657238,
+            "allocated_bytes": 999176
+          },
+          "trace": null,
+          "status": {
+            "batching": false,
+            "recomputations": true
+          },
+          "clean": true,
+          "stat_delta": {
+            "planks": 0,
+            "tables": 64
+          },
+          "state_id_delta": 261
+        }
+      ]
+    }
+  ]
+}
