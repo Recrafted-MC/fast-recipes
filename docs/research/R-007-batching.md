@@ -826,3 +826,17 @@ No automatic retry or expansion of the old broad-CPU protocol.
 The next investigation is measurement feasibility, not another production
 batching variant. Historical evidence, gate decisions and defaults remain
 unchanged.
+
+
+### Final targeted Lithium decision
+
+Run 48443588867 finished with all 24 A/A and 12 authorized A/B JVMs
+successful. Heavy mixed passed the original gate: median -1.7137%,
+96.1426% interval [-3.0942,-0.9451], order medians -0.9269/-1.3168%,
+371/384 accepted. Remainders treatment was not run because its A/A
+calibration failed. Overall decision job 148821250524 failed as
+intended; decision artifact 16356295013 (SHA256
+32160a1b707f4f229ba9a9008880db89c3363dd07442ecfd3f3e69729b05d46c).
+This is a precision limitation, not demonstrated remainder regression.
+No automatic repeat, threshold relaxation, or release/default change.
+Proceed with R-007M measurement feasibility.
