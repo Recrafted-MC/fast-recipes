@@ -6,7 +6,8 @@
 | Isolated lookup | `scripts/run-lookup-benchmark.sh` | Selected recipe identity, synthetic and built-in lookup timings |
 | Server smoke | Follow [the smoke instructions](../benchmarks/README.md#dedicated-server-smoke-test) | Fabric dedicated startup, packaged mod load and vanilla-protocol handshake |
 | Documentation | `python3 ../mc-tooling/mc-hygiene/mc_hygiene/doc_boundary.py` | Local project material stays outside maintained docs |
-| Runtime feature acceptance | Follow [the decision gate](research/R-006-decision.md) | Gameplay parity, reload behavior, performance and compatibility |
+| Runtime feature acceptance | Follow the feature's frozen research decision and [experimental design policy](experimental-design.md) | Gameplay parity, reload behavior, performance and compatibility |
+| New performance campaign | Review design, feasibility, calibration and budget before scaling | Path identity, interpretable endpoint, predeclared gates and valid evidence |
 
 Gradle's offline mode requires the full dependency cache and local daemon
 sockets. Dedicated-server runs use an isolated test install and retain the

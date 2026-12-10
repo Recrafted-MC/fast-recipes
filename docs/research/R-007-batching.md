@@ -811,3 +811,18 @@ archive directory layouts, changed consoles and missing loader identity.
 No automatic default activation or release promotion. The other four
 stock cells retain standalone qualification and Lithium screen evidence,
 not newly established formal Lithium qualification.
+
+
+### Methodology review before further campaigns
+
+Adopt the [experimental design policy](../experimental-design.md) and
+[R-007M focused measurement design](R-007M-measurement-design.md).
+The ongoing targeted Lithium qualification retains its frozen rules.
+Calibration completed 24/24 JVMs: remainders A/A +0.88% median,
+[-1.36,+4.86] interval (380/384 accepted), heavy mixed +0.34%,
+[-0.74,+1.38] (379/384 accepted). Only heavy mixed A/B authorized.
+Do not infer a treatment regression from the remainder A/A failure.
+No automatic retry or expansion of the old broad-CPU protocol.
+The next investigation is measurement feasibility, not another production
+batching variant. Historical evidence, gate decisions and defaults remain
+unchanged.

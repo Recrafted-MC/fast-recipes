@@ -18,6 +18,14 @@ references. Record the Minecraft version, upstream revisions, workload
 inputs, and result locations for measurements. Preserve recipe order,
 inventory behavior, and datapack reload semantics.
 
+Before implementing or launching a new performance study, follow the
+[experimental design policy](docs/experimental-design.md). Record the
+hypothesis, decision, affected path, measurement boundary, expected signal,
+controls, feasibility/calibration gates and resource budget in the research
+entry or committed plan. Do not scale an inconclusive campaign without
+reviewing whether a better measurement can answer the question. Distinguish
+research design, measurement, analysis and promotion in commit messages.
+
 ## Release publishing
 
 After testing the release JAR, annotate its version tag with a line

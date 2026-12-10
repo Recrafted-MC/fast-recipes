@@ -1,5 +1,14 @@
 # Benchmarking
 
+For new campaigns, follow the [experimental design policy](experimental-design.md)
+before choosing a workload or sample size. The runnable instructions and
+historical gates below describe established protocols, not a requirement to
+repeat their large matrices. Use a concentrated real-path benchmark for
+localized cost, representative integration safeguards for external costs, and
+predeclare the decision, endpoint, precision and resource budget. See
+[R-007M](research/R-007M-measurement-design.md) for the current methodology
+redesign; no historical qualification is retroactively changed.
+
 [Benchmark instructions](../benchmarks/README.md) cover the runnable isolated
 lookup fixture and packaged-server smoke test. [The baseline
 report](research/R-004-baseline.md) records the current measurements and limits.

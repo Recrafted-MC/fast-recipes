@@ -40,3 +40,13 @@ Crafting batching, smithing, stonecutting and furnace hit/miss caching
 remain independently opt-in. Alternative cache policies remain research
 controls. Historical experiments and evidence are in [research](research/README.md);
 see [verification](verification.md) for compatibility coverage.
+
+## Performance research direction
+
+The original stock batching implementation passed standalone CPU qualification;
+packet-only batching did not pass all cells. Lithium functional composition and
+screen evidence are available in [R-007](research/R-007-batching.md). Defaults
+remain unchanged. The targeted Lithium campaign retains its original gates.
+New research follows the [experimental design policy](experimental-design.md),
+starting with [focused crafting measurement design](research/R-007M-measurement-design.md)
+before expanding campaigns for batching or other stations.

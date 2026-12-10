@@ -1,5 +1,11 @@
 # Benchmarks
 
+For new performance experiments, start with the [experimental design policy](../docs/experimental-design.md).
+These commands reproduce existing measurements; choose the appropriate
+measurement boundary and justify the workload and resource budget before
+scaling. The [focused crafting feasibility milestone](../docs/research/R-007M-measurement-design.md)
+records the next proposed driver and explicitly separates it from release evidence.
+
 Run the isolated lookup fixture with Java 25 from the project root.
 
 ```sh

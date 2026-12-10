@@ -5,6 +5,7 @@
 - [Architecture](architecture.md) for source and runtime boundaries
 - [Architecture decisions](architecture-decisions.md) for settled project choices
 - [Verification](verification.md) for build, integration and performance gates
+- [Experimental design](experimental-design.md) for research decisions, measurement boundaries and campaign budgets
 - [Benchmarking](benchmarking.md) for the measurement workflow
 - [Research status and milestone reports](research/README.md) for evidence and decisions
 - [Reference lock](references.lock.json) for upstream revisions and artifact hashes
