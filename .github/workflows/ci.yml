@@ -39,3 +39,5 @@ jobs:
       - run: python3 scripts/test-batching-overhead.py
       - run: python3 scripts/test-batching-hooks.py
       - run: python3 scripts/test-batching-lithium.py
+      - run: python3 -m py_compile benchmarks/focused_crafting.py scripts/check-focused-crafting.py
+      - run: python3 scripts/test-focused-crafting.py
