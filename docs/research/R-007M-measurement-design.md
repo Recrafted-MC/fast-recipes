@@ -391,3 +391,51 @@ unchanged single-JVM protocol. The shell pin and inherited child
 affinity were also tested independently in a Linux container.
 No additional measurement budget, quality threshold, driver,
 warmup schedule or experimental endpoint is authorized.
+
+## Environment outcome and frozen revised calibration
+
+Run 48559841091 at dff22f1 passed preparation, measurement, archive
+verification and CI. Artifact 16411517445 (raw SHA-256
+a995aa7d7c03024a6c674d1368167fbaa3a8d113dfd9ac04e66df6d2d00e7337);
+summary artifact 16412167950 (SHA-256
+800cb308a01ad913ead166f5d8b8705027a2d6849149325216e708b48922efeb).
+All 88 scheduled pairs ran; zero observed affinity violations across
+176 arm windows, no cgroup throttling, median helper and raw sibling
+busy 0% both workloads. Ordinary 22/24 passing arms, 10/12 accepted
+pairs (5/5 by order); sustained 21/24 passing arms, 9/12 accepted
+pairs (6/3 by order). Sustained failed the minimum four per order
+and remains unobservable under this protocol. Ordinary 1/4/16 segment
+absolute median A/A differences 8.87/6.19/4.13%; 16-segment order
+medians -0.95/-5.38%. Sustained 16-segment descriptive accepted-pair
+median -0.37%, absolute median 3.94%; not a passing calibration.
+Early-to-late measured pooled CPU drift (including rejected samples)
+ordinary -0.91%, sustained -2.40%. Longer warmup and isolation are
+promising but confounded with a different runner. Do not pool this
+single diagnostic into independent calibration.
+
+Prospective protocol r007m-focused-aa-v2: reuse the same dense driver,
+isolated shell/controller/client, per-thread affinity snapshots and
+raw sibling ticks from the environment diagnostic. Both arms hash16
+with batching disabled; stock Fabric API, original four commands of
+four segments and nested 1/4/16 estimates. Four fresh independent
+JVMs, crossed class and initial arm order; 32 warmup pairs per class
+(512 segments per arm), 16 measured pairs per class (eight per order
+scheduled). Four extra measured pairs are a fixed allowance for
+rejection, not an adaptive retry; retain all passing pairs, minimum
+four per order per class/JVM. All original host thresholds unchanged.
+Unexpected task affinity makes the block unsuitable for calibration;
+raw helper disagreement is diagnostic, never relabels quality.
+First complete block must have valid archive, zero affinity violations
+and adequate observability in both classes before three further JVMs.
+Do not require preflight effect or precision to pass; no selection
+by effect. Stop if preflight is unsuitable; no automatic repeat.
+Final report separates structural validity, isolation, observability
+and descriptive resolution, checks four distinct sessions and shared
+input hashes. Preserve the original 5% exploratory resolution target
+(median of within-block median absolute differences and both
+cross-block order medians), retain all block-level drift/dispersion;
+inspect individual disagreement before selecting a size. No confidence
+or release claims. Budget 4 JVMs, 256 warmup pairs, 128 measured pairs,
+8192 warmup and 4096 measured segments plus 16 single-segment checks.
+No A/B or automatic promotion. Existing protocols keep their defaults
+and evidence unchanged.

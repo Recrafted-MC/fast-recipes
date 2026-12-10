@@ -45,3 +45,5 @@ jobs:
       - run: python3 scripts/test-focused-calibration.py
       - run: python3 -m py_compile benchmarks/focused_environment.py scripts/check-focused-environment.py
       - run: python3 scripts/test-focused-environment.py
+      - run: python3 -m py_compile benchmarks/focused_calibration_v2.py scripts/check-focused-calibration-v2.py
+      - run: python3 scripts/test-focused-calibration-v2.py

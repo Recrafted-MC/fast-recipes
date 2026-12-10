@@ -56,7 +56,7 @@ def effect(a,b): return 100*(b/a-1)
 def values(row,arm,size=16,metric="cpu_ns"):
     return sum(s[metric] for cmd in row["arms"][str(arm)]["commands"] for s in cmd["rows"][:4]) if size==16 else sum(s[metric] for s in row["arms"][str(arm)]["commands"][0]["rows"][:size])
 
-def describe(rows):
+def describe(rows, *, trials=TRIALS):
     selected=[r for r in rows if r["index"]>=0 and r["quality_pass"]]
     orders={str(i):[r for r in selected if r["first"]==i] for i in (0,1)}
     enough=all(len(v)>=4 for v in orders.values())
@@ -77,8 +77,8 @@ def describe(rows):
     result["drift"]={}
     for a in (0,1):
         warm=[values(r,a) for r in rows if -4<=r["index"]<0 and r["quality_pass"]]
-        early=[values(r,a) for r in selected if r["index"]<6]
-        late=[values(r,a) for r in selected if r["index"]>=6]
+        early=[values(r,a) for r in selected if r["index"]<trials//2]
+        late=[values(r,a) for r in selected if r["index"]>=trials//2]
         result["drift"][str(a)]={"warmup_to_early_percent":effect(median(warm),median(early)) if len(warm)>=2 and len(early)>=2 else None,
                                "early_to_late_percent":effect(median(early),median(late)) if len(early)>=2 and len(late)>=2 else None}
     return result
@@ -112,7 +112,7 @@ def load(root,block, *, protocol=PROTOCOL, warmup=WARMUP, trials=TRIALS):
         require(r["quality_pass"]==(a["quality_pass"] and b["quality_pass"]),"Wrong pair quality")
         require((a["outer"]["pid"],a["outer"]["tid"])==(b["outer"]["pid"],b["outer"]["tid"]),"Different JVM/thread")
     require(len({(a["outer"]["pid"],a["outer"]["tid"]) for r in rows for a in r["arms"].values()})==1,"JVM changed")
-    return {"manifest":m,"summary":{w:describe([r for r in rows if r["workload"]==w]) for w in CLASSES},
+    return {"manifest":m,"summary":{w:describe([r for r in rows if r["workload"]==w],trials=trials) for w in CLASSES},
             "evidence_sha256":{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.iterdir()) if p.is_file()}}
 
 def main():

@@ -67,15 +67,15 @@ def audit(controller, jvm, tid, cpu, physical, workers):
     return violations
 
 
-def main():
+def main(*, protocol=PROTOCOL, warmup=WARMUP, trials=TRIALS, blocks=(0,)):
     # Read only our diagnostic restrictions; base.main parses the original CLI.
     p = argparse.ArgumentParser(add_help=False)
     p.add_argument("--cpu", type=int, required=True)
     p.add_argument("--block", type=int, required=True)
     p.add_argument("--output", type=Path, required=True)
     args, _ = p.parse_known_args()
-    if args.block != 0:
-        raise SystemExit("Environment diagnostic is restricted to one JVM (block 0)")
+    if args.block not in blocks:
+        raise SystemExit("Block outside authorized schedule")
     physical = set(base.cpu_thread_siblings(args.cpu))
     initial = set(os.sched_getaffinity(0))
     workers = initial - physical
@@ -86,9 +86,9 @@ def main():
     os.sched_setaffinity(0, workers)
     if set(os.sched_getaffinity(0)) != workers:
         raise RuntimeError("Controller pinning failed")
-    base.PROTOCOL = PROTOCOL
-    base.WARMUP = WARMUP
-    base.TRIALS = TRIALS
+    base.PROTOCOL = protocol
+    base.WARMUP = warmup
+    base.TRIALS = trials
     original_window = base.arm_window
     original_counters = base.read_cpu_counters
 
@@ -124,7 +124,7 @@ def main():
     base.arm_window = window
     base.main()
     (args.output/"environment.json").write_text(json.dumps({
-        "protocol":PROTOCOL,"controller_pid":os.getpid(),"initial_affinity":sorted(initial),
+        "protocol":protocol,"controller_pid":os.getpid(),"initial_affinity":sorted(initial),
         "controller_affinity":sorted(os.sched_getaffinity(0)),"physical":sorted(physical),
         "workers":sorted(workers),"cpu":args.cpu,"diagnostic_only":True},indent=2)+"\n")
 

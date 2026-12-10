@@ -54,7 +54,7 @@ def audit(env,meta,outer):
         runtime[kind]=sum(b[t]["runtime_ns"]-a[t]["runtime_ns"] for t in a.keys()&b.keys() if b[t]["runtime_ns"]>=a[t]["runtime_ns"])
     return {"raw_sibling":raw,"violations":violations,"task_runtime_ns":runtime}
 
-def summarize(rows,meta):
+def summarize(rows,meta, *, trials=TRIALS):
     results={}
     for w in v.CLASSES:
         rr=[r for r in rows if r["workload"]==w]
@@ -69,11 +69,11 @@ def summarize(rows,meta):
         raw=[s["raw_sibling"]["busy_percent"] for s in measured if s["raw_sibling"]["busy_percent"] is not None]
         # Preserve both qualified summaries and explicitly unqualified trends.
         drift={}
-        for name,lo,hi in (("warmup_first8",-32,-24),("warmup_next8",-24,-16),("warmup_third8",-16,-8),("warmup_last8",-8,0),("measured_first6",0,6),("measured_last6",6,12)):
+        for name,lo,hi in (("warmup_first8",-32,-24),("warmup_next8",-24,-16),("warmup_third8",-16,-8),("warmup_last8",-8,0),(f"measured_first{trials//2}",0,trials//2),(f"measured_last{trials//2}",trials//2,trials)):
             subset=[r for r in rr if lo<=r["index"]<hi]
             drift[name]={"median_cpu_ns":median(v.values(r,a) for r in subset for a in (0,1)),
                          "accepted_pairs":sum(r["quality_pass"] for r in subset)}
-        results[w]={"qualified":v.describe(rr),"measured_arm_windows":len(measured),
+        results[w]={"qualified":v.describe(rr, trials=trials),"measured_arm_windows":len(measured),
                     "passing_arm_windows":sum(s["host_pass"] for s in measured),
                     "outer_passing_arm_windows":sum(s["outer_pass"] for s in measured),
                     "median_helper_sibling_busy_percent":median(busy) if busy else None,
@@ -84,21 +84,25 @@ def summarize(rows,meta):
                     "drift_all_diagnostic":drift,"windows":samples}
     return results
 
+def load(root, block=0, *, protocol=PROTOCOL, warmup=WARMUP, trials=TRIALS):
+    base=v.load(root,block,protocol=protocol,warmup=warmup,trials=trials)
+    meta=v.read(root,"environment.json")
+    require(meta["protocol"]==protocol and meta["diagnostic_only"] is True and len(meta["physical"])==2 and len(meta["workers"])>=2 and meta["cpu"] in meta["physical"] and not set(meta["physical"])&set(meta["workers"]) and meta["controller_affinity"]==meta["workers"],"Invalid isolation manifest")
+    require(meta["cpu"]==base["manifest"]["cpu"] and set(meta["physical"])==set(base["manifest"]["quiet"]["siblings"]),"Wrong physical core")
+    rows=[json.loads(l) for l in (root/"windows.jsonl").read_text().splitlines()]
+    results=summarize(rows,meta,trials=trials)
+    observable=all(x["qualified"]["observable"] for x in results.values())
+    isolated=all(x["affinity_violation_windows"]==0 for x in results.values())
+    return {"protocol":protocol,"diagnostic_only":True,"valid":True,"observable":observable,"isolated":isolated,
+            "base":base,"environment":meta,"results":results}
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("root",type=Path);p.add_argument("output",type=Path)
     args=p.parse_args()
-    root=args.root
-    base=v.load(root,0,protocol=PROTOCOL,warmup=WARMUP,trials=TRIALS)
-    meta=v.read(root,"environment.json")
-    require(meta["protocol"]==PROTOCOL and meta["diagnostic_only"] is True and len(meta["physical"])==2 and len(meta["workers"])>=2 and meta["cpu"] in meta["physical"] and not set(meta["physical"])&set(meta["workers"]) and meta["controller_affinity"]==meta["workers"],"Invalid isolation manifest")
-    require(meta["cpu"]==base["manifest"]["cpu"] and set(meta["physical"])==set(base["manifest"]["quiet"]["siblings"]),"Wrong physical core")
-    rows=[json.loads(l) for l in (root/"windows.jsonl").read_text().splitlines()]
-    results=summarize(rows,meta)
-    observable=all(x["qualified"]["observable"] for x in results.values())
-    isolated=all(x["affinity_violation_windows"]==0 for x in results.values())
-    report={"protocol":PROTOCOL,"diagnostic_only":True,"valid":True,"observable":observable,"isolated":isolated,
-            "base":base,"environment":meta,"results":results}
+    report=load(args.root)
+    results=report["results"]
+    observable,isolated=report["observable"],report["isolated"]
     args.output.write_text(json.dumps(report,indent=2)+"\n")
     for w,r in results.items():
         print(json.dumps({"workload":w,**{k:x for k,x in r.items() if k!="windows"}}),flush=True)
