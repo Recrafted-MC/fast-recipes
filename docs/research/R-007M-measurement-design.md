@@ -1,7 +1,7 @@
 # R-007M: Focused performance measurement design
 
-Status: first direct crafting probe implemented and two-JVM feasibility
-run launched; no calibrated performance or path-equivalence result yet. This milestone precedes new
+Status: initial two-JVM feasibility passed for the specified stock
+inventory cases; no calibrated performance result yet. This milestone precedes new
 R-007 performance campaigns and informs R-008 and R-009. Follow the
 [experimental design policy](../experimental-design.md).
 
@@ -201,3 +201,49 @@ passed its original A/B CPU gate (-1.71%, interval [-3.09,-0.95],
 371/384 accepted). Remainders was not calibrated and no treatment
 was run. The overall decision job failed as designed because not all
 cells qualified. Do not retry it automatically.
+
+
+## Feasibility outcome
+
+Run 48451824955 passed prepare, both fresh JVMs, and the offline
+artifact gate. All 32 cases completed (24 traced functional and eight
+untraced timing observations); no lookup/direct-result-packet differences
+between direct and protocol paths. The production JAR exclusion check
+and standard CI passed, including the new validator regression tests
+on the later CI run 48452012845.
+
+Per result-taking region (not whole staged transaction), both blocks
+and drivers agree exactly:
+
+| Workload | Lookups off/on | Direct result packets off/on | State ID increment off/on |
+| --- | --- | --- | --- |
+| Eight ordinary pickups | 16/16 | 8/8 | 16/16 |
+| 64 sustained four-slot crafts | 320/128 | 256/64 | 261/69 |
+| One craft into partial inventory capacity | 5/2 | 4/1 | 9/6 |
+
+Inventory, input consumption, carried stack, crafted statistics,
+observed result preview and cleanup passed. Full-content snapshots
+were zero on direct cases; ordinary protocol cases observed 1–6.
+Thus the direct driver is not a substitute for network dispatch or
+synchronization testing. The observed state-ID increments agree for
+these fixtures but this is not a general state-ID correctness proof.
+
+Untraced sustained CPU off/on was 6.645/1.879 ms in block 0
+(off first) and 3.657/4.856 ms in block 1 (on first). Ordinary timing
+also favored the later batching state. The large order effect is a
+reason to calibrate warmup and pairing before reading CPU effects,
+not an optimization result. Sustained allocated bytes off/on were
+999040/757064 and 999176/756984, approximately 24.2% fewer in both
+blocks; still exploratory. The timed boundary is currently one
+prepared result-taking sequence per command, not a validated dense
+multi-transaction loop.
+
+Source and projected exact rows are retained in
+[evidence/r007m-focused-feasibility.json](evidence/r007m-focused-feasibility.json).
+Full snapshots are in original artifacts. Next decision: design a
+bounded A/A pilot with equal per-arm warmup, interleaved order, enough
+timed result-taking work to resolve timer/host noise, and independently
+measured setup/reset cost. Keep no more than four fresh JVMs initially,
+review host observability for short segments, and complete remaining
+recipe-use/dispatch-boundary review before extending claims. No automatic
+treatment launch, new release gate or default change.
