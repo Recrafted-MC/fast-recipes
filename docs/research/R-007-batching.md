@@ -761,3 +761,53 @@ Report both orders, raw JVM medians, allocation delta and matched
 A/B-minus-A/A descriptively. Do not pool into v2. Further qualification
 only where evidence warrants; stock and packet-only release decisions
 remain separate and neither automatically enables by default.
+
+
+### Lithium screen recovered; targeted stock qualification
+
+Original screen 48409226394 passed all four functional parity sessions,
+then rejected all 24 runner blocks because the live results root did not
+contain server consoles. Recovery 48423161927 verified the archived
+artifact digests, original job failures, exact session identities and
+unchanged evidence gates: 24/24 blocks, 48/48 JVMs, 12/12 cells, 381/384
+quality-passing measured pairs and 288 balanced selected. No new JVMs
+were run. Exact per-cell summary rows and report artifact provenance:
+[evidence/r007-lithium-screen-summaries.json](evidence/r007-lithium-screen-summaries.json).
+All established lookup and direct result packet counts remained unchanged.
+Stock A/B menu CPU: built-in mixed -13.46%, remainders -2.01%,
+table9 -43.62%, heavy mixed -14.04%; allocation -26.15%, -25.44%,
+-49.85%, -22.73% respectively. Ordinary allocation unchanged.
+Packet-only matched menu CPU contrasts positive in all six cells;
+heavy mixed matched broad CPU +19.05 pp (+21.17/+16.93 per block).
+No packet-only promotion proposed. Stock matched broad CPU concerns:
+remainders +1.61 pp (+2.25/+0.97), heavy mixed +2.83 pp (+0.64/+5.02).
+Two blocks per cell are diagnostic only; no causal attribution to Lithium
+or new confidence claims.
+
+Target only vanilla-remainders-stock and same-slots-mixed-stock with
+a fresh formal protocol r007-lithium-confirmatory-v1-isolated-world.
+Use v2's fixed warmup/window sizes, 12 independent JVMs per cell/phase,
+32 scheduled pairs/JVM, first eight quality-passing per order, identical
+balanced initial-order schedule and exact median interval ranks 3/10
+(96.1426% achieved coverage). Two full-duration A/A environment
+validation JVMs (one per target) precede the 24 A/A qualification JVMs.
+A/B authorized only for a cell passing the unchanged A/A ±3% interval
+and both order median gates. A/B requires upper interval endpoint and
+both order medians <=+3%. Maximum 48 qualification JVMs, 1536 scheduled
+pairs and 768 selected, excluding the two validation JVMs. No pooling
+with the composition screen or standalone campaign. Report incomplete
+cells rather than replace or silently relax gates.
+
+Pin the same Minecraft 26.3, loader 0.20.1, Fabric API and Lithium
+0.26.6 digests, default Lithium config, mc-tooling revision, restored
+batching source and adaptive-hashed16 lookup. Build once per campaign.
+The protocol wrapper invokes the unchanged v2 collector/statistics
+through an isolated module instance, then requires exact composition
+lookup/packet counts and actual pinned Lithium loader-log identity,
+binding the console SHA-256 into its completion marker. Keep historical
+protocol untouched; artifact names scoped to the new workflow run.
+Regression fixtures exercise both target cells, phases, live and
+archive directory layouts, changed consoles and missing loader identity.
+No automatic default activation or release promotion. The other four
+stock cells retain standalone qualification and Lithium screen evidence,
+not newly established formal Lithium qualification.
