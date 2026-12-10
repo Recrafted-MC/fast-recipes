@@ -247,3 +247,68 @@ measured setup/reset cost. Keep no more than four fresh JVMs initially,
 review host observability for short segments, and complete remaining
 recipe-use/dispatch-boundary review before extending claims. No automatic
 treatment launch, new release gate or default change.
+
+
+## Frozen bounded A/A pilot: r007m-focused-aa-v1
+
+Decision: whether the focused result-taking boundary is sufficiently
+stable to justify an intensity/overhead screen. No treatment, release
+decision, Lithium or recipe-registry expansion. Feasibility timings
+showed large order effects and consistent allocation, so first test
+equal warmup and interleaved identical arms rather than increase
+independent runs. Use both ordinary (eight pickups) and sustained
+(64 four-slot crafts) in each fresh JVM; stock Fabric API, built-in
+recipes, adaptive-hashed16 independent lookup arms, batching off in
+both. Cross class and initial arm order across four JVMs.
+
+The dense command directly stages valid inputs through real slots,
+checks actual preview, calls the same real clicked/broadcast path
+as feasibility, verifies consumed inputs, exact output, crafted stat
+delta and known result-taking lookup counts (16/320), then clears
+only the verified output. Each command contains four bounded segments
+on the active player menu (up to 256 crafts), no tick/task-pump
+reentry. Use a separate clock for setup and cleanup; their CPU and
+allocation are retained, not subtracted from a broad estimate. Time
+each complete prepared result-taking sequence with ThreadMXBean
+and retain a back-to-back CPU-clock floor diagnostic; do not subtract
+it. Validation, JSON and command transport are outside the focused
+timer. Record state-ID delta, setup/reset lookup counts and aggregate
+client-observed direct and full-content packets. Require equal A/A
+counts, lookup conservation, valid output and clean menu after every
+command. One-segment preflight per class/arm tests the new staging
+method; excluded from timing summaries. This is not new proof of
+on-treatment, recipe-book or dispatch equivalence.
+
+Per class per JVM: eight warmup pairs (128 segments per arm), then
+12 measured pairs (192 segments per arm). Alternate first arm each
+pair. Each window consists of four commands of four segments, plus
+a client fence, inside a Linux schedstat/host-quality window. Retain
+nested estimates from the first 1, first 4 and all 16 segments of
+each accepted pair; these are correlated, position-dependent estimates,
+not independent cells. The enclosing broad window includes staging,
+cleanup, command dispatch, fence and server ticking; compare its
+focused fraction descriptively rather than subtract overlapping
+timers as exact attribution. Pin server thread separately from JVM
+workers, retain exposed SMT/quiet core gate, <=15% sibling busy,
+<=25% runqueue wait, no cgroup throttling. Unobservable host samples
+do not qualify. Keep all rows; use all quality-passing measured
+pairs with at least four per order in each class/JVM. Record all
+warmup and measured half drift, absolute CPU/bytes per craft, setup,
+reset, timer floor and order medians.
+
+Resource cap: four JVMs total, 96 measured pairs and 64 warmup pairs,
+3072 measured and 2048 warmup segments across both arms, plus 16
+single-segment preflight calls. Run block 0 first and verify its
+complete archived evidence and observability before authorizing
+the other three. No automatic repeat if unobservable. One shared
+hashed build/installation, pinned tooling, server/loader/API inputs.
+Offline summary validates raw evidence and reports all independent
+block summaries. Exploratory resolution target: median across
+blocks of within-block absolute paired CPU changes <=5% and both
+cross-block order medians within +/-5%, for each nested size. Five
+percent is a preliminary useful-resolution target for a future
+focused screen, not a transferred broad CPU release margin or
+confidence claim. Inspect individual block disagreement and drift
+even if this screen passes. Choose the smallest useful size only
+after review; if unsuitable, redesign or stop. No A/B authorization
+or automatic next campaign.
