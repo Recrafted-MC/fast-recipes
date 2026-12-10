@@ -199,6 +199,18 @@ abstract class LookupProbeMixin {
                                             source.sendSuccess(() -> Component.literal(result), false);
                                             return 1;
                                         })))));
+        getDispatcher().register(Commands.literal("fastrecipes_focus_calibrate")
+                .requires(source -> source.getEntity() == null && Boolean.getBoolean("fastrecipes.focusedCrafting"))
+                .then(Commands.argument("quick", BoolArgumentType.bool())
+                        .then(Commands.argument("segments", IntegerArgumentType.integer(1, 4))
+                                .executes(context -> {
+                                    var source = context.getSource();
+                                    String result = dev.fastrecipes.probe.FocusedCrafting.calibration(source,
+                                            BoolArgumentType.getBool(context, "quick"),
+                                            IntegerArgumentType.getInteger(context, "segments"));
+                                    source.sendSuccess(() -> Component.literal(result), false);
+                                    return 1;
+                                }))));
         getDispatcher().register(Commands.literal("fastrecipes_menu_start")
                 .requires(source -> source.getEntity() == null)
                 .executes(context -> { MenuTiming.start(); return 1; }));
