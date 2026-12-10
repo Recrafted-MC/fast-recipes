@@ -1,0 +1,172 @@
+name: R-007M focused crafting feasibility
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/focused-crafting-feasibility.yml'
+permissions:
+  contents: read
+concurrency:
+  group: focused-crafting-feasibility
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew build lookupProbeJar
+      - name: Verify feasibility driver stays out of production
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          jar tf "build/libs/fast-recipes-$version.jar" > "$RUNNER_TEMP/production-entries.txt"
+          if grep -q 'FocusedCrafting' "$RUNNER_TEMP/production-entries.txt"; then exit 1; fi
+          jar tf "build/benchmark-libs/fast-recipes-$version-lookup-probe.jar" > "$RUNNER_TEMP/probe-entries.txt"
+          grep -q 'dev/fastrecipes/probe/FocusedCrafting.class' "$RUNNER_TEMP/probe-entries.txt"
+          python3 -m py_compile benchmarks/focused_crafting.py scripts/check-focused-crafting.py
+      - run: |
+          python3 scripts/test-batching-confirmatory.py
+          python3 scripts/test-paired-harness.py
+          python3 scripts/test-crafting-workloads.py
+          python3 scripts/test-inventory-client.py
+      - name: Prepare one shared official Minecraft and Fabric server
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p run/smoke-install/mods prepared
+          install_dir="$PWD/run/smoke-install"
+          server_jar="$install_dir/minecraft-server.jar"
+          cached_jar="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.3/minecraft-server.jar"
+          cp "$cached_jar" "$server_jar"
+          echo "d052f14d7a173734fba553711e5b570162e2f2a313267ee31a21b975a679be64  $server_jar" | sha256sum -c -
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/fabric-installer.jar" https://maven.fabricmc.net/net/fabricmc/fabric-installer/1.1.0/fabric-installer-1.1.0.jar
+          echo "c20c407d5ca4b119aae97847eb2fbb1d34c92969b647fbbb1de2fd36ca00738e  $RUNNER_TEMP/fabric-installer.jar" | sha256sum -c -
+          java -jar "$RUNNER_TEMP/fabric-installer.jar" server -dir "$install_dir" -mcversion 26.3 -loader 0.20.1
+          test -s "$install_dir/fabric-server-launch.jar"
+          printf 'serverJar=%s\n' "$server_jar" > "$install_dir/fabric-server-launcher.properties"
+          java -DbundlerMainClass=net.minecraft.data.Main -jar "$server_jar" --reports --output "$install_dir/reports"
+          test -s "$install_dir/reports/reports/packets.json"
+          test -s "$install_dir/reports/reports/registries.json"
+          tar -czf prepared/server-install.tar.gz -C "$install_dir" .
+          curl --fail --location --retry 3 --output prepared/fabric-api.jar 'https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.165.0+26.3/fabric-api-0.165.0+26.3.jar'
+          echo "18442e2ad466d6ef41c37dbb4cb68495e6ca6658b1f1ee9be76143d155ef2c88  prepared/fabric-api.jar" | sha256sum -c -
+      - name: Archive identical build for all independent JVMs
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          mkdir -p prepared
+          cp "build/libs/fast-recipes-$version.jar" prepared/fast-recipes.jar
+          cp "build/benchmark-libs/fast-recipes-$version-lookup-probe.jar" prepared/lookup-probe.jar
+          cd prepared
+          sha256sum fast-recipes.jar lookup-probe.jar server-install.tar.gz fabric-api.jar > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: focused-crafting-build
+          path: prepared/
+          overwrite: true
+          retention-days: 30
+  measure:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        block: [0, 1]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: fast-recipes
+    env:
+      BLOCK: ${{ matrix.block }}
+      MC_TOOLING_SHA: b8f6dac58bfc32b828037e302e8ff5a96e09bcdb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: fast-recipes
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Recrafted-MC/mc-tooling
+          token: ${{ secrets.MC_TOOLING_TOKEN }}
+          ref: b8f6dac58bfc32b828037e302e8ff5a96e09bcdb
+          path: mc-tooling
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: actions/download-artifact@v4
+        with:
+          name: focused-crafting-build
+          path: fast-recipes/prepared
+      - name: Verify shared build
+        run: |
+          cd prepared
+          sha256sum -c SHA256SUMS
+      - name: Unpack identical shared server installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results/hosted run/smoke-install run/fixtures
+          tar -xzf prepared/server-install.tar.gz -C run/smoke-install
+          cp prepared/fabric-api.jar run/fixtures/fabric-api.jar
+          printf 'serverJar=%s\n' "$PWD/run/smoke-install/minecraft-server.jar" > run/smoke-install/fabric-server-launcher.properties
+          test -s run/smoke-install/reports/reports/packets.json
+          test -s run/smoke-install/reports/reports/registries.json
+          sha256sum prepared/server-install.tar.gz run/smoke-install/minecraft-server.jar \
+            run/smoke-install/fabric-server-launch.jar run/smoke-install/reports/reports/packets.json \
+            run/smoke-install/reports/reports/registries.json > results/hosted/install-sha256.txt
+      - name: Exercise bounded real-menu feasibility cases
+        run: |
+          set -euo pipefail
+          python3 benchmarks/focused_crafting.py --install run/smoke-install \
+            --packets run/smoke-install/reports/reports/packets.json --mod prepared/fast-recipes.jar \
+            --probe prepared/lookup-probe.jar --api run/fixtures/fabric-api.jar \
+            --block "$BLOCK" --output results/focused --accept-eula 2>&1 | tee results/hosted/feasibility.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: focused-feasibility-${{ matrix.block }}
+          path: fast-recipes/results/focused/
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: focused-diagnostics-${{ matrix.block }}
+          path: |
+            fast-recipes/results/hosted/**
+            fast-recipes/run/smoke-install/sessions/*/console.log
+          retention-days: 30
+  verify:
+    needs: measure
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: focused-feasibility-*
+          path: evidence
+      - run: python3 scripts/check-focused-crafting.py evidence feasibility.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: focused-feasibility-summary
+          path: feasibility.json
+          retention-days: 30
