@@ -372,3 +372,22 @@ another calibration. No automatic expansion even if the one-JVM
 diagnostic passes; neither causality nor independent replication is
 established by a single host. A successful workflow means diagnostic
 evidence was validated, not CPU qualification.
+
+
+### Environment diagnostic launch failure (no measurement)
+
+Run 48477223725 at 0a5b1df failed before starting the JVM. Preparation
+and CI passed; the runner exposed CPUs [0,1,2,3] with sibling pairs
+(0,2) and (1,3), selected CPU 3 and observed no pre-run cgroup
+throttling. The shell affinity command contained a literal "$" PID
+argument due to workflow generation escaping. Measure job 148916099063
+reported taskset: invalid PID argument; no raw archive or measurement
+JVM exists. Diagnostic artifact 16368462334, SHA-256
+dfde2cd62311a2879c5f4e73b7a35fdaa5a63384165a46584a18ef47e2921f2c.
+This is a launch defect, not an observability result. Correct the
+shell PID to BASHPID, explicitly select Bash, and verify the inherited
+affinity against the intended worker CPU list before launching the
+unchanged single-JVM protocol. The shell pin and inherited child
+affinity were also tested independently in a Linux container.
+No additional measurement budget, quality threshold, driver,
+warmup schedule or experimental endpoint is authorized.
