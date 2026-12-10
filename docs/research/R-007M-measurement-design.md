@@ -1,7 +1,7 @@
 # R-007M: Focused performance measurement design
 
-Status: design accepted for implementation; no direct crafting probe
-or new performance qualification yet. This milestone precedes new
+Status: first direct crafting probe implemented and two-JVM feasibility
+run launched; no calibrated performance or path-equivalence result yet. This milestone precedes new
 R-007 performance campaigns and informs R-008 and R-009. Follow the
 [experimental design policy](../experimental-design.md).
 
@@ -157,3 +157,47 @@ or stop. A design document alone is not a completed performance
 benchmark. Existing R-007 qualification and release defaults are
 unchanged; no production optimization or promotion belongs in this
 milestone.
+
+
+## Initial implementation and feasibility run
+
+The first companion-only driver (8dcc48a, a62669c) accepts a single
+connected player with the exact InventoryMenu class and explicit
+focusedCrafting and benchmarkBatching JVM flags. It calls clicked
+with pickup or QUICK_MOVE and broadcasts changes after each click.
+Its bounded timing wraps the whole click sequence plus broadcast, not
+packet dispatch, and does not time staging/cleanup. Traced correctness
+cases run without this timer; untraced timings are exploratory only.
+
+Run 48451824955 (9c2ade2) uses two fresh stock Fabric API JVMs,
+counterbalancing batching and direct/protocol order. Per JVM, each
+batching state exercises eight ordinary pickups, 64 sustained
+four-slot crafts, and a four-craft input with inventory capacity for
+one, through both drivers. Additional untraced direct ordinary and
+sustained cases yield 16 total cases per JVM. Verify authoritative
+preview, grid consumption, carried stack, output, crafted statistics,
+client preview, lookup and direct packet counts, stock capability,
+trace completion and empty cleanup. Preserve full-content packet counts
+and state IDs descriptively; do not demand identical network dispatch
+from a direct command. Direct/protocol lookup or result-packet count
+differences prevent the initial feasibility pass and require review.
+The offline verifier consumes the downloaded artifacts, retains
+differences, checks completion and identities, and records file hashes.
+Standard CI includes missing-marker, duplicate-case and packet
+difference regressions.
+
+No host-quality timing gate or warmup calibration in this functional
+smoke; do not compare its timing rows as performance results. Recipe-use
+accounting beyond crafted statistics, exact recipe-book/state-ID
+semantics and equivalence of any omitted packet-dispatch work still
+require review before extending the benchmark's claims. Initial driver
+uses the active 2x2 inventory only; no synthetic menu pool or repeated
+restaging inside the timer. No Lithium or custom-ingredient extension
+until stock feasibility is understood. No automatic calibration
+workflow launch.
+
+The preceding Lithium run 48443588867 has finished: heavy mixed
+passed its original A/B CPU gate (-1.71%, interval [-3.09,-0.95],
+371/384 accepted). Remainders was not calibrated and no treatment
+was run. The overall decision job failed as designed because not all
+cells qualified. Do not retry it automatically.
