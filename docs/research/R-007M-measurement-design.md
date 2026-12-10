@@ -312,3 +312,63 @@ confidence claim. Inspect individual block disagreement and drift
 even if this screen passes. Choose the smallest useful size only
 after review; if unsuitable, redesign or stop. No A/B authorization
 or automatic next campaign.
+
+
+## First calibration outcome and environment diagnostic
+
+Run 48467100656 at c824d41 completed block 0 and stopped at the
+archived preflight gate. Build, dense driver, functional checks,
+cgroup checks and offline evidence validation passed. All 16 warmup
+and 24 measured pairs executed, none passed combined host quality.
+The remaining three JVMs were skipped as designed. Original archive
+16364153962 SHA-256
+f95e9f5b69a20e1aac93f29ee324849987ed89afd9a57460174d83ca8b7f004e
+was downloaded and verified against the artifact digest. Original
+preflight report artifact 16363219881. Standard CI passed.
+
+Diagnostic (rejected) ordinary/sustained median sibling utilization
+36.67/85.71%, individual passing arms 8/24 and 0/24, outer Linux
+quality 23/24 each, median focused fraction of broad CPU 52.34/51.07%.
+The 1/4/16-segment median absolute A/A differences were 18.86/49.92/19.86%
+ordinary and 6.32/4.13/5.50% sustained. These are not calibrated
+results. The raw timing trends show pronounced warmup drift; runtime
+compilation is plausible but not established. No treatment or
+production decision. See original archive for complete rows.
+
+Hypothesis: controller/client activity on the unreserved sibling
+may contribute to contention, especially during the packet-heavy
+sustained workload. Process leader and server-thread affinity do
+not establish isolation of every JVM thread or the Python controller.
+Short /proc/stat accounting windows may also be coarse. Test these
+questions with exactly one new JVM under r007m-focused-environment-v1,
+not a replay of the four-JVM campaign. Pin the workflow shell,
+controller and client before creating threads to the two or more
+non-measured worker CPUs; retain the original separately pinned
+server thread, unchanged driver, A/A configuration, stock data,
+four commands of four segments per arm, twelve measured pairs per
+class and first-arm alternation. Do not repin or mask unexpected
+individual JVM threads during the run. Audit all observable
+controller and JVM tasks before/after each arm window, including
+affinity, last CPU, runtime and vanished tasks. These snapshots
+surround a broader interval than the focused timer; they do not prove
+continuous affinity or identify external host processes. Capture raw
+/proc/stat ticks and monotonic timestamps adjacent to existing helper
+counter reads; retain original helper quality labels unchanged.
+Do not count guest ticks twice, treat zero/negative deltas as
+unobservable and report divergence from helper values.
+
+Extend equal interleaved warmup to 32 pairs per class (512 segments
+per arm), retaining four eight-pair warmup strata and two six-pair
+measured strata. Budget: 1 JVM, 64 warmup pairs, 24 measured pairs,
+2816 segments plus four single-segment preflights. First warmup
+stratum is comparable descriptively to original exposure, not a
+randomized cross-host causal comparison. Retain all raw observations,
+analyze rejected timing trends only as diagnostics, report valid
+quality-passing summaries separately. Same 15% sibling, 25% runqueue
+wait, quiet-core and cgroup gates; no relaxation or treatment. Review
+task-affinity violations, raw tick granularity, quality acceptance
+and late warmup/early/late measurement drift before considering
+another calibration. No automatic expansion even if the one-JVM
+diagnostic passes; neither causality nor independent replication is
+established by a single host. A successful workflow means diagnostic
+evidence was validated, not CPU qualification.
