@@ -177,6 +177,28 @@ abstract class LookupProbeMixin {
                     context.getSource().sendSuccess(() -> Component.literal(result), false);
                     return 1;
                 }));
+        getDispatcher().register(Commands.literal("fastrecipes_focus_state")
+                .requires(source -> source.getEntity() == null && Boolean.getBoolean("fastrecipes.focusedCrafting"))
+                .executes(context -> {
+                    var source = context.getSource();
+                    String result = dev.fastrecipes.probe.FocusedCrafting.state(source);
+                    source.sendSuccess(() -> Component.literal(result), false);
+                    return 1;
+                }));
+        getDispatcher().register(Commands.literal("fastrecipes_focus_take")
+                .requires(source -> source.getEntity() == null && Boolean.getBoolean("fastrecipes.focusedCrafting"))
+                .then(Commands.argument("quick", BoolArgumentType.bool())
+                        .then(Commands.argument("clicks", IntegerArgumentType.integer(1, 16))
+                                .then(Commands.argument("timed", BoolArgumentType.bool())
+                                        .executes(context -> {
+                                            var source = context.getSource();
+                                            String result = dev.fastrecipes.probe.FocusedCrafting.run(source,
+                                                    BoolArgumentType.getBool(context, "quick"),
+                                                    IntegerArgumentType.getInteger(context, "clicks"),
+                                                    BoolArgumentType.getBool(context, "timed"));
+                                            source.sendSuccess(() -> Component.literal(result), false);
+                                            return 1;
+                                        })))));
         getDispatcher().register(Commands.literal("fastrecipes_menu_start")
                 .requires(source -> source.getEntity() == null)
                 .executes(context -> { MenuTiming.start(); return 1; }));
