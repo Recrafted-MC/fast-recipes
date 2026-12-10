@@ -83,11 +83,11 @@ def describe(rows):
                                "early_to_late_percent":effect(median(early),median(late)) if len(early)>=2 and len(late)>=2 else None}
     return result
 
-def load(root,block):
+def load(root,block, *, protocol=PROTOCOL, warmup=WARMUP, trials=TRIALS):
     m=read(root,"manifest.json")
-    require(m["protocol"]==PROTOCOL and m["diagnostic_only"] is True and m["block"]==block and m["classes"]==list(order(block)),"Wrong protocol or block")
-    require((m["warmup"],m["trials"],m["commands"],m["segments"])==(8,12,4,4),"Wrong fixed schedule")
-    require(read(root,"completed.json")=={"session":m["session"],"pairs":40},"Missing completion")
+    require(m["protocol"]==protocol and m["diagnostic_only"] is True and m["block"]==block and m["classes"]==list(order(block)),"Wrong protocol or block")
+    require((m["warmup"],m["trials"],m["commands"],m["segments"])==(warmup,trials,4,4),"Wrong fixed schedule")
+    require(read(root,"completed.json")=={"session":m["session"],"pairs":2*(warmup+trials)},"Missing completion")
     require("Loading Minecraft 26.3 with Fabric Loader 0.20.1" in (root/"console.log").read_text(errors="replace"),"Wrong server")
     q=m["quiet"];aff=m["affinity"]
     require(q["quiet"] and q["consecutive_quiet_samples"]>=10 and q["max_busy_percent"]==10 and q["max_cpu_pressure_some_avg10"]==5 and len(q["siblings"])==2 and q["cpu"]==m["cpu"] and aff["server_thread"]==[m["cpu"]] and len(aff["jvm_leader"])>=2 and not set(aff["jvm_leader"])&set(q["siblings"]),"Host topology mismatch")
@@ -102,7 +102,7 @@ def load(root,block):
     before,after=(read(root,f"cgroup-{phase}.json") for phase in ("before","after"))
     require(before["cgroup"]==after["cgroup"] and before["nr_throttled"]==after["nr_throttled"],"Cgroup changed")
     rows=[json.loads(l) for l in (root/"windows.jsonl").read_text().splitlines()]
-    require([(r["workload"],r["index"]) for r in rows]==[(w,i) for w in order(block) for i in range(-8,12)],"Incomplete schedule")
+    require([(r["workload"],r["index"]) for r in rows]==[(w,i) for w in order(block) for i in range(-warmup,trials)],"Incomplete schedule")
     for r in rows:
         require(r["first"]==(r["index"]%2)^(block%2) and set(r["arms"])=={"0","1"},"Wrong arm order")
         a,b=(r["arms"][str(i)] for i in (0,1))
