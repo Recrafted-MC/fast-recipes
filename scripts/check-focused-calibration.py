@@ -83,36 +83,42 @@ def describe(rows, *, trials=TRIALS):
                                "early_to_late_percent":effect(median(early),median(late)) if len(early)>=2 and len(late)>=2 else None}
     return result
 
-def load(root,block, *, protocol=PROTOCOL, warmup=WARMUP, trials=TRIALS):
+def load(root,block, *, protocol=PROTOCOL, warmup=WARMUP, trials=TRIALS,
+         class_order=None, command_check=check_command, arm_check=check_arm,
+         pair_check=None, summarizer=None):
+    workloads=tuple(class_order if class_order is not None else order(block))
     m=read(root,"manifest.json")
-    require(m["protocol"]==protocol and m["diagnostic_only"] is True and m["block"]==block and m["classes"]==list(order(block)),"Wrong protocol or block")
+    require(m["protocol"]==protocol and m["diagnostic_only"] is True and m["block"]==block and m["classes"]==list(workloads),"Wrong protocol or block")
     require((m["warmup"],m["trials"],m["commands"],m["segments"])==(warmup,trials,4,4),"Wrong fixed schedule")
-    require(read(root,"completed.json")=={"session":m["session"],"pairs":2*(warmup+trials)},"Missing completion")
+    require(read(root,"completed.json")=={"session":m["session"],"pairs":len(workloads)*(warmup+trials)},"Missing completion")
     require("Loading Minecraft 26.3 with Fabric Loader 0.20.1" in (root/"console.log").read_text(errors="replace"),"Wrong server")
     q=m["quiet"];aff=m["affinity"]
     require(q["quiet"] and q["consecutive_quiet_samples"]>=10 and q["max_busy_percent"]==10 and q["max_cpu_pressure_some_avg10"]==5 and len(q["siblings"])==2 and q["cpu"]==m["cpu"] and aff["server_thread"]==[m["cpu"]] and len(aff["jvm_leader"])>=2 and not set(aff["jvm_leader"])&set(q["siblings"]),"Host topology mismatch")
     world={"world":c.WORLD,"player":c.SURVIVAL}
     require(read(root,"world-before.json")==read(root,"world-after.json")==world,"World changed")
     audit=read(root,"arm-audit.json")
-    require(set(audit)=={w+"-"+phase for w in CLASSES for phase in ("after-warmup","after-measurement")},"Missing audits")
-    for w in CLASSES:
+    require(set(audit)=={w+"-"+phase for w in workloads for phase in ("after-warmup","after-measurement")},"Missing audits")
+    for w in workloads:
         c.audit_valid({"after_warmup":audit[w+"-after-warmup"],"after_measurement":audit[w+"-after-measurement"]})
-        for a in (0,1): check_command(read(root,f"preflight-{w}-{a}.json"),w,a,1)
+        for a in (0,1): command_check(read(root,f"preflight-{w}-{a}.json"),w,a,1)
     require(all(x==next(iter(audit.values())) for x in audit.values()),"Arm identity changed between classes")
     before,after=(read(root,f"cgroup-{phase}.json") for phase in ("before","after"))
     require(before["cgroup"]==after["cgroup"] and before["nr_throttled"]==after["nr_throttled"],"Cgroup changed")
     rows=[json.loads(l) for l in (root/"windows.jsonl").read_text().splitlines()]
-    require([(r["workload"],r["index"]) for r in rows]==[(w,i) for w in order(block) for i in range(-warmup,trials)],"Incomplete schedule")
+    require([(r["workload"],r["index"]) for r in rows]==[(w,i) for w in workloads for i in range(-warmup,trials)],"Incomplete schedule")
     for r in rows:
         require(r["first"]==(r["index"]%2)^(block%2) and set(r["arms"])=={"0","1"},"Wrong arm order")
         a,b=(r["arms"][str(i)] for i in (0,1))
-        sa,sb=(check_arm(x,r["workload"],i) for i,x in enumerate((a,b)))
-        require(a["lookups"]==b["lookups"] and a["result_packets"]==b["result_packets"],"A/A count mismatch")
-        require(all(x[k]==y[k] for x,y in zip(sa,sb) for k in ("setup_lookups","reset_lookups","state_id_delta")),"Segment state/count mismatch")
+        sa,sb=(arm_check(x,r["workload"],i) for i,x in enumerate((a,b)))
+        if pair_check:
+            pair_check(r["workload"],a,b,sa,sb)
+        else:
+            require(a["lookups"]==b["lookups"] and a["result_packets"]==b["result_packets"],"A/A count mismatch")
+            require(all(x[k]==y[k] for x,y in zip(sa,sb) for k in ("setup_lookups","reset_lookups","state_id_delta")),"Segment state/count mismatch")
         require(r["quality_pass"]==(a["quality_pass"] and b["quality_pass"]),"Wrong pair quality")
         require((a["outer"]["pid"],a["outer"]["tid"])==(b["outer"]["pid"],b["outer"]["tid"]),"Different JVM/thread")
     require(len({(a["outer"]["pid"],a["outer"]["tid"]) for r in rows for a in r["arms"].values()})==1,"JVM changed")
-    return {"manifest":m,"summary":{w:describe([r for r in rows if r["workload"]==w],trials=trials) for w in CLASSES},
+    return {"manifest":m,"summary":{w:(summarizer or describe)([r for r in rows if r["workload"]==w],trials=trials) for w in workloads},
             "evidence_sha256":{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.iterdir()) if p.is_file()}}
 
 def main():

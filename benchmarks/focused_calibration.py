@@ -167,7 +167,7 @@ def main(*, preflight=None, pair_check=None, extra_jvm_args=()):
         finally:
             if server.running: server.kill()
             shutil.copy2(server.directory/"console.log",args.output/"console.log")
-    save("completed.json",{"session":session,"pairs":2*(WARMUP+TRIALS)})
+    save("completed.json",{"session":session,"pairs":len(classes(args.block))*(WARMUP+TRIALS)})
 
 if __name__=="__main__":
     main()
