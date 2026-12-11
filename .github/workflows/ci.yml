@@ -49,3 +49,5 @@ jobs:
       - run: python3 scripts/test-focused-calibration-v2.py
       - run: python3 -m py_compile benchmarks/focused_intensity.py benchmarks/focused_intensity_spec.py scripts/check-focused-intensity.py
       - run: python3 scripts/test-focused-intensity.py
+      - run: python3 -m py_compile benchmarks/focused_short.py benchmarks/focused_short_spec.py scripts/check-focused-short.py
+      - run: python3 scripts/test-focused-short.py

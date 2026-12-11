@@ -1,0 +1,1798 @@
+{
+  "run": 48715947954,
+  "head": "6b57ba5f3916ffd931b83956a14435c8f7272685",
+  "summary_job": 149752099203,
+  "source": "Exact summary job JSON rows; raw archives 1 and 2 separately downloaded and digest verified for wall/counter diagnostic, not full reanalysis of all four blocks",
+  "artifacts": [
+    {
+      "name": "focused-intensity-0",
+      "id": 16488656879,
+      "digest": "sha256:836c1740e928ce4a32a70caadb8e818acc6074d77ae2579dc599c062229579da"
+    },
+    {
+      "name": "focused-intensity-1",
+      "id": 16488607209,
+      "digest": "sha256:3ba4f5a6da64d6aa62769282c545a47a91316fb0a21e96bc80d10362b98cb48d"
+    },
+    {
+      "name": "focused-intensity-3",
+      "id": 16488592741,
+      "digest": "sha256:f2fd2c53189632a22ac26c0ef6ffef8216e25500e8f81b37868022882918aaf0"
+    },
+    {
+      "name": "focused-intensity-summary",
+      "id": 16488242013,
+      "digest": "sha256:73d59a7b921bada4176a206e2064fae11992b03e9361ddc96cc9e307eff65a22"
+    },
+    {
+      "name": "focused-intensity-2",
+      "id": 16487823364,
+      "digest": "sha256:6ecee83acb582e76b603eca08403d7b84d6be2b4279986358c4de3842b1de89c"
+    }
+  ],
+  "rows": [
+    {
+      "block": "0",
+      "summary": {
+        "ordinary": {
+          "accepted": 14,
+          "orders": {
+            "0": 8,
+            "1": 6
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": -0.08887276802571065,
+              "median_abs_percent": 15.20110489661265
+            },
+            "4": {
+              "median_percent": 1.460085829296276,
+              "median_abs_percent": 6.233474596192973
+            },
+            "16": {
+              "median_percent": -0.3879933238322142,
+              "median_abs_percent": 3.25031447537395
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 14506.62109375,
+            "on_per_craft": 14246.73046875,
+            "paired_delta_per_take": -458.59375,
+            "paired_delta_per_craft": -57.32421875,
+            "median_percent": -0.3879933238322142,
+            "order_medians_percent": {
+              "0": -0.3879933238322142,
+              "1": 0.28736790838237436
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 12887,
+            "on_per_craft": 12887,
+            "paired_delta_per_take": 0,
+            "paired_delta_per_craft": 0,
+            "median_percent": 0,
+            "order_medians_percent": {
+              "0": 0,
+              "1": 0
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 1690.84765625,
+            "on_per_craft": 1634.8125,
+            "paired_delta_per_take": -401.21875,
+            "paired_delta_per_craft": -50.15234375,
+            "median_percent": -3.0680453554338127,
+            "order_medians_percent": {
+              "0": -3.734987445180343,
+              "1": -1.8150247588547441
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 358.79296875,
+            "on_per_craft": 368.4453125,
+            "paired_delta_per_take": 68.03125,
+            "paired_delta_per_craft": 8.50390625,
+            "median_percent": 2.4642879766308967,
+            "order_medians_percent": {
+              "0": 7.718076201756462,
+              "1": 1.3620464685652922
+            }
+          },
+          "drift": {
+            "0": -11.049297460737995,
+            "1": -5.827058969552768
+          },
+          "focused_share_percent": {
+            "0": 53.78512308313361,
+            "1": 46.33495069459454
+          },
+          "timer_floor_ns": 672,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 0,
+            "passing_arms": 30,
+            "median_raw_ticks": 2
+          }
+        },
+        "table1": {
+          "accepted": 14,
+          "orders": {
+            "0": 7,
+            "1": 7
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": -4.977258813684671,
+              "median_abs_percent": 26.906769108688735
+            },
+            "4": {
+              "median_percent": -6.930885417302834,
+              "median_abs_percent": 15.749652628142163
+            },
+            "16": {
+              "median_percent": -4.82851533950015,
+              "median_abs_percent": 5.767814116744196
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 156403.84375,
+            "on_per_craft": 148931.15625,
+            "paired_delta_per_take": -7626.5625,
+            "paired_delta_per_craft": -7626.5625,
+            "median_percent": -4.82851533950015,
+            "order_medians_percent": {
+              "0": -4.182182325739625,
+              "1": -5.473536617815267
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 17984,
+            "on_per_craft": 14480,
+            "paired_delta_per_take": -3504,
+            "paired_delta_per_craft": -3504,
+            "median_percent": -19.483985765124558,
+            "order_medians_percent": {
+              "0": -19.483985765124558,
+              "1": -19.483985765124558
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 24079.3125,
+            "on_per_craft": 26192.90625,
+            "paired_delta_per_take": 2790.375,
+            "paired_delta_per_craft": 2790.375,
+            "median_percent": 11.959192828187525,
+            "order_medians_percent": {
+              "0": 17.41763374127259,
+              "1": 5.161200217982453
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 100225.46875,
+            "on_per_craft": 100539.9375,
+            "paired_delta_per_take": 1656.1875,
+            "paired_delta_per_craft": 1656.1875,
+            "median_percent": 1.6003508718471893,
+            "order_medians_percent": {
+              "0": -0.020504734874415842,
+              "1": 2.833349109337946
+            }
+          },
+          "drift": {
+            "0": -13.90562447905147,
+            "1": -14.40647870766767
+          },
+          "focused_share_percent": {
+            "0": 46.1248139892651,
+            "1": 43.49548257914964
+          },
+          "timer_floor_ns": 661,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 0,
+            "passing_arms": 30,
+            "median_raw_ticks": 2
+          }
+        },
+        "table4": {
+          "accepted": 14,
+          "orders": {
+            "0": 7,
+            "1": 7
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": -6.383696648157949,
+              "median_abs_percent": 9.463406324710476
+            },
+            "4": {
+              "median_percent": -6.209321110854376,
+              "median_abs_percent": 8.81470034519488
+            },
+            "16": {
+              "median_percent": -7.774310068829249,
+              "median_abs_percent": 7.774310068829249
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 38475.4296875,
+            "on_per_craft": 35467.1640625,
+            "paired_delta_per_take": -11790.71875,
+            "paired_delta_per_craft": -2947.6796875,
+            "median_percent": -7.774310068829249,
+            "order_medians_percent": {
+              "0": -7.219100839996773,
+              "1": -8.48825272602889
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 13782,
+            "on_per_craft": 10316,
+            "paired_delta_per_take": -13864,
+            "paired_delta_per_craft": -3466,
+            "median_percent": -25.148744739515305,
+            "order_medians_percent": {
+              "0": -25.148744739515305,
+              "1": -25.148744739515305
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 4271.1640625,
+            "on_per_craft": 4436.796875,
+            "paired_delta_per_take": 904.0625,
+            "paired_delta_per_craft": 226.015625,
+            "median_percent": 5.215067065014023,
+            "order_medians_percent": {
+              "0": 1.2745423067005657,
+              "1": 5.798275989095991
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 23752.1171875,
+            "on_per_craft": 24340.1484375,
+            "paired_delta_per_take": 1870.875,
+            "paired_delta_per_craft": 467.71875,
+            "median_percent": 1.9588992389046656,
+            "order_medians_percent": {
+              "0": 1.302686369447681,
+              "1": 4.2648302032450625
+            }
+          },
+          "drift": {
+            "0": -1.6519366551927206,
+            "1": 3.1225952359315468
+          },
+          "focused_share_percent": {
+            "0": 49.04700307693824,
+            "1": 45.71187788823256
+          },
+          "timer_floor_ns": 651,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 1,
+            "passing_arms": 30,
+            "median_raw_ticks": 1
+          }
+        },
+        "table16": {
+          "accepted": 14,
+          "orders": {
+            "0": 8,
+            "1": 6
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": -14.97396366290575,
+              "median_abs_percent": 18.8299975452072
+            },
+            "4": {
+              "median_percent": -16.590941404570753,
+              "median_abs_percent": 16.590941404570753
+            },
+            "16": {
+              "median_percent": -15.56967239450659,
+              "median_abs_percent": 15.56967239450659
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 13722.6953125,
+            "on_per_craft": 11667.4375,
+            "paired_delta_per_take": -37566.9375,
+            "paired_delta_per_craft": -2347.93359375,
+            "median_percent": -15.56967239450659,
+            "order_medians_percent": {
+              "0": -15.255980716093159,
+              "1": -16.61798488646535
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 12809.5,
+            "on_per_craft": 9321,
+            "paired_delta_per_take": -55816,
+            "paired_delta_per_craft": -3488.5,
+            "median_percent": -27.23369374292517,
+            "order_medians_percent": {
+              "0": -27.23369374292517,
+              "1": -27.23369374292517
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 1019.203125,
+            "on_per_craft": 1115.658203125,
+            "paired_delta_per_take": 1215.71875,
+            "paired_delta_per_craft": 75.982421875,
+            "median_percent": 8.002739609442422,
+            "order_medians_percent": {
+              "0": 9.182393353820517,
+              "1": 8.002739609442422
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 5999.662109375,
+            "on_per_craft": 5984.998046875,
+            "paired_delta_per_take": 230.9375,
+            "paired_delta_per_craft": 14.43359375,
+            "median_percent": 0.24036603472902263,
+            "order_medians_percent": {
+              "0": 0.3854267312071835,
+              "1": -0.6500282571071325
+            }
+          },
+          "drift": {
+            "0": 1.7782408688433948,
+            "1": 7.995935116977182
+          },
+          "focused_share_percent": {
+            "0": 50.587461435178895,
+            "1": 52.92053095172039
+          },
+          "timer_floor_ns": 651,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 0,
+            "passing_arms": 30,
+            "median_raw_ticks": 3
+          }
+        },
+        "table64": {
+          "accepted": 15,
+          "orders": {
+            "0": 7,
+            "1": 8
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": -24.569725329316373,
+              "median_abs_percent": 24.569725329316373
+            },
+            "4": {
+              "median_percent": -22.643882293959194,
+              "median_abs_percent": 22.643882293959194
+            },
+            "16": {
+              "median_percent": -24.47975994578371,
+              "median_abs_percent": 24.47975994578371
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 7709.7490234375,
+            "on_per_craft": 5844.208984375,
+            "paired_delta_per_take": -128081.9375,
+            "paired_delta_per_craft": -2001.2802734375,
+            "median_percent": -24.47975994578371,
+            "order_medians_percent": {
+              "0": -23.054728511244317,
+              "1": -25.883625208458746
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 12598.515625,
+            "on_per_craft": 9080.25,
+            "paired_delta_per_take": -225169,
+            "paired_delta_per_craft": -3518.265625,
+            "median_percent": -27.926032952790813,
+            "order_medians_percent": {
+              "0": -27.926032952790813,
+              "1": -27.926032952790813
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 274.2900390625,
+            "on_per_craft": 285.9462890625,
+            "paired_delta_per_take": 914.5,
+            "paired_delta_per_craft": 14.2890625,
+            "median_percent": 5.028057744315428,
+            "order_medians_percent": {
+              "0": 8.665107993765297,
+              "1": -3.651223957688499
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 1556.458984375,
+            "on_per_craft": 1540.9580078125,
+            "paired_delta_per_take": -2601.1875,
+            "paired_delta_per_craft": -40.6435546875,
+            "median_percent": -2.776158350220592,
+            "order_medians_percent": {
+              "0": -1.1299253552482402,
+              "1": -3.9083004752839106
+            }
+          },
+          "drift": {
+            "0": -2.7898754365010547,
+            "1": 5.24398300605764
+          },
+          "focused_share_percent": {
+            "0": 62.63792822472012,
+            "1": 64.1725228791568
+          },
+          "timer_floor_ns": 651,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 0,
+            "passing_arms": 31,
+            "median_raw_ticks": 8
+          }
+        },
+        "planks64": {
+          "accepted": 15,
+          "orders": {
+            "0": 8,
+            "1": 7
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": 1.9206221355528186,
+              "median_abs_percent": 10.85377671508474
+            },
+            "4": {
+              "median_percent": 1.7320903956306477,
+              "median_abs_percent": 2.58565941373341
+            },
+            "16": {
+              "median_percent": 1.469220144763339,
+              "median_abs_percent": 1.5745937379800568
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 11421.2744140625,
+            "on_per_craft": 11572.625,
+            "paired_delta_per_take": 10745.125,
+            "paired_delta_per_craft": 167.892578125,
+            "median_percent": 1.469220144763339,
+            "order_medians_percent": {
+              "0": 1.4557845292228033,
+              "1": 1.5745937379800568
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 8783.875,
+            "on_per_craft": 8911.875,
+            "paired_delta_per_take": 8192,
+            "paired_delta_per_craft": 128,
+            "median_percent": 1.4572156366068567,
+            "order_medians_percent": {
+              "0": 1.4572156366068567,
+              "1": 1.4572156366068567
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 120.44921875,
+            "on_per_craft": 126.2802734375,
+            "paired_delta_per_take": 348.6875,
+            "paired_delta_per_craft": 5.4482421875,
+            "median_percent": 4.4464103545013955,
+            "order_medians_percent": {
+              "0": 8.077970517172194,
+              "1": 3.9484352197178607
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 5452.7548828125,
+            "on_per_craft": 5470.486328125,
+            "paired_delta_per_take": 3218.875,
+            "paired_delta_per_craft": 50.294921875,
+            "median_percent": 0.9221142704085583,
+            "order_medians_percent": {
+              "0": 1.0828887980497082,
+              "1": 0.0016270480467373005
+            }
+          },
+          "drift": {
+            "0": 0.14736789673515105,
+            "1": 2.2304429330961772
+          },
+          "focused_share_percent": {
+            "0": 62.807177492650275,
+            "1": 62.50132503011851
+          },
+          "timer_floor_ns": 651,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 0,
+            "passing_arms": 31,
+            "median_raw_ticks": 3
+          }
+        }
+      }
+    },
+    {
+      "block": "1",
+      "summary": {
+        "planks64": {
+          "accepted": 14,
+          "orders": {
+            "0": 7,
+            "1": 7
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": 6.285120287770086,
+              "median_abs_percent": 11.572766131846018
+            },
+            "4": {
+              "median_percent": 2.3488740021374577,
+              "median_abs_percent": 2.894985155226232
+            },
+            "16": {
+              "median_percent": 1.8935185830206924,
+              "median_abs_percent": 4.624618058268282
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 5514.0712890625,
+            "on_per_craft": 5632.482421875,
+            "paired_delta_per_take": 6419.3125,
+            "paired_delta_per_craft": 100.3017578125,
+            "median_percent": 1.8935185830206924,
+            "order_medians_percent": {
+              "0": -0.516778272284435,
+              "1": 2.649678411962042
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 8701.375,
+            "on_per_craft": 8805.375,
+            "paired_delta_per_take": 6656,
+            "paired_delta_per_craft": 104,
+            "median_percent": 1.1952134001810055,
+            "order_medians_percent": {
+              "0": 1.1952134001810055,
+              "1": 1.1952134001810055
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 102.8759765625,
+            "on_per_craft": 106.9873046875,
+            "paired_delta_per_take": 122.6875,
+            "paired_delta_per_craft": 1.9169921875,
+            "median_percent": 1.7591301529732484,
+            "order_medians_percent": {
+              "0": 6.4765324870552865,
+              "1": -1.491698738657754
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 1794.1708984375,
+            "on_per_craft": 1808.041015625,
+            "paired_delta_per_take": 1583,
+            "paired_delta_per_craft": 24.734375,
+            "median_percent": 1.4053480407313246,
+            "order_medians_percent": {
+              "0": -0.4322233037491796,
+              "1": 2.0454524910396676
+            }
+          },
+          "drift": {
+            "0": -0.3196390158733853,
+            "1": -4.348203138582807
+          },
+          "focused_share_percent": {
+            "0": 58.67014206837172,
+            "1": 56.214665339760174
+          },
+          "timer_floor_ns": 521,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 0,
+            "passing_arms": 30,
+            "median_raw_ticks": 4
+          }
+        },
+        "table64": {
+          "accepted": 15,
+          "orders": {
+            "0": 7,
+            "1": 8
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": -21.786941024634764,
+              "median_abs_percent": 23.40038361284611
+            },
+            "4": {
+              "median_percent": -20.537107438950354,
+              "median_abs_percent": 20.537107438950354
+            },
+            "16": {
+              "median_percent": -22.64399138059938,
+              "median_abs_percent": 22.64399138059938
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 3703.0380859375,
+            "on_per_craft": 2864.5224609375,
+            "paired_delta_per_take": -53653.0625,
+            "paired_delta_per_craft": -838.3291015625,
+            "median_percent": -22.64399138059938,
+            "order_medians_percent": {
+              "0": -22.125360188592445,
+              "1": -22.76151196431873
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 12343.890625,
+            "on_per_craft": 8897.625,
+            "paired_delta_per_take": -220561,
+            "paired_delta_per_craft": -3446.265625,
+            "median_percent": -27.9187958618193,
+            "order_medians_percent": {
+              "0": -27.9187958618193,
+              "1": -27.9187958618193
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 158.7451171875,
+            "on_per_craft": 171.2041015625,
+            "paired_delta_per_take": 448.3125,
+            "paired_delta_per_craft": 7.0048828125,
+            "median_percent": 5.1844517042990645,
+            "order_medians_percent": {
+              "0": 18.370046004214412,
+              "1": 4.069392445080766
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 510.2373046875,
+            "on_per_craft": 509.583984375,
+            "paired_delta_per_take": 402.3125,
+            "paired_delta_per_craft": 6.2861328125,
+            "median_percent": 1.2675177170897278,
+            "order_medians_percent": {
+              "0": -4.930054344217982,
+              "1": 2.4433848060606445
+            }
+          },
+          "drift": {
+            "0": -3.483321824517893,
+            "1": -3.0460765468283135
+          },
+          "focused_share_percent": {
+            "0": 62.2608548967153,
+            "1": 70.42062415196743
+          },
+          "timer_floor_ns": 521,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 0,
+            "passing_arms": 31,
+            "median_raw_ticks": 4
+          }
+        },
+        "table16": {
+          "accepted": 7,
+          "orders": {
+            "0": 3,
+            "1": 4
+          },
+          "observable": false,
+          "sizes": {},
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 6,
+            "passing_arms": 23,
+            "median_raw_ticks": 1
+          }
+        },
+        "table4": {
+          "accepted": 6,
+          "orders": {
+            "0": 1,
+            "1": 5
+          },
+          "observable": false,
+          "sizes": {},
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 14,
+            "passing_arms": 18,
+            "median_raw_ticks": 1
+          }
+        },
+        "table1": {
+          "accepted": 1,
+          "orders": {
+            "0": 1,
+            "1": 0
+          },
+          "observable": false,
+          "sizes": {},
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 19,
+            "passing_arms": 11,
+            "median_raw_ticks": 0
+          }
+        },
+        "ordinary": {
+          "accepted": 10,
+          "orders": {
+            "0": 6,
+            "1": 4
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": 1.119036639654175,
+              "median_abs_percent": 3.241285455308851
+            },
+            "4": {
+              "median_percent": 0.5817250470798618,
+              "median_abs_percent": 1.6906110528710494
+            },
+            "16": {
+              "median_percent": -0.6536418635036068,
+              "median_abs_percent": 2.2251066935404573
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 3494.11328125,
+            "on_per_craft": 3457.96875,
+            "paired_delta_per_take": -184.375,
+            "paired_delta_per_craft": -23.046875,
+            "median_percent": -0.6536418635036068,
+            "order_medians_percent": {
+              "0": -0.8893956673328207,
+              "1": -0.6536418635036068
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 12399,
+            "on_per_craft": 12399,
+            "paired_delta_per_take": 0,
+            "paired_delta_per_craft": 0,
+            "median_percent": 0,
+            "order_medians_percent": {
+              "0": 0,
+              "1": 0
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 413.7578125,
+            "on_per_craft": 421.6875,
+            "paired_delta_per_take": -26.65625,
+            "paired_delta_per_craft": -3.33203125,
+            "median_percent": -0.7997021672122684,
+            "order_medians_percent": {
+              "0": -5.118509390656989,
+              "1": 3.4728970213718124
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 205.7109375,
+            "on_per_craft": 204.5703125,
+            "paired_delta_per_take": -24.34375,
+            "paired_delta_per_craft": -3.04296875,
+            "median_percent": -1.5151926274056704,
+            "order_medians_percent": {
+              "0": -0.45959722689219995,
+              "1": -2.269296815276234
+            }
+          },
+          "drift": {
+            "0": -0.2788749439012528,
+            "1": 1.327262555094122
+          },
+          "focused_share_percent": {
+            "0": 46.03331262370929,
+            "1": 48.59610339849079
+          },
+          "timer_floor_ns": 530,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 7,
+            "passing_arms": 25,
+            "median_raw_ticks": 1
+          }
+        }
+      }
+    },
+    {
+      "block": "2",
+      "summary": {
+        "table16": {
+          "accepted": 13,
+          "orders": {
+            "0": 7,
+            "1": 6
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": -2.278385996544796,
+              "median_abs_percent": 7.6499991940582435
+            },
+            "4": {
+              "median_percent": -4.185963796357806,
+              "median_abs_percent": 10.2727464158615
+            },
+            "16": {
+              "median_percent": -6.431967122070425,
+              "median_abs_percent": 8.947343679302378
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 10636.1875,
+            "on_per_craft": 9871.79296875,
+            "paired_delta_per_take": -10857.5625,
+            "paired_delta_per_craft": -678.59765625,
+            "median_percent": -6.431967122070425,
+            "order_medians_percent": {
+              "0": -10.88105388080205,
+              "1": -5.3225555231667885
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 12965.5,
+            "on_per_craft": 9449,
+            "paired_delta_per_take": -56264,
+            "paired_delta_per_craft": -3516.5,
+            "median_percent": -27.121977555821218,
+            "order_medians_percent": {
+              "0": -27.121977555821218,
+              "1": -27.121977555821218
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 1251.3203125,
+            "on_per_craft": 1355.77734375,
+            "paired_delta_per_take": 1418.1875,
+            "paired_delta_per_craft": 88.63671875,
+            "median_percent": 7.63945001077353,
+            "order_medians_percent": {
+              "0": 5.349037579057114,
+              "1": 19.626222746736524
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 2436.3984375,
+            "on_per_craft": 2501.22265625,
+            "paired_delta_per_take": 835.1875,
+            "paired_delta_per_craft": 52.19921875,
+            "median_percent": 2.1424746439897557,
+            "order_medians_percent": {
+              "0": -2.1063233905775913,
+              "1": 3.9058124446719966
+            }
+          },
+          "drift": {
+            "0": -13.563509270594276,
+            "1": -15.68696399749976
+          },
+          "focused_share_percent": {
+            "0": 40.32703761813557,
+            "1": 50.75255745496274
+          },
+          "timer_floor_ns": 541,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 0,
+            "passing_arms": 28,
+            "median_raw_ticks": 3
+          }
+        },
+        "table64": {
+          "accepted": 12,
+          "orders": {
+            "0": 6,
+            "1": 6
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": -8.153324784955885,
+              "median_abs_percent": 10.171123656671465
+            },
+            "4": {
+              "median_percent": -18.82046550344279,
+              "median_abs_percent": 18.82046550344279
+            },
+            "16": {
+              "median_percent": -22.94840633068589,
+              "median_abs_percent": 22.94840633068589
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 4241.98876953125,
+            "on_per_craft": 3329.45068359375,
+            "paired_delta_per_take": -64956.53125,
+            "paired_delta_per_craft": -1014.94580078125,
+            "median_percent": -22.94840633068589,
+            "order_medians_percent": {
+              "0": -23.688398509259496,
+              "1": -22.0683234591944
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 12502.515625,
+            "on_per_craft": 8960.25,
+            "paired_delta_per_take": -226705,
+            "paired_delta_per_craft": -3542.265625,
+            "median_percent": -28.332423099851155,
+            "order_medians_percent": {
+              "0": -28.332423099851155,
+              "1": -28.332423099851155
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 177.5625,
+            "on_per_craft": 184.8955078125,
+            "paired_delta_per_take": 281.0625,
+            "paired_delta_per_craft": 4.3916015625,
+            "median_percent": 2.568813510128787,
+            "order_medians_percent": {
+              "0": -0.37351354172908136,
+              "1": 7.043879540196219
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 513.17724609375,
+            "on_per_craft": 531.68701171875,
+            "paired_delta_per_take": 486.03125,
+            "paired_delta_per_craft": 7.59423828125,
+            "median_percent": 1.522363346579969,
+            "order_medians_percent": {
+              "0": 1.6282008286810479,
+              "1": 1.522363346579969
+            }
+          },
+          "drift": {
+            "0": -7.216919419602963,
+            "1": -4.614559596659862
+          },
+          "focused_share_percent": {
+            "0": 56.954169340857476,
+            "1": 59.56195861991863
+          },
+          "timer_floor_ns": 530,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 0,
+            "passing_arms": 28,
+            "median_raw_ticks": 5
+          }
+        },
+        "planks64": {
+          "accepted": 15,
+          "orders": {
+            "0": 7,
+            "1": 8
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": 18.762505082638768,
+              "median_abs_percent": 20.066412634006568
+            },
+            "4": {
+              "median_percent": 8.60857735136964,
+              "median_abs_percent": 8.60857735136964
+            },
+            "16": {
+              "median_percent": 0.4328441064239241,
+              "median_abs_percent": 2.946894947814993
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 5464.2392578125,
+            "on_per_craft": 5560.2763671875,
+            "paired_delta_per_take": 1544.8125,
+            "paired_delta_per_craft": 24.1376953125,
+            "median_percent": 0.4328441064239241,
+            "order_medians_percent": {
+              "0": -0.41820779622772086,
+              "1": 1.5946036674317932
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 8791.875,
+            "on_per_craft": 8895.875,
+            "paired_delta_per_take": 6656,
+            "paired_delta_per_craft": 104,
+            "median_percent": 1.1829103575744737,
+            "order_medians_percent": {
+              "0": 1.1829103575744737,
+              "1": 1.1829103575744737
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 87.9150390625,
+            "on_per_craft": 90.2822265625,
+            "paired_delta_per_take": -53.625,
+            "paired_delta_per_craft": -0.837890625,
+            "median_percent": -0.9152195246831973,
+            "order_medians_percent": {
+              "0": -7.721485813597429,
+              "1": 0.017197326068740804
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 1831.5107421875,
+            "on_per_craft": 1838.1806640625,
+            "paired_delta_per_take": 151.5625,
+            "paired_delta_per_craft": 2.3681640625,
+            "median_percent": 0.1295813001092272,
+            "order_medians_percent": {
+              "0": 0.36536848658583754,
+              "1": -0.6235523477350458
+            }
+          },
+          "drift": {
+            "0": -4.55520652796123,
+            "1": 1.5175117082291134
+          },
+          "focused_share_percent": {
+            "0": 63.04023427152787,
+            "1": 66.92469444364265
+          },
+          "timer_floor_ns": 530,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 0,
+            "passing_arms": 31,
+            "median_raw_ticks": 2
+          }
+        },
+        "ordinary": {
+          "accepted": 12,
+          "orders": {
+            "0": 6,
+            "1": 6
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": 0.9334715349697209,
+              "median_abs_percent": 12.381963192675027
+            },
+            "4": {
+              "median_percent": -0.9491100269133468,
+              "median_abs_percent": 6.019079836862429
+            },
+            "16": {
+              "median_percent": -3.178867656385076,
+              "median_abs_percent": 3.178867656385076
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 4153.5078125,
+            "on_per_craft": 3974.19921875,
+            "paired_delta_per_take": -1025.96875,
+            "paired_delta_per_craft": -128.24609375,
+            "median_percent": -3.178867656385076,
+            "order_medians_percent": {
+              "0": -3.178867656385076,
+              "1": -3.581193228685698
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 12463,
+            "on_per_craft": 12463,
+            "paired_delta_per_take": 0,
+            "paired_delta_per_craft": 0,
+            "median_percent": 0,
+            "order_medians_percent": {
+              "0": 0,
+              "1": 0
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 623.9921875,
+            "on_per_craft": 572.91796875,
+            "paired_delta_per_take": -545.46875,
+            "paired_delta_per_craft": -68.18359375,
+            "median_percent": -10.411730611588027,
+            "order_medians_percent": {
+              "0": -11.793982727912354,
+              "1": -9.367153745830093
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 226.47265625,
+            "on_per_craft": 214.70703125,
+            "paired_delta_per_take": -73.34375,
+            "paired_delta_per_craft": -9.16796875,
+            "median_percent": -4.0502048324052184,
+            "order_medians_percent": {
+              "0": -1.432563455762642,
+              "1": -9.446556223752346
+            }
+          },
+          "drift": {
+            "0": 1.592326312918102,
+            "1": 4.5380831450339
+          },
+          "focused_share_percent": {
+            "0": 40.15768845551288,
+            "1": 39.75741178799058
+          },
+          "timer_floor_ns": 531,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 2,
+            "passing_arms": 28,
+            "median_raw_ticks": 1
+          }
+        },
+        "table1": {
+          "accepted": 2,
+          "orders": {
+            "0": 0,
+            "1": 2
+          },
+          "observable": false,
+          "sizes": {},
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 19,
+            "passing_arms": 12,
+            "median_raw_ticks": 0
+          }
+        },
+        "table4": {
+          "accepted": 6,
+          "orders": {
+            "0": 4,
+            "1": 2
+          },
+          "observable": false,
+          "sizes": {},
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 15,
+            "passing_arms": 15,
+            "median_raw_ticks": 1
+          }
+        }
+      }
+    },
+    {
+      "block": "3",
+      "summary": {
+        "table4": {
+          "accepted": 13,
+          "orders": {
+            "0": 7,
+            "1": 6
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": -4.073727490673306,
+              "median_abs_percent": 5.726898619105469
+            },
+            "4": {
+              "median_percent": -11.23784583061581,
+              "median_abs_percent": 11.23784583061581
+            },
+            "16": {
+              "median_percent": -12.518753468300092,
+              "median_abs_percent": 12.518753468300092
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 54783.84375,
+            "on_per_craft": 47219.53125,
+            "paired_delta_per_take": -26456.3125,
+            "paired_delta_per_craft": -6614.078125,
+            "median_percent": -12.518753468300092,
+            "order_medians_percent": {
+              "0": -11.68835798878385,
+              "1": -13.312913844060198
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 14728,
+            "on_per_craft": 11086,
+            "paired_delta_per_take": -14568,
+            "paired_delta_per_craft": -3642,
+            "median_percent": -24.728408473655616,
+            "order_medians_percent": {
+              "0": -24.728408473655616,
+              "1": -24.728408473655616
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 9105.140625,
+            "on_per_craft": 9874.6875,
+            "paired_delta_per_take": 2106.6875,
+            "paired_delta_per_craft": 526.671875,
+            "median_percent": 5.282400877605387,
+            "order_medians_percent": {
+              "0": 12.764113317708969,
+              "1": -0.5305036215127124
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 21154.453125,
+            "on_per_craft": 20929.84375,
+            "paired_delta_per_take": 1915.25,
+            "paired_delta_per_craft": 478.8125,
+            "median_percent": 2.45007739443015,
+            "order_medians_percent": {
+              "0": 2.898944553745153,
+              "1": 1.112319453684929
+            }
+          },
+          "drift": {
+            "0": -7.502313661828275,
+            "1": -8.029412637946166
+          },
+          "focused_share_percent": {
+            "0": 42.4404910871125,
+            "1": 43.023125477719454
+          },
+          "timer_floor_ns": 671,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 0,
+            "passing_arms": 29,
+            "median_raw_ticks": 2
+          }
+        },
+        "table1": {
+          "accepted": 14,
+          "orders": {
+            "0": 7,
+            "1": 7
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": -1.00897622385826,
+              "median_abs_percent": 3.4122394541439007
+            },
+            "4": {
+              "median_percent": -5.936652614385546,
+              "median_abs_percent": 10.890261893412928
+            },
+            "16": {
+              "median_percent": -5.811960436809288,
+              "median_abs_percent": 6.237799936669291
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 152342.53125,
+            "on_per_craft": 140866.625,
+            "paired_delta_per_take": -8661.09375,
+            "paired_delta_per_craft": -8661.09375,
+            "median_percent": -5.811960436809288,
+            "order_medians_percent": {
+              "0": -5.540443968212061,
+              "1": -6.210937545676398
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 18480,
+            "on_per_craft": 15016,
+            "paired_delta_per_take": -3464,
+            "paired_delta_per_craft": -3464,
+            "median_percent": -18.744588744588743,
+            "order_medians_percent": {
+              "0": -18.744588744588743,
+              "1": -18.744588744588743
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 24214.90625,
+            "on_per_craft": 25395.1875,
+            "paired_delta_per_take": 2356.71875,
+            "paired_delta_per_craft": 2356.71875,
+            "median_percent": 10.358978150393039,
+            "order_medians_percent": {
+              "0": 7.041073808532938,
+              "1": 15.06882964786216
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 77601.09375,
+            "on_per_craft": 77730.125,
+            "paired_delta_per_take": 427.28125,
+            "paired_delta_per_craft": 427.28125,
+            "median_percent": 0.5463444470760137,
+            "order_medians_percent": {
+              "0": -0.7741088760350401,
+              "1": 2.324725993727106
+            }
+          },
+          "drift": {
+            "0": -1.4470917258965987,
+            "1": -8.292257141263526
+          },
+          "focused_share_percent": {
+            "0": 35.31259169053176,
+            "1": 42.533705294696276
+          },
+          "timer_floor_ns": 662,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 0,
+            "passing_arms": 30,
+            "median_raw_ticks": 2
+          }
+        },
+        "ordinary": {
+          "accepted": 13,
+          "orders": {
+            "0": 7,
+            "1": 6
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": 5.416497027929323,
+              "median_abs_percent": 8.804446787100485
+            },
+            "4": {
+              "median_percent": -0.39744254363227594,
+              "median_abs_percent": 7.024786876979561
+            },
+            "16": {
+              "median_percent": 3.4086401214902917,
+              "median_abs_percent": 4.887594534550432
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 6594.4375,
+            "on_per_craft": 7019.4375,
+            "paired_delta_per_take": 1750.75,
+            "paired_delta_per_craft": 218.84375,
+            "median_percent": 3.4086401214902917,
+            "order_medians_percent": {
+              "0": 4.887594534550432,
+              "1": 1.6002632665199523
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 12692,
+            "on_per_craft": 12692,
+            "paired_delta_per_take": 0,
+            "paired_delta_per_craft": 0,
+            "median_percent": 0,
+            "order_medians_percent": {
+              "0": 0,
+              "1": 0
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 929.6015625,
+            "on_per_craft": 916.5390625,
+            "paired_delta_per_take": -238.5,
+            "paired_delta_per_craft": -29.8125,
+            "median_percent": -3.4218691152997693,
+            "order_medians_percent": {
+              "0": -3.2070154588589084,
+              "1": -11.864644207147817
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 297.046875,
+            "on_per_craft": 305.6328125,
+            "paired_delta_per_take": 33.875,
+            "paired_delta_per_craft": 4.234375,
+            "median_percent": 1.4159199561116997,
+            "order_medians_percent": {
+              "0": 0.7137171663571307,
+              "1": 4.761042330334853
+            }
+          },
+          "drift": {
+            "0": -13.636677574264622,
+            "1": -14.93421689319362
+          },
+          "focused_share_percent": {
+            "0": 40.99673857347195,
+            "1": 45.12152693718575
+          },
+          "timer_floor_ns": 641,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 1,
+            "passing_arms": 28,
+            "median_raw_ticks": 1
+          }
+        },
+        "planks64": {
+          "accepted": 13,
+          "orders": {
+            "0": 7,
+            "1": 6
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": 2.022493250668145,
+              "median_abs_percent": 6.331442099937323
+            },
+            "4": {
+              "median_percent": 2.7259524590599993,
+              "median_abs_percent": 2.7259524590599993
+            },
+            "16": {
+              "median_percent": 2.5294221632740532,
+              "median_abs_percent": 2.5294221632740532
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 9940.2119140625,
+            "on_per_craft": 10444.2333984375,
+            "paired_delta_per_take": 16839.5,
+            "paired_delta_per_craft": 263.1171875,
+            "median_percent": 2.5294221632740532,
+            "order_medians_percent": {
+              "0": 3.6547604776477893,
+              "1": 1.670416920711837
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 8987.375,
+            "on_per_craft": 9091.375,
+            "paired_delta_per_take": 6656,
+            "paired_delta_per_craft": 104,
+            "median_percent": 1.1571788202895839,
+            "order_medians_percent": {
+              "0": 1.1571788202895839,
+              "1": 1.1571788202895839
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 151.796875,
+            "on_per_craft": 156.3671875,
+            "paired_delta_per_take": 500,
+            "paired_delta_per_craft": 7.8125,
+            "median_percent": 5.7463833699665345,
+            "order_medians_percent": {
+              "0": 1.0380925469933633,
+              "1": 9.088146429692967
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 3627.271484375,
+            "on_per_craft": 3729.8857421875,
+            "paired_delta_per_take": 474.625,
+            "paired_delta_per_craft": 7.416015625,
+            "median_percent": 0.19629200930746382,
+            "order_medians_percent": {
+              "0": 3.197670564914512,
+              "1": -0.1794428028633055
+            }
+          },
+          "drift": {
+            "0": -0.9660477303443105,
+            "1": -3.084517760354255
+          },
+          "focused_share_percent": {
+            "0": 62.54895223172993,
+            "1": 62.581614365204956
+          },
+          "timer_floor_ns": 641,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 0,
+            "passing_arms": 28,
+            "median_raw_ticks": 3
+          }
+        },
+        "table64": {
+          "accepted": 12,
+          "orders": {
+            "0": 6,
+            "1": 6
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": -15.380238154694926,
+              "median_abs_percent": 15.380238154694926
+            },
+            "4": {
+              "median_percent": -18.741469157134837,
+              "median_abs_percent": 18.741469157134837
+            },
+            "16": {
+              "median_percent": -22.69702349772012,
+              "median_abs_percent": 22.69702349772012
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 7183.42236328125,
+            "on_per_craft": 5622.7412109375,
+            "paired_delta_per_take": -104023.78125,
+            "paired_delta_per_craft": -1625.37158203125,
+            "median_percent": -22.69702349772012,
+            "order_medians_percent": {
+              "0": -20.734550964094815,
+              "1": -24.42014923142208
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 12721.390625,
+            "on_per_craft": 9179.125,
+            "paired_delta_per_take": -226705,
+            "paired_delta_per_craft": -3542.265625,
+            "median_percent": -27.844956022643952,
+            "order_medians_percent": {
+              "0": -27.844956022643952,
+              "1": -27.844956022643952
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 283.0498046875,
+            "on_per_craft": 329.62939453125,
+            "paired_delta_per_take": 2578.84375,
+            "paired_delta_per_craft": 40.29443359375,
+            "median_percent": 14.294425689007728,
+            "order_medians_percent": {
+              "0": 26.57481771907556,
+              "1": 10.703175970491241
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 1209.34375,
+            "on_per_craft": 1215.40869140625,
+            "paired_delta_per_take": 2186.78125,
+            "paired_delta_per_craft": 34.16845703125,
+            "median_percent": 2.9052792540011807,
+            "order_medians_percent": {
+              "0": 11.144340716710522,
+              "1": -2.3822390801547746
+            }
+          },
+          "drift": {
+            "0": 3.4918380292593643,
+            "1": -2.29477547173208
+          },
+          "focused_share_percent": {
+            "0": 55.19969061244644,
+            "1": 61.36600763903091
+          },
+          "timer_floor_ns": 641,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 0,
+            "passing_arms": 28,
+            "median_raw_ticks": 8.5
+          }
+        },
+        "table16": {
+          "accepted": 16,
+          "orders": {
+            "0": 8,
+            "1": 8
+          },
+          "observable": true,
+          "sizes": {
+            "1": {
+              "median_percent": -6.441282690489498,
+              "median_abs_percent": 9.78055989451313
+            },
+            "4": {
+              "median_percent": -11.127862020241603,
+              "median_abs_percent": 11.127862020241603
+            },
+            "16": {
+              "median_percent": -15.095899249169488,
+              "median_abs_percent": 15.095899249169488
+            }
+          },
+          "cpu_ns": {
+            "off_per_craft": 13221.869140625,
+            "on_per_craft": 11085.71875,
+            "paired_delta_per_take": -31698.09375,
+            "paired_delta_per_craft": -1981.130859375,
+            "median_percent": -15.095899249169488,
+            "order_medians_percent": {
+              "0": -14.82628079879309,
+              "1": -15.855726498093041
+            }
+          },
+          "allocated_bytes": {
+            "off_per_craft": 12941,
+            "on_per_craft": 9428.5,
+            "paired_delta_per_take": -56200,
+            "paired_delta_per_craft": -3512.5,
+            "median_percent": -27.142415578394253,
+            "order_medians_percent": {
+              "0": -27.142415578394253,
+              "1": -27.142415578394253
+            }
+          },
+          "setup_cpu_ns": {
+            "off_per_craft": 1093.3125,
+            "on_per_craft": 1246.76953125,
+            "paired_delta_per_take": 1919.875,
+            "paired_delta_per_craft": 119.9921875,
+            "median_percent": 10.339924571079484,
+            "order_medians_percent": {
+              "0": 13.433279072673322,
+              "1": 5.930923346218764
+            }
+          },
+          "reset_cpu_ns": {
+            "off_per_craft": 4738.521484375,
+            "on_per_craft": 4832.966796875,
+            "paired_delta_per_take": 2203.125,
+            "paired_delta_per_craft": 137.6953125,
+            "median_percent": 2.907666878879256,
+            "order_medians_percent": {
+              "0": 3.4516089859471966,
+              "1": -0.8353591535046945
+            }
+          },
+          "drift": {
+            "0": -4.954216533697697,
+            "1": -5.746179078173919
+          },
+          "focused_share_percent": {
+            "0": 50.49251334283507,
+            "1": 52.907292505058955
+          },
+          "timer_floor_ns": 641,
+          "environment": {
+            "violations": 0,
+            "raw_unobservable": 0,
+            "passing_arms": 32,
+            "median_raw_ticks": 2.5
+          }
+        }
+      }
+    },
+    {
+      "protocol": "r007s-stock-intensity-v1",
+      "diagnostic_only": true,
+      "valid": true,
+      "isolated": true,
+      "reference_observable": true,
+      "preflight": false,
+      "errors": {},
+      "cells": {
+        "ordinary": {
+          "observable": true,
+          "accepted": [
+            14,
+            10,
+            12,
+            13
+          ],
+          "block_cpu_percent": [
+            -0.3879933238322142,
+            -0.6536418635036068,
+            -3.178867656385076,
+            3.4086401214902917
+          ],
+          "median_cpu_percent": -0.5208175936679105,
+          "order_medians_percent": {
+            "0": -0.6386944955825175,
+            "1": -0.1831369775606162
+          },
+          "block_cpu_delta_ns_per_take": [
+            -458.59375,
+            -184.375,
+            -1025.96875,
+            1750.75
+          ],
+          "median_cpu_delta_ns_per_take": -321.484375,
+          "median_alloc_delta_bytes_per_craft": 0,
+          "repeatable_benefit_screen": false,
+          "repeatable_cost_screen": false
+        },
+        "table1": {
+          "observable": false,
+          "accepted": [
+            14,
+            1,
+            2,
+            14
+          ]
+        },
+        "table4": {
+          "observable": false,
+          "accepted": [
+            14,
+            6,
+            6,
+            13
+          ]
+        },
+        "table16": {
+          "observable": false,
+          "accepted": [
+            14,
+            7,
+            13,
+            16
+          ]
+        },
+        "table64": {
+          "observable": true,
+          "accepted": [
+            15,
+            15,
+            12,
+            12
+          ],
+          "block_cpu_percent": [
+            -24.47975994578371,
+            -22.64399138059938,
+            -22.94840633068589,
+            -22.69702349772012
+          ],
+          "median_cpu_percent": -22.822714914203004,
+          "order_medians_percent": {
+            "0": -22.59004434991838,
+            "1": -23.590830597870404
+          },
+          "block_cpu_delta_ns_per_take": [
+            -128081.9375,
+            -53653.0625,
+            -64956.53125,
+            -104023.78125
+          ],
+          "median_cpu_delta_ns_per_take": -84490.15625,
+          "median_alloc_delta_bytes_per_craft": -3530.265625,
+          "repeatable_benefit_screen": true,
+          "repeatable_cost_screen": false
+        },
+        "planks64": {
+          "observable": true,
+          "accepted": [
+            15,
+            14,
+            15,
+            13
+          ],
+          "block_cpu_percent": [
+            1.469220144763339,
+            1.8935185830206924,
+            0.4328441064239241,
+            2.5294221632740532
+          ],
+          "median_cpu_percent": 1.6813693638920157,
+          "order_medians_percent": {
+            "0": 0.5187883664975412,
+            "1": 1.632510294071815
+          },
+          "block_cpu_delta_ns_per_take": [
+            10745.125,
+            6419.3125,
+            1544.8125,
+            16839.5
+          ],
+          "median_cpu_delta_ns_per_take": 8582.21875,
+          "median_alloc_delta_bytes_per_craft": 104,
+          "repeatable_benefit_screen": false,
+          "repeatable_cost_screen": false
+        }
+      },
+      "automatic_promotion": false
+    }
+  ]
+}

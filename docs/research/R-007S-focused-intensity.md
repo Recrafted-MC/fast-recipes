@@ -1,6 +1,6 @@
 # R-007S: Focused stock intensity screen
 
-Status: frozen exploratory screen, awaiting live validation. No release
+Status: first stock screen completed; targeted short-density follow-up frozen. No release
 gate or default change. R-007M closed for stock inventory measurement
 after four observable A/A JVMs (107/128 accepted), 16-segment median
 absolute A/A differences 2.68% ordinary and 3.29% sustained.
@@ -90,3 +90,78 @@ No further A/A or treatment campaign automatically, no promotion,
 and no production source change. Review results, then decide whether
 to close stock batching research, pursue a specific missing regime,
 or advance R-008.
+
+
+## First screen outcome and source review
+
+Run 48715947954 (6b57ba5) passed all four JVMs, functional checks,
+archive verification and CI. Exact summaries and artifact digests:
+[evidence/r007s-stock-intensity-v1.json](evidence/r007s-stock-intensity-v1.json).
+280/384 accepted measured pairs; 19/24 observable cells, no observed
+affinity violations. table64 passes the repeatable-benefit criterion:
+median -22.82% focused CPU, -84.49 us per take, -3530 B allocation per
+craft; all four blocks -22.64 to -24.48% CPU. Ordinary -0.52%, zero
+allocation delta, no directional cost signal. planks64 +1.68% CPU,
++8.58 us per take, +104 B per craft; all four CPU medians positive
+but below the predefined repeatable-cost threshold. table1/4/16
+observable in 2/2/3 of four blocks; negative CPU medians in every
+observable block, descriptive partial medians -5.32/-10.15/-15.10%.
+Do not infer an exact break-even threshold.
+
+Raw archives for blocks 1 and 2 downloaded and SHA-256 verified.
+Measured 16-segment arm wall median (ms) respectively:
+table1 3.325/3.923, table4 4.881/5.488, table16 11.857/27.528.
+Helper null sibling observations per 32 arms: table1 19/19,
+table4 14/15, table16 6/0. Outer quality failures 0/0, 0/0, 0/1.
+Busy above 15% when observable: table1 2/1, table4 0/2,
+table16 3/3. This supports coarse host-counter accounting as the
+principal short-cell limitation, not proof that all rejected
+observations are contention-free.
+
+Source audit: CraftingMenuBatchMixin redirects quickMoveStack's
+Slot.onTake invocation to CraftingUpdateBatch.take(menu,slot,player,
+stack). That hook receives no CraftingInput, recipe holder or occupied
+count. CraftingLookup.findCombined obtains ingredientCount from an
+already-created CraftingInput, but that is a different callback,
+not a count supplied to the scope-entry hook. No maintained current
+grid-occupancy field was found in the project's batching path.
+A live scan of the 2x2/3x3 grid (early exit on second occupied slot)
+or added accessor/state tracking would be new work on every eligible
+take, including multi-slot workloads. A cached input/count from
+a previous lookup would require a correctness proof of freshness
+across grid changes, reloads and mod callbacks. One occupied slot
+does not prove only one preview callback for remainder/custom paths.
+The existing nested-scope flush/restoration must not be bypassed.
+Given +0.134 us/craft median observed CPU cost and +104 B allocation
+for one stock plank recipe, not a formal regression, defer adding
+a single-slot predicate. No production change or new variant.
+
+## Targeted short-density follow-up (frozen)
+
+Protocol r007s-short-density-v1; only table1, table4, table16.
+Keep four independent JVMs maximum, stock off/on hash16, unchanged
+Java result-taking timer and four segments per RCON command.
+Same 32 warmup pairs of 16 segments per arm (512 segments/arm/cell)
+and 16 measured pairs per cell with alternating first arm.
+For measured windows use 64 commands (256 segments) for table1 and
+table4, 32 commands (128 segments) for table16. Chosen from observed
+short wall durations: roughly 16x/16x/8x exposure, not a guaranteed
+minimum wall duration. No idle padding or adaptive length. Aggregate
+all focused segment clocks in each arm; normalize CPU and allocation
+per take/craft by actual segment count; first 1/4/16 segment estimates
+are nested diagnostics only. Preserve same fences, helper threshold,
+raw counters, affinity, cgroup, runqueue and minimum four accepted
+pairs per order. Archive exact per-phase command count schedule,
+validate it offline. Four blocks use reversed workload order pairs;
+no historical pooling or A/A noise claim for new short cells.
+
+First JVM must pass structural, functional, isolation and all three
+observability gates before three further JVMs launch. No gate on
+effect direction/size. Same directional +/-5% descriptive screen as
+v1. Stop after fixed budget, even if unobservable or inconclusive.
+No automatic retry or promotion. Budget: 4 JVMs, 384 warmup pairs
+(12288 segments), 192 measured pairs (81920 segments), 24 one-segment
+preflights. Increased actual crafting work, not more JVM launches.
+New short-cell precision remains exploratory; a reproducible
+negative effect is not a formal release qualification. No new
+packet-only/remainder/Lithium campaign or single-slot variant.
