@@ -1,0 +1,141 @@
+name: R-007S short-density single JVM
+on:
+  workflow_call:
+    inputs:
+      block:
+        type: number
+        required: true
+    secrets:
+      MC_TOOLING_TOKEN:
+        required: true
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: fast-recipes
+    env:
+      BLOCK: ${{ inputs.block }}
+      MC_TOOLING_SHA: b8f6dac58bfc32b828037e302e8ff5a96e09bcdb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: fast-recipes
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Recrafted-MC/mc-tooling
+          token: ${{ secrets.MC_TOOLING_TOKEN }}
+          ref: b8f6dac58bfc32b828037e302e8ff5a96e09bcdb
+          path: mc-tooling
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: actions/download-artifact@v4
+        with:
+          name: focused-short-build
+          path: fast-recipes/prepared
+      - name: Verify shared build
+        run: |
+          cd prepared
+          sha256sum -c SHA256SUMS
+      - name: Unpack identical shared server installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results/hosted run/smoke-install run/fixtures
+          tar -xzf prepared/server-install.tar.gz -C run/smoke-install
+          cp prepared/fabric-api.jar run/fixtures/fabric-api.jar
+          printf 'serverJar=%s\n' "$PWD/run/smoke-install/minecraft-server.jar" > run/smoke-install/fabric-server-launcher.properties
+          test -s run/smoke-install/reports/reports/packets.json
+          test -s run/smoke-install/reports/reports/registries.json
+          sha256sum prepared/server-install.tar.gz run/smoke-install/minecraft-server.jar \
+            run/smoke-install/fabric-server-launch.jar run/smoke-install/reports/reports/packets.json \
+            run/smoke-install/reports/reports/registries.json > results/hosted/install-sha256.txt
+      - name: Qualify exposed CPU topology
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results/hosted
+          {
+            uname -a
+            lscpu || echo "lscpu unavailable"
+            grep Cpus_allowed_list /proc/self/status || echo "CPU affinity listing unavailable"
+            for path in /proc/pressure/cpu /proc/self/cgroup /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu.stat /proc/sys/kernel/sched_schedstats; do
+              echo "=== $path ==="
+              cat "$path" || echo "Unavailable: $path"
+            done
+            java -version
+            python3 --version
+            git -C ../mc-tooling rev-parse HEAD
+          } 2>&1 | tee results/hosted/host.txt
+          PYTHONPATH=../mc-tooling/mc-lab python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from mc_lab.host import cpu_thread_siblings, cpu_pressure_some_avg10
+          allowed = os.sched_getaffinity(0)
+          choices = [(cpu, cpu_thread_siblings(cpu)) for cpu in sorted(allowed)]
+          if cpu_pressure_some_avg10() is None:
+              raise SystemExit("CPU pressure is not observable")
+          print(f"Allowed CPUs: {sorted(allowed)}; exposed topology: {choices}", flush=True)
+          eligible = [(cpu, siblings) for cpu, siblings in choices if len(siblings) == 2 and len(allowed - set(siblings)) >= 2]
+          if not eligible:
+              raise SystemExit("No supported exposed CPU topology")
+          cpu, siblings = max(eligible, key=lambda x: (len(x[1]), x[0]))
+          print(f"Selected CPU {cpu}, exposed siblings {siblings}", flush=True)
+          with Path("results/hosted/host.txt").open("a") as out:
+              print(f"Exposed topology: {choices}; selected {cpu}, siblings={siblings}", file=out)
+          with open(os.environ["GITHUB_ENV"], "a") as out:
+              print(f"BENCHMARK_CPU={cpu}", file=out)
+          PY
+      - name: Run isolated short-density screen
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MC_LAB_CPUS=$(PYTHONPATH=../mc-tooling/mc-lab python3 - "$BENCHMARK_CPU" <<'PY'
+          import sys, os
+          from mc_lab.host import cpu_thread_siblings
+          print(",".join(f"{cpu}-{cpu}" for cpu in sorted(os.sched_getaffinity(0) - set(cpu_thread_siblings(int(sys.argv[1]))))))
+          PY
+          )
+          python3 scripts/check-hosted-cgroup.py results/hosted/cgroup-before.json
+          taskset -pc "$MC_LAB_CPUS" "$BASHPID"
+          python3 - <<'PY'
+          import os
+          expected = set()
+          for part in os.environ["MC_LAB_CPUS"].split(","):
+              bounds = [int(x) for x in part.split("-")]
+              expected.update(range(bounds[0], bounds[-1] + 1))
+          actual = os.sched_getaffinity(0)
+          if actual != expected:
+              raise SystemExit(f"Inherited worker affinity mismatch: {sorted(actual)} != {sorted(expected)}")
+          print(f"Inherited worker affinity verified: {sorted(actual)}", flush=True)
+          PY
+          python3 benchmarks/focused_short.py --install run/smoke-install \
+            --packets run/smoke-install/reports/reports/packets.json --mod prepared/fast-recipes.jar \
+            --probe prepared/lookup-probe.jar --api run/fixtures/fabric-api.jar \
+            --block "$BLOCK" --cpu "$BENCHMARK_CPU" --output results/focused --accept-eula 2>&1 | tee results/hosted/calibration.log
+          python3 scripts/check-hosted-cgroup.py results/hosted/cgroup-after.json --compare results/hosted/cgroup-before.json
+          cp results/hosted/cgroup-*.json results/focused/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: focused-short-${{ inputs.block }}
+          path: fast-recipes/results/focused/
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: focused-short-diagnostics-${{ inputs.block }}
+          path: |
+            fast-recipes/results/hosted/**
+            fast-recipes/run/smoke-install/sessions/*/console.log
+          retention-days: 30

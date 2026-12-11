@@ -1,0 +1,139 @@
+name: R-007S short crafting density screen
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/focused-short.yml'
+permissions:
+  contents: read
+concurrency:
+  group: focused-short
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew build lookupProbeJar
+      - name: Verify feasibility driver stays out of production
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          jar tf "build/libs/fast-recipes-$version.jar" > "$RUNNER_TEMP/production-entries.txt"
+          if grep -q 'FocusedCrafting' "$RUNNER_TEMP/production-entries.txt"; then exit 1; fi
+          jar tf "build/benchmark-libs/fast-recipes-$version-lookup-probe.jar" > "$RUNNER_TEMP/probe-entries.txt"
+          grep -q 'dev/fastrecipes/probe/FocusedCrafting.class' "$RUNNER_TEMP/probe-entries.txt"
+          python3 -m py_compile benchmarks/focused_crafting.py scripts/check-focused-crafting.py benchmarks/focused_calibration.py scripts/check-focused-calibration.py
+          python3 scripts/test-focused-calibration.py
+          python3 -m py_compile benchmarks/focused_environment.py scripts/check-focused-environment.py benchmarks/focused_calibration_v2.py scripts/check-focused-calibration-v2.py
+          python3 scripts/test-focused-environment.py
+          python3 scripts/test-focused-calibration-v2.py
+          python3 -m py_compile benchmarks/focused_intensity.py benchmarks/focused_intensity_spec.py scripts/check-focused-intensity.py
+          python3 scripts/test-focused-intensity.py
+          python3 -m py_compile benchmarks/focused_short.py benchmarks/focused_short_spec.py scripts/check-focused-short.py
+          python3 scripts/test-focused-short.py
+      - run: |
+          python3 scripts/test-batching-confirmatory.py
+          python3 scripts/test-paired-harness.py
+          python3 scripts/test-crafting-workloads.py
+          python3 scripts/test-inventory-client.py
+      - name: Prepare one shared official Minecraft and Fabric server
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p run/smoke-install/mods prepared
+          install_dir="$PWD/run/smoke-install"
+          server_jar="$install_dir/minecraft-server.jar"
+          cached_jar="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.3/minecraft-server.jar"
+          cp "$cached_jar" "$server_jar"
+          echo "d052f14d7a173734fba553711e5b570162e2f2a313267ee31a21b975a679be64  $server_jar" | sha256sum -c -
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/fabric-installer.jar" https://maven.fabricmc.net/net/fabricmc/fabric-installer/1.1.0/fabric-installer-1.1.0.jar
+          echo "c20c407d5ca4b119aae97847eb2fbb1d34c92969b647fbbb1de2fd36ca00738e  $RUNNER_TEMP/fabric-installer.jar" | sha256sum -c -
+          java -jar "$RUNNER_TEMP/fabric-installer.jar" server -dir "$install_dir" -mcversion 26.3 -loader 0.20.1
+          test -s "$install_dir/fabric-server-launch.jar"
+          printf 'serverJar=%s\n' "$server_jar" > "$install_dir/fabric-server-launcher.properties"
+          java -DbundlerMainClass=net.minecraft.data.Main -jar "$server_jar" --reports --output "$install_dir/reports"
+          test -s "$install_dir/reports/reports/packets.json"
+          test -s "$install_dir/reports/reports/registries.json"
+          tar -czf prepared/server-install.tar.gz -C "$install_dir" .
+          curl --fail --location --retry 3 --output prepared/fabric-api.jar 'https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.165.0+26.3/fabric-api-0.165.0+26.3.jar'
+          echo "18442e2ad466d6ef41c37dbb4cb68495e6ca6658b1f1ee9be76143d155ef2c88  prepared/fabric-api.jar" | sha256sum -c -
+      - name: Archive identical build for all independent JVMs
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          mkdir -p prepared
+          cp "build/libs/fast-recipes-$version.jar" prepared/fast-recipes.jar
+          cp "build/benchmark-libs/fast-recipes-$version-lookup-probe.jar" prepared/lookup-probe.jar
+          cd prepared
+          sha256sum fast-recipes.jar lookup-probe.jar server-install.tar.gz fabric-api.jar > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: focused-short-build
+          path: prepared/
+          overwrite: true
+          retention-days: 30
+  preflight:
+    needs: prepare
+    uses: ./.github/workflows/focused-short-jvm.yml
+    with:
+      block: 0
+    secrets: inherit
+  verify-preflight:
+    needs: preflight
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: focused-short-0
+          path: evidence/focused-short-0
+      - run: python3 scripts/check-focused-short.py evidence preflight.json --preflight
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: focused-short-preflight
+          path: preflight.json
+          retention-days: 30
+  measure:
+    needs: verify-preflight
+    strategy:
+      fail-fast: false
+      matrix:
+        block: [1, 2, 3]
+    uses: ./.github/workflows/focused-short-jvm.yml
+    with:
+      block: ${{ matrix.block }}
+    secrets: inherit
+  summarize:
+    needs: [preflight, verify-preflight, measure]
+    if: ${{ always() && needs.verify-preflight.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: focused-short-[0-3]
+          path: evidence
+      - run: python3 scripts/check-focused-short.py evidence calibration.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: focused-short-summary
+          path: calibration.json
+          retention-days: 30
