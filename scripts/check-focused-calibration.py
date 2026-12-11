@@ -41,6 +41,10 @@ def check_arm(sample,workload,arm):
     segments=[s for cmd in sample["commands"] for s in check_command(cmd,workload,arm,4)]
     require(sample["lookups"]==sum(s[k] for s in segments for k in ("lookups","setup_lookups","reset_lookups")),"Lookup conservation")
     require(sample["result_packets"]>=16*(256 if workload=="sustained" else 8) and sample["full_packets"]>=0,"Missing packet observations")
+    check_host(sample)
+    return segments
+
+def check_host(sample):
     x=sample["outer"]
     require(x["clock"]=="linux_schedstat_ns" and x["cgroup_throttled"]==0 and x["max_wait_fraction"]==.25,"Invalid outer host boundary")
     require(all(isinstance(x[k],(int,float)) and isfinite(x[k]) and x[k]>0 for k in ("cpu_ns","wall_ns")),"Invalid outer counters")
@@ -49,7 +53,6 @@ def check_arm(sample,workload,arm):
     require(sample["quality_pass"]==expected,"Wrong quality flag")
     if expected:
         require(x["runqueue_wait_fraction"]<=.25 and x["throttling_observed"] is True,"Host quality violation")
-    return segments
 
 def effect(a,b): return 100*(b/a-1)
 
