@@ -13,9 +13,9 @@ vanilla semantics and practical performance.
 | [R-005 Experiments](R-005-experiments.md) | Separate runtime experiment and counterbalanced timing pilot |
 | [R-006 Decision](R-006-decision.md) | Hash16 qualified and published in alpha.3 |
 | [R-007 Batching qualification](R-007-batching.md) | Standalone stock CPU 6/6 qualified; packet-only 3/6; Lithium screen recovered, heavy mixed qualified, remainder A/A unresolved; no promotion |
-| [R-007M Measurement design](R-007M-measurement-design.md) | Direct real-menu driver implemented; two-JVM feasibility passed; bounded A/A calibration design next |
-| R-008 Cooking | Pending methodology milestone; audit existing furnace evidence and select a density-based pilot |
-| R-009 Smithing and stonecutting | Pending methodology milestone; audit existing station preview measurements and target unresolved costs |
+| [R-007M Measurement design](R-007M-measurement-design.md) | Closed: focused real-menu driver and four-JVM exploratory calibration passed; 16-segment window selected |
+| R-008 Cooking | Pending R-007 decision; audit existing furnace evidence and select a density-based pilot |
+| R-009 Smithing and stonecutting | Pending R-007 decision; audit existing station preview measurements and target unresolved costs |
 
 New investigations follow the [experimental design policy](../experimental-design.md).
 R-007M is a methodology milestone, not a new release prerequisite for already

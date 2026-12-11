@@ -1,0 +1,895 @@
+{
+  "run": 48620200684,
+  "head": "6252ff42e8ad508378d1d923d731b5c28c466275",
+  "summary_job": 149418548967,
+  "source": "Exact summary job JSON rows, not independent reprocessing of raw archives",
+  "artifacts": [
+    {
+      "name": "focused-aa-v2-3",
+      "id": 16442455354,
+      "digest": "sha256:56969e43c979de2d6529c5574294e89578733b0e41e71cb7b2e68573f0047511"
+    },
+    {
+      "name": "focused-aa-v2-0",
+      "id": 16441066816,
+      "digest": "sha256:885ab8ade9481e85262a29e79a0143f86a761bd2efabfaaaa289aa4132022f1d"
+    },
+    {
+      "name": "focused-aa-v2-2",
+      "id": 16440542585,
+      "digest": "sha256:c6f6334b027c9718f3639580083180f34b0a2e5c91e5e49f7ebfbf7cf3e0e2fb"
+    },
+    {
+      "name": "focused-calibration-v2-summary",
+      "id": 16440183333,
+      "digest": "sha256:0a9e0726db284b146ba1387d2c062393896fa26c2953aefee63af6e83dbf946e"
+    },
+    {
+      "name": "focused-aa-v2-1",
+      "id": 16439629199,
+      "digest": "sha256:f1cd3097613571f4cf87f332abe1380edf1d2ab049ea9b40cd546f766b915264"
+    }
+  ],
+  "rows": [
+    {
+      "block": "0",
+      "isolated": true,
+      "observable": true,
+      "results": {
+        "ordinary": {
+          "qualified": {
+            "accepted": 14,
+            "order_counts": {
+              "0": 6,
+              "1": 8
+            },
+            "observable": true,
+            "sizes": {
+              "1": {
+                "median_percent": -1.364659182484046,
+                "median_abs_percent": 15.115089877364069,
+                "order_medians_percent": {
+                  "0": -17.184133077583052,
+                  "1": 9.135207495084508
+                }
+              },
+              "4": {
+                "median_percent": -0.5217517490230972,
+                "median_abs_percent": 6.132061583468595,
+                "order_medians_percent": {
+                  "0": -4.97803903090564,
+                  "1": 6.292400255154118
+                }
+              },
+              "16": {
+                "median_percent": -0.3598546649422385,
+                "median_abs_percent": 1.5610810094129068,
+                "order_medians_percent": {
+                  "0": -2.0399727898236075,
+                  "1": 0.6581554977219017
+                }
+              }
+            },
+            "cpu_ns_per_craft": 5562.3828125,
+            "allocated_bytes_per_craft": 12879,
+            "setup_ns_per_segment": 5760.96875,
+            "reset_ns_per_segment": 1632.75,
+            "focused_share_percent": 45.642035315609206,
+            "timer_floor_ns": 491,
+            "timer_floor_share_percent": 1.103394032177644,
+            "drift": {
+              "0": {
+                "warmup_to_early_percent": -4.338132154026764,
+                "early_to_late_percent": -5.290555935762442
+              },
+              "1": {
+                "warmup_to_early_percent": -1.5132895370844834,
+                "early_to_late_percent": -1.5600876976545774
+              }
+            }
+          },
+          "measured_arm_windows": 32,
+          "passing_arm_windows": 30,
+          "outer_passing_arm_windows": 32,
+          "median_helper_sibling_busy_percent": 0,
+          "median_raw_sibling_busy_percent": 0,
+          "raw_unobservable": 1,
+          "median_raw_sibling_ticks": 1,
+          "affinity_violation_windows": 0,
+          "drift_all_diagnostic": {
+            "warmup_first8": {
+              "median_cpu_ns": 3495560.5,
+              "accepted_pairs": 7
+            },
+            "warmup_next8": {
+              "median_cpu_ns": 1266355.5,
+              "accepted_pairs": 6
+            },
+            "warmup_third8": {
+              "median_cpu_ns": 1042752.5,
+              "accepted_pairs": 8
+            },
+            "warmup_last8": {
+              "median_cpu_ns": 838981.5,
+              "accepted_pairs": 7
+            },
+            "measured_first8": {
+              "median_cpu_ns": 712211,
+              "accepted_pairs": 7
+            },
+            "measured_last8": {
+              "median_cpu_ns": 693683,
+              "accepted_pairs": 7
+            }
+          }
+        },
+        "sustained": {
+          "qualified": {
+            "accepted": 15,
+            "order_counts": {
+              "0": 8,
+              "1": 7
+            },
+            "observable": true,
+            "sizes": {
+              "1": {
+                "median_percent": -5.014055929433814,
+                "median_abs_percent": 6.972478315421959,
+                "order_medians_percent": {
+                  "0": -4.621252945711396,
+                  "1": -5.6241358528024925
+                }
+              },
+              "4": {
+                "median_percent": 0.006558993384930822,
+                "median_abs_percent": 3.2759217304440424,
+                "order_medians_percent": {
+                  "0": 0.9162942035833344,
+                  "1": -3.5616896480757387
+                }
+              },
+              "16": {
+                "median_percent": -0.9361644916500045,
+                "median_abs_percent": 1.5086192544777721,
+                "order_medians_percent": {
+                  "0": 0.3578331175132454,
+                  "1": -1.5086192544777721
+                }
+              }
+            },
+            "cpu_ns_per_craft": 3522.50927734375,
+            "allocated_bytes_per_craft": 12367.890625,
+            "setup_ns_per_segment": 8059.46875,
+            "reset_ns_per_segment": 37472.71875,
+            "focused_share_percent": 64.88503793721974,
+            "timer_floor_ns": 481,
+            "timer_floor_share_percent": 0.2133599774552581,
+            "drift": {
+              "0": {
+                "warmup_to_early_percent": -0.8985933195313156,
+                "early_to_late_percent": -0.9136557888694163
+              },
+              "1": {
+                "warmup_to_early_percent": -2.6182318060404386,
+                "early_to_late_percent": -0.6387218692850083
+              }
+            }
+          },
+          "measured_arm_windows": 32,
+          "passing_arm_windows": 31,
+          "outer_passing_arm_windows": 32,
+          "median_helper_sibling_busy_percent": 0,
+          "median_raw_sibling_busy_percent": 0,
+          "raw_unobservable": 0,
+          "median_raw_sibling_ticks": 6,
+          "affinity_violation_windows": 0,
+          "drift_all_diagnostic": {
+            "warmup_first8": {
+              "median_cpu_ns": 8392671.5,
+              "accepted_pairs": 8
+            },
+            "warmup_next8": {
+              "median_cpu_ns": 4563597,
+              "accepted_pairs": 7
+            },
+            "warmup_third8": {
+              "median_cpu_ns": 3754337,
+              "accepted_pairs": 7
+            },
+            "warmup_last8": {
+              "median_cpu_ns": 3743354.5,
+              "accepted_pairs": 7
+            },
+            "measured_first8": {
+              "median_cpu_ns": 3623496,
+              "accepted_pairs": 8
+            },
+            "measured_last8": {
+              "median_cpu_ns": 3590332.5,
+              "accepted_pairs": 7
+            }
+          }
+        }
+      }
+    },
+    {
+      "block": "1",
+      "isolated": true,
+      "observable": true,
+      "results": {
+        "ordinary": {
+          "qualified": {
+            "accepted": 14,
+            "order_counts": {
+              "0": 7,
+              "1": 7
+            },
+            "observable": true,
+            "sizes": {
+              "1": {
+                "median_percent": 1.5343725676157938,
+                "median_abs_percent": 6.012695231880944,
+                "order_medians_percent": {
+                  "0": -6.618202416918429,
+                  "1": 2.0578208268206
+                }
+              },
+              "4": {
+                "median_percent": 0.3386128240499886,
+                "median_abs_percent": 3.529135849938503,
+                "order_medians_percent": {
+                  "0": 0.24816957146855945,
+                  "1": 2.604087620782103
+                }
+              },
+              "16": {
+                "median_percent": 1.6497984016692335,
+                "median_abs_percent": 2.2663537280049217,
+                "order_medians_percent": {
+                  "0": 1.7173559936767946,
+                  "1": 1.5822408096616725
+                }
+              }
+            },
+            "cpu_ns_per_craft": 7130.60546875,
+            "allocated_bytes_per_craft": 14362,
+            "setup_ns_per_segment": 7494.1875,
+            "reset_ns_per_segment": 2621.46875,
+            "focused_share_percent": 43.05549326601651,
+            "timer_floor_ns": 892,
+            "timer_floor_share_percent": 1.5636820812573442,
+            "drift": {
+              "0": {
+                "warmup_to_early_percent": -3.157127793369252,
+                "early_to_late_percent": -1.6657135464118844
+              },
+              "1": {
+                "warmup_to_early_percent": -0.8509130825803402,
+                "early_to_late_percent": -1.8605427866285495
+              }
+            }
+          },
+          "measured_arm_windows": 32,
+          "passing_arm_windows": 30,
+          "outer_passing_arm_windows": 32,
+          "median_helper_sibling_busy_percent": 0,
+          "median_raw_sibling_busy_percent": 0,
+          "raw_unobservable": 1,
+          "median_raw_sibling_ticks": 1.5,
+          "affinity_violation_windows": 0,
+          "drift_all_diagnostic": {
+            "warmup_first8": {
+              "median_cpu_ns": 1571929.5,
+              "accepted_pairs": 7
+            },
+            "warmup_next8": {
+              "median_cpu_ns": 971000.5,
+              "accepted_pairs": 4
+            },
+            "warmup_third8": {
+              "median_cpu_ns": 952241,
+              "accepted_pairs": 8
+            },
+            "warmup_last8": {
+              "median_cpu_ns": 942503.5,
+              "accepted_pairs": 6
+            },
+            "measured_first8": {
+              "median_cpu_ns": 920995,
+              "accepted_pairs": 7
+            },
+            "measured_last8": {
+              "median_cpu_ns": 904790.5,
+              "accepted_pairs": 7
+            }
+          }
+        },
+        "sustained": {
+          "qualified": {
+            "accepted": 13,
+            "order_counts": {
+              "0": 6,
+              "1": 7
+            },
+            "observable": true,
+            "sizes": {
+              "1": {
+                "median_percent": 0.3027557928864333,
+                "median_abs_percent": 1.9509319831093164,
+                "order_medians_percent": {
+                  "0": -1.8693395101114896,
+                  "1": 1.1816836170725376
+                }
+              },
+              "4": {
+                "median_percent": -1.4676699126715986,
+                "median_abs_percent": 5.85716793966593,
+                "order_medians_percent": {
+                  "0": -1.2237446018609377,
+                  "1": -1.8437012883817938
+                }
+              },
+              "16": {
+                "median_percent": -1.5414178277592172,
+                "median_abs_percent": 4.1125208365558885,
+                "order_medians_percent": {
+                  "0": -0.1736272059078281,
+                  "1": -1.875754845765587
+                }
+              }
+            },
+            "cpu_ns_per_craft": 8433.0693359375,
+            "allocated_bytes_per_craft": 14128.015625,
+            "setup_ns_per_segment": 22430.875,
+            "reset_ns_per_segment": 103616.96875,
+            "focused_share_percent": 51.941978262127094,
+            "timer_floor_ns": 891,
+            "timer_floor_share_percent": 0.16508668961930587,
+            "drift": {
+              "0": {
+                "warmup_to_early_percent": -0.15365361389418908,
+                "early_to_late_percent": 5.388379285453682
+              },
+              "1": {
+                "warmup_to_early_percent": 0.5385295970611104,
+                "early_to_late_percent": 4.493426983521598
+              }
+            }
+          },
+          "measured_arm_windows": 32,
+          "passing_arm_windows": 29,
+          "outer_passing_arm_windows": 32,
+          "median_helper_sibling_busy_percent": 0,
+          "median_raw_sibling_busy_percent": 0,
+          "raw_unobservable": 0,
+          "median_raw_sibling_ticks": 16,
+          "affinity_violation_windows": 0,
+          "drift_all_diagnostic": {
+            "warmup_first8": {
+              "median_cpu_ns": 22558389,
+              "accepted_pairs": 5
+            },
+            "warmup_next8": {
+              "median_cpu_ns": 10881343.5,
+              "accepted_pairs": 5
+            },
+            "warmup_third8": {
+              "median_cpu_ns": 9643963.5,
+              "accepted_pairs": 7
+            },
+            "warmup_last8": {
+              "median_cpu_ns": 9223058,
+              "accepted_pairs": 7
+            },
+            "measured_first8": {
+              "median_cpu_ns": 8433743.5,
+              "accepted_pairs": 8
+            },
+            "measured_last8": {
+              "median_cpu_ns": 8794221.5,
+              "accepted_pairs": 5
+            }
+          }
+        }
+      }
+    },
+    {
+      "block": "2",
+      "isolated": true,
+      "observable": true,
+      "results": {
+        "ordinary": {
+          "qualified": {
+            "accepted": 9,
+            "order_counts": {
+              "0": 4,
+              "1": 5
+            },
+            "observable": true,
+            "sizes": {
+              "1": {
+                "median_percent": -0.9331985379889551,
+                "median_abs_percent": 8.772011989509176,
+                "order_medians_percent": {
+                  "0": 6.015283219817419,
+                  "1": -3.361753958587088
+                }
+              },
+              "4": {
+                "median_percent": -0.6901697444506638,
+                "median_abs_percent": 3.5430744952049564,
+                "order_medians_percent": {
+                  "0": 1.4172979872378755,
+                  "1": -1.7196637841682016
+                }
+              },
+              "16": {
+                "median_percent": 3.9781032299567975,
+                "median_abs_percent": 5.140288859283304,
+                "order_medians_percent": {
+                  "0": 5.96769337148233,
+                  "1": 3.9781032299567975
+                }
+              }
+            },
+            "cpu_ns_per_craft": 3711.390625,
+            "allocated_bytes_per_craft": 14311,
+            "setup_ns_per_segment": 3604.96875,
+            "reset_ns_per_segment": 1661.28125,
+            "focused_share_percent": 43.041926319465375,
+            "timer_floor_ns": 511,
+            "timer_floor_share_percent": 1.7210530082642541,
+            "drift": {
+              "0": {
+                "warmup_to_early_percent": -0.4836176367793654,
+                "early_to_late_percent": 1.3677763320745218
+              },
+              "1": {
+                "warmup_to_early_percent": 4.02230111568862,
+                "early_to_late_percent": 2.1198479087452426
+              }
+            }
+          },
+          "measured_arm_windows": 32,
+          "passing_arm_windows": 24,
+          "outer_passing_arm_windows": 32,
+          "median_helper_sibling_busy_percent": 0,
+          "median_raw_sibling_busy_percent": 0,
+          "raw_unobservable": 7,
+          "median_raw_sibling_ticks": 1,
+          "affinity_violation_windows": 0,
+          "drift_all_diagnostic": {
+            "warmup_first8": {
+              "median_cpu_ns": 977254.5,
+              "accepted_pairs": 5
+            },
+            "warmup_next8": {
+              "median_cpu_ns": 542319,
+              "accepted_pairs": 4
+            },
+            "warmup_third8": {
+              "median_cpu_ns": 517809,
+              "accepted_pairs": 3
+            },
+            "warmup_last8": {
+              "median_cpu_ns": 476505.5,
+              "accepted_pairs": 4
+            },
+            "measured_first8": {
+              "median_cpu_ns": 470903.5,
+              "accepted_pairs": 5
+            },
+            "measured_last8": {
+              "median_cpu_ns": 475775,
+              "accepted_pairs": 4
+            }
+          }
+        },
+        "sustained": {
+          "qualified": {
+            "accepted": 13,
+            "order_counts": {
+              "0": 6,
+              "1": 7
+            },
+            "observable": true,
+            "sizes": {
+              "1": {
+                "median_percent": -5.533338656517128,
+                "median_abs_percent": 9.554001050382743,
+                "order_medians_percent": {
+                  "0": -4.132260343966859,
+                  "1": -11.100598291286524
+                }
+              },
+              "4": {
+                "median_percent": -3.637395654209419,
+                "median_abs_percent": 7.892546097217923,
+                "order_medians_percent": {
+                  "0": -3.2581949742781835,
+                  "1": -6.767801039380739
+                }
+              },
+              "16": {
+                "median_percent": -0.4917931841350809,
+                "median_abs_percent": 4.646396044761669,
+                "order_medians_percent": {
+                  "0": -2.6444576519572713,
+                  "1": 0.9912230444432568
+                }
+              }
+            },
+            "cpu_ns_per_craft": 5066.70947265625,
+            "allocated_bytes_per_craft": 14198.515625,
+            "setup_ns_per_segment": 13500.4375,
+            "reset_ns_per_segment": 42584.21875,
+            "focused_share_percent": 53.768157156236605,
+            "timer_floor_ns": 531,
+            "timer_floor_share_percent": 0.16375272836889773,
+            "drift": {
+              "0": {
+                "warmup_to_early_percent": -4.968069825799615,
+                "early_to_late_percent": 4.546213370370622
+              },
+              "1": {
+                "warmup_to_early_percent": -2.3376089668778244,
+                "early_to_late_percent": 1.2390463080850012
+              }
+            }
+          },
+          "measured_arm_windows": 32,
+          "passing_arm_windows": 29,
+          "outer_passing_arm_windows": 32,
+          "median_helper_sibling_busy_percent": 0,
+          "median_raw_sibling_busy_percent": 0,
+          "raw_unobservable": 0,
+          "median_raw_sibling_ticks": 8,
+          "affinity_violation_windows": 0,
+          "drift_all_diagnostic": {
+            "warmup_first8": {
+              "median_cpu_ns": 12655776,
+              "accepted_pairs": 7
+            },
+            "warmup_next8": {
+              "median_cpu_ns": 9504885.5,
+              "accepted_pairs": 7
+            },
+            "warmup_third8": {
+              "median_cpu_ns": 8328940,
+              "accepted_pairs": 7
+            },
+            "warmup_last8": {
+              "median_cpu_ns": 5372277.5,
+              "accepted_pairs": 6
+            },
+            "measured_first8": {
+              "median_cpu_ns": 5112350,
+              "accepted_pairs": 7
+            },
+            "measured_last8": {
+              "median_cpu_ns": 5197442.5,
+              "accepted_pairs": 6
+            }
+          }
+        }
+      }
+    },
+    {
+      "block": "3",
+      "isolated": true,
+      "observable": true,
+      "results": {
+        "ordinary": {
+          "qualified": {
+            "accepted": 14,
+            "order_counts": {
+              "0": 7,
+              "1": 7
+            },
+            "observable": true,
+            "sizes": {
+              "1": {
+                "median_percent": 2.397517036216301,
+                "median_abs_percent": 4.217250004686635,
+                "order_medians_percent": {
+                  "0": 2.7589984082701413,
+                  "1": 2.036035664162461
+                }
+              },
+              "4": {
+                "median_percent": -0.24260890557568637,
+                "median_abs_percent": 3.248721768920071,
+                "order_medians_percent": {
+                  "0": 0.3594927225380795,
+                  "1": -1.8922229604834362
+                }
+              },
+              "16": {
+                "median_percent": 0.3727037258551613,
+                "median_abs_percent": 3.1002971883342334,
+                "order_medians_percent": {
+                  "0": 1.6057812160941376,
+                  "1": -1.7944989283179114
+                }
+              }
+            },
+            "cpu_ns_per_craft": 9752.8359375,
+            "allocated_bytes_per_craft": 13035,
+            "setup_ns_per_segment": 9750.46875,
+            "reset_ns_per_segment": 2196.625,
+            "focused_share_percent": 50.50213234357521,
+            "timer_floor_ns": 701,
+            "timer_floor_share_percent": 0.8984566187879647,
+            "drift": {
+              "0": {
+                "warmup_to_early_percent": -20.2820074424218,
+                "early_to_late_percent": -12.608922272374345
+              },
+              "1": {
+                "warmup_to_early_percent": -20.70081179153377,
+                "early_to_late_percent": -12.664186383344745
+              }
+            }
+          },
+          "measured_arm_windows": 32,
+          "passing_arm_windows": 30,
+          "outer_passing_arm_windows": 32,
+          "median_helper_sibling_busy_percent": 0,
+          "median_raw_sibling_busy_percent": 0,
+          "raw_unobservable": 0,
+          "median_raw_sibling_ticks": 2,
+          "affinity_violation_windows": 0,
+          "drift_all_diagnostic": {
+            "warmup_first8": {
+              "median_cpu_ns": 4452957.5,
+              "accepted_pairs": 7
+            },
+            "warmup_next8": {
+              "median_cpu_ns": 2939069,
+              "accepted_pairs": 8
+            },
+            "warmup_third8": {
+              "median_cpu_ns": 2057261.5,
+              "accepted_pairs": 8
+            },
+            "warmup_last8": {
+              "median_cpu_ns": 1782738.5,
+              "accepted_pairs": 8
+            },
+            "measured_first8": {
+              "median_cpu_ns": 1378402,
+              "accepted_pairs": 7
+            },
+            "measured_last8": {
+              "median_cpu_ns": 1225179.5,
+              "accepted_pairs": 7
+            }
+          }
+        },
+        "sustained": {
+          "qualified": {
+            "accepted": 15,
+            "order_counts": {
+              "0": 8,
+              "1": 7
+            },
+            "observable": true,
+            "sizes": {
+              "1": {
+                "median_percent": -0.15531802444102016,
+                "median_abs_percent": 6.810818677314245,
+                "order_medians_percent": {
+                  "0": -1.7773361098875784,
+                  "1": 3.0309891958336
+                }
+              },
+              "4": {
+                "median_percent": 0.8157097624967635,
+                "median_abs_percent": 5.065222934933988,
+                "order_medians_percent": {
+                  "0": 0.45055094720617417,
+                  "1": 1.4749873752492482
+                }
+              },
+              "16": {
+                "median_percent": -1.7453771537960239,
+                "median_abs_percent": 2.4604960304670964,
+                "order_medians_percent": {
+                  "0": -2.1350428056884363,
+                  "1": -1.079855362734139
+                }
+              }
+            },
+            "cpu_ns_per_craft": 5959.59912109375,
+            "allocated_bytes_per_craft": 12591.890625,
+            "setup_ns_per_segment": 15984.6875,
+            "reset_ns_per_segment": 79253.875,
+            "focused_share_percent": 53.42221030733159,
+            "timer_floor_ns": 681,
+            "timer_floor_share_percent": 0.17854598579186234,
+            "drift": {
+              "0": {
+                "warmup_to_early_percent": 2.4820782102283223,
+                "early_to_late_percent": -2.1629755129738304
+              },
+              "1": {
+                "warmup_to_early_percent": 0.5084276236919205,
+                "early_to_late_percent": -1.0224854712218678
+              }
+            }
+          },
+          "measured_arm_windows": 32,
+          "passing_arm_windows": 31,
+          "outer_passing_arm_windows": 32,
+          "median_helper_sibling_busy_percent": 0,
+          "median_raw_sibling_busy_percent": 0,
+          "raw_unobservable": 0,
+          "median_raw_sibling_ticks": 13,
+          "affinity_violation_windows": 0,
+          "drift_all_diagnostic": {
+            "warmup_first8": {
+              "median_cpu_ns": 12925424.5,
+              "accepted_pairs": 6
+            },
+            "warmup_next8": {
+              "median_cpu_ns": 6811438.5,
+              "accepted_pairs": 6
+            },
+            "warmup_third8": {
+              "median_cpu_ns": 6416996,
+              "accepted_pairs": 8
+            },
+            "warmup_last8": {
+              "median_cpu_ns": 6085490,
+              "accepted_pairs": 8
+            },
+            "measured_first8": {
+              "median_cpu_ns": 6138202,
+              "accepted_pairs": 8
+            },
+            "measured_last8": {
+              "median_cpu_ns": 6046030,
+              "accepted_pairs": 7
+            }
+          }
+        }
+      }
+    },
+    {
+      "protocol": "r007m-focused-aa-v2",
+      "diagnostic_only": true,
+      "preflight": false,
+      "valid": true,
+      "isolated": true,
+      "observable": true,
+      "errors": {},
+      "cells": {
+        "ordinary": {
+          "1": {
+            "block_medians_percent": [
+              -1.364659182484046,
+              1.5343725676157938,
+              -0.9331985379889551,
+              2.397517036216301
+            ],
+            "block_median_abs_percent": [
+              15.115089877364069,
+              6.012695231880944,
+              8.772011989509176,
+              4.217250004686635
+            ],
+            "median_abs_pair_percent": 7.39235361069506,
+            "order_medians_percent": {
+              "0": -1.9296020043241437,
+              "1": 2.0469282454915305
+            },
+            "resolution_screen": false
+          },
+          "4": {
+            "block_medians_percent": [
+              -0.5217517490230972,
+              0.3386128240499886,
+              -0.6901697444506638,
+              -0.24260890557568637
+            ],
+            "block_median_abs_percent": [
+              6.132061583468595,
+              3.529135849938503,
+              3.5430744952049564,
+              3.248721768920071
+            ],
+            "median_abs_pair_percent": 3.5361051725717294,
+            "order_medians_percent": {
+              "0": 0.3038311470033195,
+              "1": 0.4422119183069506
+            },
+            "resolution_screen": true
+          },
+          "16": {
+            "block_medians_percent": [
+              -0.3598546649422385,
+              1.6497984016692335,
+              3.9781032299567975,
+              0.3727037258551613
+            ],
+            "block_median_abs_percent": [
+              1.5610810094129068,
+              2.2663537280049217,
+              5.140288859283304,
+              3.1002971883342334
+            ],
+            "median_abs_pair_percent": 2.683325458169578,
+            "order_medians_percent": {
+              "0": 1.661568604885466,
+              "1": 1.120198153691787
+            },
+            "resolution_screen": true
+          }
+        },
+        "sustained": {
+          "1": {
+            "block_medians_percent": [
+              -5.014055929433814,
+              0.3027557928864333,
+              -5.533338656517128,
+              -0.15531802444102016
+            ],
+            "block_median_abs_percent": [
+              6.972478315421959,
+              1.9509319831093164,
+              9.554001050382743,
+              6.810818677314245
+            ],
+            "median_abs_pair_percent": 6.891648496368102,
+            "order_medians_percent": {
+              "0": -3.000799927039174,
+              "1": -2.2212261178649775
+            },
+            "resolution_screen": false
+          },
+          "4": {
+            "block_medians_percent": [
+              0.006558993384930822,
+              -1.4676699126715986,
+              -3.637395654209419,
+              0.8157097624967635
+            ],
+            "block_median_abs_percent": [
+              3.2759217304440424,
+              5.85716793966593,
+              7.892546097217923,
+              5.065222934933988
+            ],
+            "median_abs_pair_percent": 5.46119543729996,
+            "order_medians_percent": {
+              "0": -0.38659682732738176,
+              "1": -2.7026954682287663
+            },
+            "resolution_screen": false
+          },
+          "16": {
+            "block_medians_percent": [
+              -0.9361644916500045,
+              -1.5414178277592172,
+              -0.4917931841350809,
+              -1.7453771537960239
+            ],
+            "block_median_abs_percent": [
+              1.5086192544777721,
+              4.1125208365558885,
+              4.646396044761669,
+              2.4604960304670964
+            ],
+            "median_abs_pair_percent": 3.2865084335114925,
+            "order_medians_percent": {
+              "0": -1.1543350057981323,
+              "1": -1.2942373086059555
+            },
+            "resolution_screen": true
+          }
+        }
+      },
+      "automatic_treatment": false
+    }
+  ]
+}

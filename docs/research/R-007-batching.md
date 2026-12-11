@@ -840,3 +840,13 @@ intended; decision artifact 16356295013 (SHA256
 This is a precision limitation, not demonstrated remainder regression.
 No automatic repeat, threshold relaxation, or release/default change.
 Proceed with R-007M measurement feasibility.
+
+
+### Focused stock intensity screen
+
+R-007M closed after run 48620200684: 107/128 accepted A/A pairs,
+all four JVMs observable for both classes, 16-segment resolution
+2.68% ordinary/3.29% sustained. See [measurement report](R-007M-measurement-design.md)
+and [stock intensity screen](R-007S-focused-intensity.md) for next
+decision. Do not reopen packet-only or remainder qualification
+without a distinct question and validated fixture. No release change.

@@ -1,7 +1,6 @@
 # R-007M: Focused performance measurement design
 
-Status: initial two-JVM feasibility passed for the specified stock
-inventory cases; no calibrated performance result yet. This milestone precedes new
+Status: focused driver feasibility and exploratory independent-JVM calibration passed; methodology milestone closed for stock inventory screening. This milestone precedes new
 R-007 performance campaigns and informs R-008 and R-009. Follow the
 [experimental design policy](../experimental-design.md).
 
@@ -439,3 +438,29 @@ or release claims. Budget 4 JVMs, 256 warmup pairs, 128 measured pairs,
 8192 warmup and 4096 measured segments plus 16 single-segment checks.
 No A/B or automatic promotion. Existing protocols keep their defaults
 and evidence unchanged.
+
+
+## Final calibration review and exit
+
+Run 48620200684 (6252ff4), all four JVMs and archive gate passed;
+107/128 accepted pairs (ordinary 51/64, sustained 56/64), all eight
+class/JVM order gates met, no observed affinity violations, median
+sibling busy zero in all cells. Exact verification rows and artifact
+provenance: [evidence/r007m-focused-calibration-v2.json](evidence/r007m-focused-calibration-v2.json).
+These are preserved job summaries, not a fresh raw-archive reanalysis.
+
+Median of block median absolute A/A differences for 1/4/16 segments:
+ordinary 7.39/3.54/2.68%, sustained 6.89/5.46/3.29%. Both order
+medians within +/-5% for 16 segments; ordinary 4 passes too. Choose
+16 for both classes as consistent and inexpensive. Ordinary block 2
+has 5.14% absolute median and an order median +5.97%; ordinary block 3
+has -12.6% common-mode measured half drift. Nine raw ordinary sibling
+observations unobservable; helper remains authoritative. Absolute CPU
+per craft varies markedly by host; preserve paired contrasts and
+absolute block estimates. This is descriptive resolution, not a
+guarantee of detecting a 5% effect or a release qualification.
+No further calibration campaign merely to eliminate residual noise.
+R-007M exit met for the calibrated stock inventory boundary; new
+workload/registry extensions require their own path checks. Recipe-book,
+full network dispatch and remainder semantics remain outside this
+boundary. Return to R-007 intensity screening with no default change.
