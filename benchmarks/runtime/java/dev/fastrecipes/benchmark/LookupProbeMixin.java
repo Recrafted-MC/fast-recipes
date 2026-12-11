@@ -211,6 +211,24 @@ abstract class LookupProbeMixin {
                                     source.sendSuccess(() -> Component.literal(result), false);
                                     return 1;
                                 }))));
+        getDispatcher().register(Commands.literal("fastrecipes_focus_intensity")
+                .requires(source -> source.getEntity() == null && Boolean.getBoolean("fastrecipes.focusedIntensity"))
+                .then(Commands.argument("crafts", IntegerArgumentType.integer(1, 64))
+                        .then(Commands.argument("slots", IntegerArgumentType.integer(1, 4))
+                                .then(Commands.argument("quick", BoolArgumentType.bool())
+                                        .then(Commands.argument("segments", IntegerArgumentType.integer(1, 4))
+                                                .then(Commands.argument("enabled", BoolArgumentType.bool())
+                                                        .executes(context -> {
+                                                            var source = context.getSource();
+                                                            String result = dev.fastrecipes.probe.FocusedCrafting.intensity(source,
+                                                                    IntegerArgumentType.getInteger(context, "crafts"),
+                                                                    IntegerArgumentType.getInteger(context, "slots"),
+                                                                    BoolArgumentType.getBool(context, "quick"),
+                                                                    IntegerArgumentType.getInteger(context, "segments"),
+                                                                    BoolArgumentType.getBool(context, "enabled"));
+                                                            source.sendSuccess(() -> Component.literal(result), false);
+                                                            return 1;
+                                                        })))))));
         getDispatcher().register(Commands.literal("fastrecipes_menu_start")
                 .requires(source -> source.getEntity() == null)
                 .executes(context -> { MenuTiming.start(); return 1; }));

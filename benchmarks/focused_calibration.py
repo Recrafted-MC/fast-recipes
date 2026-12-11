@@ -68,7 +68,7 @@ def arm_window(server,player,thread,sibling,workload,arm,label):
             "lookups":lookup_sum,"result_packets":player.result_updates-updates,
             "full_packets":player.full_content_updates-full,"survival":benchmark_player_state(player)}
 
-def main():
+def main(*, preflight=None, pair_check=None, extra_jvm_args=()):
     p=argparse.ArgumentParser(description=__doc__)
     for name in ("install","packets","mod","probe","api","output"):
         p.add_argument("--"+name,type=Path,required=True)
@@ -95,7 +95,7 @@ def main():
         jvm_args=["-Xms2G","-Xmx2G",*options["jvm_args"],"-Dfastrecipes.lookup=off",
                   "-Dfastrecipes.craftingCacheEntries=16","-Dfastrecipes.benchmarkInterleave=true",
                   "-Dfastrecipes.batchCrafting=false","-Dfastrecipes.benchmarkBatching=true",
-                  "-Dfastrecipes.focusedCrafting=true"])
+                  "-Dfastrecipes.focusedCrafting=true",*extra_jvm_args])
     player=InventoryClient("RecipeBaseline","127.0.0.1",server.port,packets,protocol_version=777)
     player.enable_inventory_tracking(args.packets)
     args.output.mkdir(parents=True,exist_ok=False)
@@ -130,7 +130,7 @@ def main():
                 # Not included in any timing estimate or equal warmup schedule.
                 for arm in (first(args.block,0),1-first(args.block,0)):
                     select(server,arm)
-                    probe=command(server,workload=="sustained",arm,1)
+                    probe=(preflight(server,player,workload,arm) if preflight else command(server,workload=="sustained",arm,1))
                     await_client_fence(server,player,f"preflight-{workload}-{arm}")
                     require(empty(state(server)) and player.result_count==0,"Preflight state")
                     save(f"preflight-{workload}-{arm}.json",probe)
@@ -142,8 +142,11 @@ def main():
                     for arm in (initial,1-initial):
                         arms[str(arm)]=arm_window(server,player,thread,sibling,workload,arm,f"{workload}-{index}-{arm}")
                     a,b=arms["0"],arms["1"]
-                    require(a["lookups"]==b["lookups"] and a["result_packets"]==b["result_packets"],
-                            "A/A operation count mismatch")
+                    if pair_check:
+                        pair_check(workload,a,b)
+                    else:
+                        require(a["lookups"]==b["lookups"] and a["result_packets"]==b["result_packets"],
+                                "A/A operation count mismatch")
                     row={"workload":workload,"index":index,"first":initial,"arms":arms,
                          "quality_pass":a["quality_pass"] and b["quality_pass"]}
                     out.write(json.dumps(row)+"\n")

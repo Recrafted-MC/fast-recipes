@@ -107,12 +107,22 @@ public final class FocusedCrafting {
      * Reset/setup have separate clocks; no subtraction of estimated overhead.
      * Only A/A, bounded to four segments per command. */
     public static String calibration(CommandSourceStack source, boolean quick, int segments) {
+        return segments(source, quick, quick ? 64 : 8, quick ? 4 : 1, segments, false, false);
+    }
+
+    public static String intensity(CommandSourceStack source, int crafts, int slots, boolean quick, int segments, boolean enabled) {
+        check(Boolean.getBoolean("fastrecipes.focusedIntensity"), "Intensity flag missing");
+        check((!quick && crafts == 8 && slots == 1) || (quick && ((slots == 4 && (crafts == 1 || crafts == 4 || crafts == 16 || crafts == 64)) || (slots == 1 && crafts == 64))), "Invalid screen workload");
+        return segments(source, quick, crafts, slots, segments, true, enabled);
+    }
+
+    private static String segments(CommandSourceStack source, boolean quick, int crafts, int slots, int segments, boolean screen, boolean enabled) {
         var player = player(source);
         var menu = (InventoryMenu) player.containerMenu;
         var access = (PairedCraftingAccess) source.getServer().getRecipeManager();
         var status = JsonParser.parseString(CraftingUpdateBatch.benchmarkBatchingStatus()).getAsJsonObject();
-        check(!status.get("batching").getAsBoolean() && !status.get("recomputations").getAsBoolean(),
-                "Calibration requires fresh batching-off capability");
+        check(status.get("batching").getAsBoolean() == enabled && (screen || !status.get("recomputations").getAsBoolean()),
+                "Wrong batching selector or calibration capability");
         check(segments >= 1 && segments <= 4 && empty(menu), "Invalid calibration entry");
         var arm = JsonParser.parseString(access.fastrecipes$benchmarkArmStatus()).getAsJsonObject();
         check(arm.get("mode").getAsString().equals("adaptive-hashed") && arm.get("capacity").getAsInt() == 16,
@@ -127,11 +137,10 @@ public final class FocusedCrafting {
             long a = bean.getCurrentThreadCpuTime();
             floor.add(bean.getCurrentThreadCpuTime() - a);
         }
-        var ingredient = quick ? Items.OAK_PLANKS : Items.OAK_LOG;
-        var product = quick ? Items.CRAFTING_TABLE : Items.OAK_PLANKS;
-        int crafts = quick ? 64 : 8;
-        int clicks = quick ? 1 : 8;
-        int slots = quick ? 4 : 1;
+        var ingredient = slots == 4 ? Items.OAK_PLANKS : Items.OAK_LOG;
+        var product = slots == 4 ? Items.CRAFTING_TABLE : Items.OAK_PLANKS;
+        int units = slots == 4 ? 1 : 4;
+        int clicks = quick ? 1 : crafts;
         var action = quick ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP;
         var stat = Stats.ITEM_CRAFTED.get(product);
         for (int segment = 0; segment < segments; segment++) {
@@ -146,7 +155,7 @@ public final class FocusedCrafting {
             setupCpu = bean.getCurrentThreadCpuTime() - setupCpu;
             setupAllocated = bean.getThreadAllocatedBytes(tid) - setupAllocated;
             check(menu.getSlot(0).getItem().is(product)
-                    && menu.getSlot(0).getItem().getCount() == (quick ? 1 : 4), "Wrong prepared preview");
+                    && menu.getSlot(0).getItem().getCount() == units, "Wrong prepared preview");
             for (int slot = 1; slot <= slots; slot++)
                 check(menu.getSlot(slot).getItem().is(ingredient)
                         && menu.getSlot(slot).getItem().getCount() == crafts, "Wrong prepared ingredient");
@@ -163,8 +172,12 @@ public final class FocusedCrafting {
             int stateDelta = (menu.getStateId() - stateBefore) & 32767;
             int lookupTaken = lookups(access);
             int crafted = player.getStats().getValue(stat) - statBefore;
-            check(crafted == crafts * (quick ? 1 : 4), "Wrong crafted statistics");
-            check(lookupTaken - lookupPrepared == (quick ? 320 : 16), "Result-taking lookup count changed");
+            check(crafted == crafts * units, "Wrong crafted statistics");
+            check(lookupTaken - lookupPrepared == crafts * (quick && enabled ? 2 : slots + 1), "Result-taking lookup count changed");
+            if (screen && quick && enabled) {
+                var capability = JsonParser.parseString(CraftingUpdateBatch.benchmarkBatchingStatus()).getAsJsonObject();
+                check(capability.get("recomputations").getAsBoolean(), "Stock capability missing");
+            }
             check(menu.getSlot(0).getItem().isEmpty(), "Unexpected remaining preview");
             for (int slot = 1; slot <= 4; slot++)
                 check(menu.getSlot(slot).getItem().isEmpty(), "Unexpected remaining ingredients");
@@ -176,7 +189,7 @@ public final class FocusedCrafting {
                     output += item.getCount();
                 }
             }
-            check(quick ? output == crafts && menu.getCarried().isEmpty()
+            check(quick ? output == crafts * units && menu.getCarried().isEmpty()
                         : output == 0 && menu.getCarried().is(product) && menu.getCarried().getCount() == crafts * 4,
                     "Wrong result output");
             long resetAllocated = bean.getThreadAllocatedBytes(tid);
@@ -213,6 +226,11 @@ public final class FocusedCrafting {
         result.addProperty("arm", arm.get("arm").getAsInt());
         result.addProperty("quick", quick);
         result.addProperty("segments", segments);
+        if (screen) {
+            result.addProperty("enabled", enabled);
+            result.addProperty("crafts", crafts);
+            result.addProperty("slots", slots);
+        }
         result.add("timer_floor_ns", floor);
         result.add("rows", rows);
         result.addProperty("clean", true);
