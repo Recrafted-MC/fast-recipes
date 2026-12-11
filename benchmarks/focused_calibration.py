@@ -68,7 +68,7 @@ def arm_window(server,player,thread,sibling,workload,arm,label):
             "lookups":lookup_sum,"result_packets":player.result_updates-updates,
             "full_packets":player.full_content_updates-full,"survival":benchmark_player_state(player)}
 
-def main(*, preflight=None, pair_check=None, extra_jvm_args=()):
+def main(*, preflight=None, pair_check=None, extra_jvm_args=(), measured_commands=None):
     p=argparse.ArgumentParser(description=__doc__)
     for name in ("install","packets","mod","probe","api","output"):
         p.add_argument("--"+name,type=Path,required=True)
@@ -104,6 +104,8 @@ def main(*, preflight=None, pair_check=None, extra_jvm_args=()):
           "classes":list(classes(args.block)),"cpu":args.cpu,"quiet":q.as_dict(),
           "inputs":{j.name:hashlib.sha256(j.read_bytes()).hexdigest() for j in (args.mod,args.probe,args.api)},
           "host":snapshot_host(),"jvm_args":server.jvmOptions()}
+    if measured_commands is not None:
+        meta["measured_commands"]=measured_commands
     def save(name,value):
         (args.output/name).write_text(json.dumps(value,indent=2)+"\n")
     save("manifest.json",meta)

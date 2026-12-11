@@ -34,14 +34,14 @@ def preflight(server,player,workload,arm):
     require(cmd["status"]["batching"] is bool(arm) and (not arm or not ex["quick"] or cmd["status"]["recomputations"] is True),"Wrong capability")
     return cmd
 
-def arm_window(server,player,thread,sibling,workload,arm,label):
+def arm_window(server,player,thread,sibling,workload,arm,label, *, command_count=COMMANDS):
     select(server,arm)
     require(base.benchmark_player_state(player)=={"health":20.0,"respawns":0},"Player survival")
     updates=player.result_updates
     full=player.full_content_updates
     before=base.read_cpu_counters(sibling)
     with thread.window(max_wait_fraction=.25) as outer:
-        commands=[command(server,workload,arm,SEGMENTS) for _ in range(COMMANDS)]
+        commands=[command(server,workload,arm,SEGMENTS) for _ in range(command_count)]
         base.await_client_fence(server,player,label)
     try:
         busy=max(base.cpu_busy_percent(before,base.read_cpu_counters(sibling)).values())
@@ -56,7 +56,7 @@ def arm_window(server,player,thread,sibling,workload,arm,label):
     lookups=sum(s[k] for cmd in commands for s in cmd["rows"] for k in ("lookups","setup_lookups","reset_lookups"))
     require(lookups==arm_status["lookup_calls"],"Lookup conservation failed")
     packets=player.result_updates-updates
-    require(packets==COMMANDS*SEGMENTS*(ex["slots"]+ex["result_packets"]),"Wrong window packet count")
+    require(packets==command_count*SEGMENTS*(ex["slots"]+ex["result_packets"]),"Wrong window packet count")
     return {"arm":arm,"status":status,"commands":commands,"outer":outer.result,"sibling_busy_percent":busy,
             "quality_pass":outer.result["quality_pass"] and busy is not None and busy<=15,
             "lookups":lookups,"result_packets":packets,"full_packets":player.full_content_updates-full,

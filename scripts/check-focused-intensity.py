@@ -33,14 +33,14 @@ def check_command(cmd,w,arm,n):
         require(cmd["result_packets"]==x["slots"]+x["result_packets"] and cmd["full_packets"]>=0,"Wrong preflight packet counts")
     return cmd["rows"]
 
-def check_arm(sample,w,arm):
+def check_arm(sample,w,arm, *, command_count=COMMANDS):
     require(sample["arm"]==arm and sample["survival"]==v.c.SURVIVAL,"Wrong arm")
     check_status(sample["status"],w,arm)
-    require(len(sample["commands"])==COMMANDS,"Wrong command count")
+    require(len(sample["commands"])==command_count,"Wrong command count")
     segments=[s for cmd in sample["commands"] for s in check_command(cmd,w,arm,SEGMENTS)]
     require(sample["lookups"]==sum(s[k] for s in segments for k in ("lookups","setup_lookups","reset_lookups")),"Lookup conservation")
     x=expected(w,arm)
-    require(sample["result_packets"]==COMMANDS*SEGMENTS*(x["slots"]+x["result_packets"]) and sample["full_packets"]>=0,"Wrong packet counts")
+    require(sample["result_packets"]==command_count*SEGMENTS*(x["slots"]+x["result_packets"]) and sample["full_packets"]>=0,"Wrong packet counts")
     v.check_host(sample)
     return segments
 
@@ -49,7 +49,7 @@ def pair_check(w,a,b,sa,sb):
     if w=="ordinary":
         require(all(x["state_id_delta"]==y["state_id_delta"] for x,y in zip(sa,sb)),"Ordinary state ID mismatch")
 
-def describe(rows, *, trials=TRIALS):
+def describe(rows, *, trials=TRIALS, command_count=COMMANDS):
     w=rows[0]["workload"]
     n=CELLS[w][0]
     selected=[r for r in rows if r["index"]>=0 and r["quality_pass"]]
@@ -57,9 +57,11 @@ def describe(rows, *, trials=TRIALS):
     out={"accepted":len(selected),"orders":{k:len(x) for k,x in orders.items()},
          "observable":all(len(x)>=4 for x in orders.values()),"sizes":{}}
     if not out["observable"]: return out
-    count=COMMANDS*SEGMENTS
+    count=command_count*SEGMENTS
+    def total(r,a,metric="cpu_ns"):
+        return sum(s[metric] for cmd in r["arms"][str(a)]["commands"] for s in cmd["rows"])
     for metric in ("cpu_ns","allocated_bytes","setup_cpu_ns","reset_cpu_ns"):
-        values=lambda r,a:v.values(r,a,metric=metric)
+        values=lambda r,a:total(r,a,metric)
         a,b=([values(r,i) for r in selected] for i in (0,1))
         effects=[v.effect(x,y) for x,y in zip(a,b) if x>0]
         out[metric]={"off_per_craft":median(a)/(n*count),"on_per_craft":median(b)/(n*count),
@@ -69,28 +71,42 @@ def describe(rows, *, trials=TRIALS):
             "order_medians_percent":{k:median(v.effect(values(r,0),values(r,1)) for r in rs if values(r,0)>0)
                 if any(values(r,0)>0 for r in rs) else None for k,rs in orders.items()}}
     for size in v.SIZES:
-        changes=[v.effect(v.values(r,0,size),v.values(r,1,size)) for r in selected]
+        def prefix(r,a):
+            return sum(s["cpu_ns"] for cmd in r["arms"][str(a)]["commands"][:(size+SEGMENTS-1)//SEGMENTS] for s in cmd["rows"][:min(size,SEGMENTS)])
+        changes=[v.effect(prefix(r,0),prefix(r,1)) for r in selected]
         out["sizes"][str(size)]={"median_percent":median(changes),"median_abs_percent":median(map(abs,changes))}
     out["drift"]={}
     for a in (0,1):
-        early=[v.values(r,a) for r in selected if r["index"]<trials//2]
-        late=[v.values(r,a) for r in selected if r["index"]>=trials//2]
+        early=[total(r,a) for r in selected if r["index"]<trials//2]
+        late=[total(r,a) for r in selected if r["index"]>=trials//2]
         out["drift"][str(a)]=v.effect(median(early),median(late)) if len(early)>=2 and len(late)>=2 else None
-    out["focused_share_percent"]={str(a):median(100*v.values(r,a)/r["arms"][str(a)]["outer"]["cpu_ns"] for r in selected) for a in (0,1)}
+    out["focused_share_percent"]={str(a):median(100*total(r,a)/r["arms"][str(a)]["outer"]["cpu_ns"] for r in selected) for a in (0,1)}
     out["timer_floor_ns"]=median(x for r in selected for a in (0,1) for cmd in r["arms"][str(a)]["commands"] for x in cmd["timer_floor_ns"])
     return out
 
-def load(root,block):
-    report=v.load(root,block,protocol=PROTOCOL,warmup=WARMUP,trials=TRIALS,
-        class_order=classes(block),command_check=check_command,arm_check=check_arm,pair_check=pair_check,summarizer=describe)
+def load(root,block, *, protocol=PROTOCOL, class_order=None, measured_commands=None):
+    workloads=tuple(classes(block) if class_order is None else class_order)
+    def check_sample(sample,w,arm):
+        count=len(sample["commands"])
+        require(count in ({COMMANDS,measured_commands[w]} if measured_commands else {COMMANDS}),"Unexpected command count")
+        return check_arm(sample,w,arm,command_count=count)
+    def summarize(rows, *, trials):
+        return describe(rows,trials=trials,command_count=measured_commands[rows[0]["workload"]] if measured_commands else COMMANDS)
+    report=v.load(root,block,protocol=protocol,warmup=WARMUP,trials=TRIALS,
+        class_order=workloads,command_check=check_command,arm_check=check_sample,pair_check=pair_check,summarizer=summarize)
     meta=v.read(root,"environment.json")
     m=report["manifest"]
-    require(meta["protocol"]==PROTOCOL and meta["diagnostic_only"] is True and meta["cpu"]==m["cpu"]
+    require(meta["protocol"]==protocol and meta["diagnostic_only"] is True and meta["cpu"]==m["cpu"]
             and len(meta["physical"])==2 and set(meta["physical"])==set(m["quiet"]["siblings"])
             and len(meta["workers"])>=2 and not set(meta["physical"])&set(meta["workers"])
             and meta["controller_affinity"]==meta["workers"],"Invalid isolation manifest")
     rows=[json.loads(l) for l in (root/"windows.jsonl").read_text().splitlines()]
-    for w in CELLS:
+    if measured_commands is not None:
+        require(m["measured_commands"]==measured_commands,"Wrong measured command schedule")
+        for r in rows:
+            count=measured_commands[r["workload"]] if r["index"]>=0 else COMMANDS
+            require(all(len(a["commands"])==count for a in r["arms"].values()),"Wrong phase command count")
+    for w in workloads:
         samples=[]
         for r in rows:
             if r["workload"]!=w: continue
@@ -106,7 +122,7 @@ def load(root,block):
             "median_raw_ticks":median(x["raw_sibling"]["total_ticks"] for x in measured)}
     return report
 
-def evaluate(blocks,errors,preflight=False):
+def evaluate(blocks,errors,preflight=False, *, protocol=PROTOCOL, workloads=CELLS, references=("ordinary","table64")):
     valid=not errors and set(blocks)==({"0"} if preflight else {"0","1","2","3"})
     if valid:
         ms=[b["manifest"] for b in blocks.values()]
@@ -116,10 +132,10 @@ def evaluate(blocks,errors,preflight=False):
     # Only the two previously calibrated reference cells gate expansion.
     # All cells must be structurally valid; short-cell observability is reported,
     # never a reason to select a favorable performance result.
-    reference_observable=isolated and all(b["summary"][w]["observable"] for b in blocks.values() for w in ("ordinary","table64"))
+    reference_observable=isolated and all(b["summary"][w]["observable"] for b in blocks.values() for w in references)
     cells={}
     if isolated and not preflight:
-        for w in CELLS:
+        for w in workloads:
             items=[b["summary"][w] for b in blocks.values()]
             cell={"observable":all(x["observable"] for x in items),"accepted":[x["accepted"] for x in items]}
             if cell["observable"]:
@@ -134,7 +150,7 @@ def evaluate(blocks,errors,preflight=False):
                     "repeatable_benefit_screen":effect<=-5 and all(x<0 for x in effects) and all(x<0 for x in orders.values()),
                     "repeatable_cost_screen":effect>=5 and all(x>0 for x in effects) and all(x>0 for x in orders.values())})
             cells[w]=cell
-    return {"protocol":PROTOCOL,"diagnostic_only":True,"valid":valid,"isolated":isolated,
+    return {"protocol":protocol,"diagnostic_only":True,"valid":valid,"isolated":isolated,
             "reference_observable":reference_observable,"preflight":preflight,"errors":errors,"blocks":blocks,"cells":cells,"automatic_promotion":False}
 
 def main():
