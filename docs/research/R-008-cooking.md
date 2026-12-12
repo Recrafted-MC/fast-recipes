@@ -1,6 +1,6 @@
 # R-008: Cooking lookup and furnace execution
 
-Status: attribution v2 and composition/input-change count diagnostics passed. A/A v1 failed the exploratory 5% resolution screen. A separately versioned, serialized, longer-window A/A v2 calibration is being prepared; the off/on treatment remains blocked. Both existing cooking cache switches remain independently opt-in. R-007 experimental work is closed. Follow the [experimental design policy](../experimental-design.md).
+Status: attribution v2 and composition/input-change count diagnostics passed. A/A v1 and v2 both failed the exploratory 5% resolution screen; v2 also exposed severe within-JVM warmup drift. A stability-gated v3 calibration is the next research step; the off/on treatment remains blocked. Both existing cooking cache switches remain independently opt-in. R-007 experimental work is closed. Follow the [experimental design policy](../experimental-design.md).
 
 ## Decision and previous evidence
 
@@ -584,3 +584,103 @@ resolution screen, not a treatment or release threshold. Only a valid,
 sufficiently resolved A/A v2 result can authorize designing a separate
 Lithium-plus-negative-cache off/on treatment. No production source or
 release default changes as part of this calibration.
+
+## A/A calibration v2 outcome
+
+Workflow run 49013570929 at \`a8f89369d013e59c15c4fda0e8b9a573f031a4f3\`
+completed successfully. CI passed; the gated preflight, all three
+serialized matrix pairs, offline evidence verification and summary
+passed. The calibration validator returned \`valid: true\` with no errors.
+The four raw pair archives and summary archive were independently
+downloaded: their SHA-256 digests matched the GitHub artifact records,
+and all eight raw run records exactly matched the records in
+\`calibration.json\`.
+
+All eight JVMs used the same Fast Recipes and Lithium artifacts and
+fixture, Lithium enabled, both furnace caches disabled, and no probe.
+Each requested 40,500 measured ticks across four 10,125-tick windows
+and recorded 40,504 actual measured ticks. All 96 furnaces passed the
+lit-invalid checks after every warmup, measurement window and recharge.
+All seven recharge transitions per JVM were verified; cgroup throttling
+was zero, affinity checks passed, and the maximum server-thread
+runqueue-wait fraction was 0.001462. The R-008-only ServerProcess
+override removed the one unloaded-mod fault-injection default, and
+the actual launched command lines confirmed it was absent.
+
+| Pair | First CPU/tick | Second CPU/tick | Second vs. first |
+| --- | ---: | ---: | ---: |
+| 0 | 354,551 ns | 347,654 ns | -1.95% |
+| 1 | 322,270 ns | 291,976 ns | -9.40% |
+| 2 | 219,228 ns | 227,396 ns | +3.73% |
+| 3 | 327,859 ns | 359,046 ns | +9.51% |
+
+The median baseline was 325,064 ns per game tick (3,386 ns per
+furnace-tick). Median absolute pair difference was 6.56%, above the
+predeclared exploratory 5% resolution target; maximum absolute pair
+difference was 9.51%. The calibration therefore does not authorize a
+treatment.
+
+### Within-JVM stationarity failure
+
+A post-run inspection of the four individual measurement windows found
+a larger problem than the aggregate A/A deltas. CPU/tick declined
+substantially from the first to the last window in every fresh JVM:
+
+| Pair / JVM | Window 1 | Window 2 | Window 3 | Window 4 | First-to-last change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 / first | 509k | 352k | 278k | 279k | -45.1% |
+| 0 / second | 523k | 342k | 263k | 262k | -49.9% |
+| 1 / first | 424k | 319k | 285k | 261k | -38.4% |
+| 1 / second | 428k | 288k | 228k | 224k | -47.6% |
+| 2 / first | 345k | 214k | 159k | 159k | -53.9% |
+| 2 / second | 335k | 216k | 192k | 167k | -50.2% |
+| 3 / first | 481k | 322k | 260k | 248k | -48.4% |
+| 3 / second | 529k | 363k | 277k | 266k | -49.7% |
+
+The median relative range across the four windows was 81.12% per JVM.
+This pattern is consistent with continued JVM/runtime warmup, JIT
+compilation or lazy initialization; the exact cause is not yet proven.
+It is not adequately explained by CPU frequency: pairs 1 and 3 had
+nearly flat per-window frequency medians while their CPU/tick values
+still fell sharply. The final two windows also failed to converge
+consistently across runs.
+
+The host-identity audit found four distinct Linux boot IDs and four
+distinct DMI product-UUID hashes, but the same machine-id digest and
+hostname across the four runner VMs. The common machine-id therefore
+does not uniquely identify a VM in this hosted-runner image. Pair 2
+ran on an Intel Xeon 6973P-C; pairs 0 and 3 used AMD EPYC 7763, and
+pair 1 used AMD EPYC 9V74. Each pair's two JVMs shared its boot ID,
+DMI UUID hash, CPU model and runner. The pairs were serialized, but
+cross-pair baseline CPU rates should not be compared as if they came
+from identical hardware.
+
+**Decision:** A/A v2 is valid evidence but is not a valid steady-state
+resolution calibration. Do not run the Lithium-plus-negative-cache
+off/on treatment. Keep production defaults unchanged.
+
+### Proposed A/A calibration v3
+
+Replace the fixed four-window warmup with a per-JVM stability gate.
+Use the same lit-invalid workload and fuel-recharge mechanism, but
+collect uninstrumented stability-probe windows before the primary
+measurement:
+
+- Each probe has a 4,050-tick lit-invalid warmup and a 10,125-tick
+  CPU window, followed by the verified 2,000-tick fuel recharge.
+- Require the last three consecutive probe CPU/tick rates to have a
+  relative range of at most 3% (max minus min, divided by their median).
+- Allow up to eight probes per JVM; abort the run if stability is not
+  reached. Do not count probe CPU in the primary measurement.
+- After stability, collect four primary 10,125-tick windows, each with
+  its own 4,050-tick warmup and verified fuel state.
+- Require the four primary windows to have a relative CPU/tick range
+  no greater than 5%; otherwise reject the run as non-stationary.
+- Preserve all probe windows, CPU-frequency samples, warmups, recharges,
+  host identity and per-window scheduler evidence.
+
+The 3% stability gate and 5% primary-window stationarity gate are
+measurement-validity criteria, not treatment or release thresholds.
+Only after a valid v3 A/A calibration also passes the existing 5%
+median-absolute-pair-difference screen should an off/on treatment be
+designed.

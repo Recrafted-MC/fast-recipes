@@ -1,0 +1,338 @@
+{
+  "protocol": "r008-furnace-aa-v2",
+  "workflow": {
+    "run_id": 49013570929,
+    "head_sha": "a8f89369d013e59c15c4fda0e8b9a573f031a4f3",
+    "conclusion": "success",
+    "ci_run_id": 49013570971,
+    "ci_conclusion": "success"
+  },
+  "artifacts": [
+    {
+      "id": 16633673151,
+      "name": "furnace-aa-v2-pair-0",
+      "sha256": "3add381c51d07b01da2d316ec5561ce314c90b6971242ee081d93ed54e271fc3",
+      "bytes": 30905
+    },
+    {
+      "id": 16633718176,
+      "name": "furnace-aa-v2-pair-1",
+      "sha256": "bbca09b633270ccb888af7b63efade69bea7a0fb62d16d7aaeb05c5033872fd1",
+      "bytes": 30694
+    },
+    {
+      "id": 16633204979,
+      "name": "furnace-aa-v2-pair-2",
+      "sha256": "32809a22db277717bfb6e74d7fdaffc9e418571eb3db5acadd6a6e57d2d27a6c",
+      "bytes": 31101
+    },
+    {
+      "id": 16634520241,
+      "name": "furnace-aa-v2-pair-3",
+      "sha256": "45b22b702a08701a545d3f7478d8902c37ffa09e72556933128d778ea16f9744",
+      "bytes": 30933
+    },
+    {
+      "id": 16633886825,
+      "name": "furnace-aa-calibration-summary",
+      "sha256": "365dba061cc779612f7c1b25f2aebdbf555d79b7a8acbc2f8a00b8204438337a",
+      "bytes": 81846
+    },
+    {
+      "id": 16633013435,
+      "name": "furnace-aa-v2-preflight-report",
+      "sha256": "921ceba7a9df107d491c85800f0ff8ee1e22d5149e51cab369ea46226d7c1a3a",
+      "bytes": 20643
+    }
+  ],
+  "validation": {
+    "summary_valid": true,
+    "errors": {},
+    "all_pair_archive_digests_match": true,
+    "summary_archive_digest_matches": true,
+    "all_eight_raw_run_records_match_summary": true,
+    "preflight_gate_passed": true,
+    "all_pair_jobs_serialized": true,
+    "all_eight_furnace_populations_verified": true,
+    "all_fuel_recharges_verified": true,
+    "all_cpu_windows_quality_passed": true,
+    "all_cgroup_throttled_zero": true,
+    "all_affinity_checks_passed": true,
+    "all_process_cmdlines_free_of_fault_injection": true
+  },
+  "configuration": {
+    "lithium": true,
+    "furnace_hits": false,
+    "furnace_misses": false,
+    "lookup": "off",
+    "batch_crafting": false,
+    "probe": false
+  },
+  "schedule": {
+    "furnaces": 96,
+    "preheat_ticks": 20,
+    "warmup_ticks_per_segment": 4050,
+    "measurement_segments": 4,
+    "measure_segment_ticks": 10125,
+    "requested_measured_ticks": 40500,
+    "actual_measured_ticks_per_jvm": 40504,
+    "recharge_ticks": 2000,
+    "recharges_per_jvm": 7
+  },
+  "summary": {
+    "pairs": 4,
+    "fresh_jvms": 8,
+    "median_cpu_ns_per_game_tick": 325064.2392479755,
+    "median_cpu_ns_per_furnace_tick": 3386.0858254997447,
+    "pair_deltas_percent": [
+      -1.9454976920143086,
+      -9.400264941621916,
+      3.7260314739699485,
+      9.512552792718054
+    ],
+    "median_signed_pair_delta_percent": 0.89026689097782,
+    "median_absolute_pair_delta_percent": 6.563148207795932,
+    "maximum_absolute_pair_delta_percent": 9.512552792718054,
+    "exploratory_margin_percent": 5,
+    "resolution_screen": false
+  },
+  "host_identity": {
+    "unique_hostnames": [
+      "runnervm5g69j"
+    ],
+    "unique_boot_ids": [
+      "647e1a32-c996-46f1-b6e3-1db584b78f0d",
+      "e5c38cde-22b6-49e0-ad21-2b81d75b4b77",
+      "9f1724c6-e49b-4b41-94e1-dad129327bdb",
+      "fc131331-feec-4524-895d-161b17de9834"
+    ],
+    "unique_machine_id_sha256": [
+      "206f9eb7bd8255e5faecf071a4cf385871b28cad418df4a95f13e5b907a44885"
+    ],
+    "unique_product_uuid_sha256": [
+      "7eb8537e8e44ce2e03dd64815c2f38fc88643f96a8c6af97366ed076938b6887",
+      "8e64038f8a105d40e09d0ec427fb8ceb14a0a97b3546b5c0217edb761863bc26",
+      "c2e6ccacce93d3a64c0b415cef89cbb35fd72d293371f7f6e4c0333f462472f1",
+      "271a7eca3ebb22cdc176a5d2568c4df4c28389a62dc7cc1a0393ccebd3754b24"
+    ],
+    "cpu_models": [
+      "AMD EPYC 7763 64-Core Processor",
+      "AMD EPYC 9V74 80-Core Processor",
+      "Intel(R) Xeon(R) 6973P-C"
+    ]
+  },
+  "server_process_audit": {
+    "source_path": "mc-tooling/mc-testkit/mc_testkit/server.py",
+    "source_sha256": "2d406b3d7f9bf8adabe6bbc6fa5cddd3a740fed3de2832caf95c5ea804e9f90e",
+    "source_line": 206,
+    "removed_option": "-Dterrarasa.faultInjection=true",
+    "filter_scope": "R-008 per-instance ServerProcess.jvmOptions override only",
+    "lab_config_server_options_jvm_args": [],
+    "actual_process_command_line_verified": true
+  },
+  "stationarity": {
+    "per_run_first_to_last_drop_percent": [
+      -45.084099219476876,
+      -49.855879573585206,
+      -38.41452744079321,
+      -47.587859718221125,
+      -53.8599965652343,
+      -50.158301429070434,
+      -48.38200173225452,
+      -49.66451831365192
+    ],
+    "median_first_to_last_drop_percent": -49.023260022953224,
+    "median_segment_range_percent": 81.11800961998551,
+    "min_segment_range_percent": 54.029988333717775,
+    "max_segment_range_percent": 99.70312321522596,
+    "median_last_two_difference_percent": -2.745262870458665,
+    "interpretation": "All eight JVMs showed large within-run CPU/tick declines. This is consistent with continued JVM/runtime warmup or lazy initialization; exact cause is not proven."
+  },
+  "per_run": [
+    {
+      "pair": 0,
+      "replicate": 0,
+      "runner": "GitHub Actions 1000001787",
+      "cpu_model": "AMD EPYC 7763 64-Core Processor",
+      "cpu_ns_per_game_tick": 354551.44699288957,
+      "segment_cpu_ns_per_tick": [
+        508927.5689314636,
+        351975.1626506024,
+        277820.8975903614,
+        279482.15879913094
+      ],
+      "segment_frequency_median_khz": [
+        3241024,
+        3242774,
+        2615943,
+        3243472
+      ],
+      "segment_range_percent": 73.19787529282745,
+      "first_to_last_drop_percent": -45.084099219476876,
+      "runqueue_wait_fraction": 0.0000924795027775042,
+      "cgroup_throttled": 0
+    },
+    {
+      "pair": 0,
+      "replicate": 1,
+      "runner": "GitHub Actions 1000001787",
+      "cpu_model": "AMD EPYC 7763 64-Core Processor",
+      "cpu_ns_per_game_tick": 347653.65677463956,
+      "segment_cpu_ns_per_tick": [
+        523286.8524590164,
+        342404.53515702154,
+        262525.6500098756,
+        262397.5894726447
+      ],
+      "segment_frequency_median_khz": [
+        3240500,
+        3242873,
+        3243828,
+        3243487
+      ],
+      "segment_range_percent": 86.25433789996566,
+      "first_to_last_drop_percent": -49.855879573585206,
+      "runqueue_wait_fraction": 0.0008295130400812285,
+      "cgroup_throttled": 0
+    },
+    {
+      "pair": 1,
+      "replicate": 0,
+      "runner": "GitHub Actions 1000001798",
+      "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+      "cpu_ns_per_game_tick": 322269.74288959114,
+      "segment_cpu_ns_per_tick": [
+        424342.69049970375,
+        318770.8033774442,
+        284632.02646652184,
+        261333.45121469485
+      ],
+      "segment_frequency_median_khz": [
+        3694358,
+        3694117,
+        3694432,
+        3694581
+      ],
+      "segment_range_percent": 54.029988333717775,
+      "first_to_last_drop_percent": -38.41452744079321,
+      "runqueue_wait_fraction": 0.00010376977342545484,
+      "cgroup_throttled": 0
+    },
+    {
+      "pair": 1,
+      "replicate": 1,
+      "runner": "GitHub Actions 1000001798",
+      "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+      "cpu_ns_per_game_tick": 291975.5332312858,
+      "segment_cpu_ns_per_tick": [
+        427651.9819277108,
+        288341.50622160773,
+        227767.08809006517,
+        224141.55668575942
+      ],
+      "segment_frequency_median_khz": [
+        3694728,
+        3694545,
+        3693638,
+        3694341
+      ],
+      "segment_range_percent": 78.8634126557689,
+      "first_to_last_drop_percent": -47.587859718221125,
+      "runqueue_wait_fraction": 0.0006348847833009278,
+      "cgroup_throttled": 0
+    },
+    {
+      "pair": 2,
+      "replicate": 0,
+      "runner": "GitHub Actions 1000001799",
+      "cpu_model": "Intel(R) Xeon(R) 6973P-C",
+      "cpu_ns_per_game_tick": 219227.79369938772,
+      "segment_cpu_ns_per_tick": [
+        344982.4337349398,
+        213610.9930871025,
+        159142.84120086904,
+        159174.90677463953
+      ],
+      "segment_frequency_median_khz": [
+        3604685,
+        4200166,
+        4201113,
+        4009477
+      ],
+      "segment_range_percent": 99.70312321522596,
+      "first_to_last_drop_percent": -53.8599965652343,
+      "runqueue_wait_fraction": 0.0014612083022185619,
+      "cgroup_throttled": 0
+    },
+    {
+      "pair": 2,
+      "replicate": 1,
+      "runner": "GitHub Actions 1000001799",
+      "cpu_model": "Intel(R) Xeon(R) 6973P-C",
+      "cpu_ns_per_game_tick": 227396.29029231681,
+      "segment_cpu_ns_per_tick": [
+        334730.8787280269,
+        216498.40321943513,
+        191520.3236223583,
+        166835.55559944696
+      ],
+      "segment_frequency_median_khz": [
+        4199324,
+        4200061,
+        3600103,
+        4199998
+      ],
+      "segment_range_percent": 82.29785158546423,
+      "first_to_last_drop_percent": -50.158301429070434,
+      "runqueue_wait_fraction": 0.00016888534054911044,
+      "cgroup_throttled": 0
+    },
+    {
+      "pair": 3,
+      "replicate": 0,
+      "runner": "GitHub Actions 1000001800",
+      "cpu_model": "AMD EPYC 7763 64-Core Processor",
+      "cpu_ns_per_game_tick": 327858.73560635984,
+      "segment_cpu_ns_per_tick": [
+        481415.4169464744,
+        321889.90657712816,
+        259632.617321746,
+        248497.00158009084
+      ],
+      "segment_frequency_median_khz": [
+        3243811,
+        3243632,
+        3243805,
+        3243536
+      ],
+      "segment_range_percent": 80.10641232080211,
+      "first_to_last_drop_percent": -48.38200173225452,
+      "runqueue_wait_fraction": 0.00003765681462956437,
+      "cgroup_throttled": 0
+    },
+    {
+      "pair": 3,
+      "replicate": 1,
+      "runner": "GitHub Actions 1000001800",
+      "cpu_model": "AMD EPYC 7763 64-Core Processor",
+      "cpu_ns_per_game_tick": 359046.4709164527,
+      "segment_cpu_ns_per_tick": [
+        529416.1749950622,
+        362990.28481137665,
+        277295.2420501679,
+        266484.18180920405
+      ],
+      "segment_frequency_median_khz": [
+        3243284,
+        3243843,
+        3243854,
+        3242619
+      ],
+      "segment_range_percent": 82.12960691916894,
+      "first_to_last_drop_percent": -49.66451831365192,
+      "runqueue_wait_fraction": 0.00005797501606068046,
+      "cgroup_throttled": 0
+    }
+  ],
+  "decision": "No treatment authorized. A/A v2 evidence is valid but fails the 5% resolution screen and is non-stationary within each JVM."
+}
