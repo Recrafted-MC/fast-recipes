@@ -39,7 +39,7 @@ from server_baseline import (
 from focused_environment import task_snapshot, audit
 from mc_lab.host import cpu_thread_siblings, wait_for_quiet_cpu_core, snapshot_host
 
-PROTOCOL = "r008-furnace-aa-v2"
+PROTOCOL = "r008-furnace-aa-v3"
 POPULATION = 96
 PREHEAT_TICKS = 20
 WARMUP_TICKS = 4050
@@ -47,6 +47,10 @@ MEASUREMENT_SEGMENTS = 4
 MEASURE_SEGMENT_TICKS = 10125
 MEASURE_TICKS = MEASUREMENT_SEGMENTS * MEASURE_SEGMENT_TICKS
 RECHARGE_TICKS = 2000
+STABILITY_PROBE_MAX = 8
+STABILITY_CONSECUTIVE = 3
+STABILITY_RANGE_LIMIT_PERCENT = 3.0
+MEASUREMENT_STATIONARITY_LIMIT_PERCENT = 5.0
 MAX_WAIT_FRACTION = 0.25
 FUEL_SLOT_COUNTS = {"check_preheat": 1, "check_invalid": 1, "check_recharge": 1}
 
@@ -445,13 +449,6 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
         result.update(pid=thread.pid, tid=thread.tid,
                       affinity={"server_thread": [cpu], "jvm_leader": sorted(workers)})
 
-        def audit_tasks():
-            controller = task_snapshot(os.getpid())
-            jvm = task_snapshot(thread.pid)
-            errors = audit(controller, jvm, thread.tid, cpu, physical, workers)
-            require(not errors, "Affinity violations: " + json.dumps(errors))
-            return {"controller": controller, "jvm": jvm, "violations": errors}
-
         server.rcon("whitelist off")
         world = configure_benchmark_world(server)
         bot = server.bot("FurnaceAA")
@@ -462,10 +459,7 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
         server.rcon("forceload add 0 0")
         server.rcon("scoreboard objectives add fr_furnaces dummy")
         server.rcon("tick freeze")
-        result["world_before"] = {
-            "world": world,
-            "player": benchmark_player_state(bot),
-        }
+        result["world_before"] = {"world": world, "player": benchmark_player_state(bot)}
 
         function(server, "place")
         function(server, "load_preheat")
@@ -476,7 +470,6 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
         require(preheat_elapsed in (PREHEAT_TICKS, PREHEAT_TICKS + 1),
                 f"Unexpected preheat elapsed ticks: {preheat_elapsed}")
         preheat_check = verify_furnaces(server, "check_preheat")
-
         function(server, "load_invalid")
         invalid_before_warmup = verify_furnaces(server, "check_invalid")
 
@@ -487,31 +480,25 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
             require(not errors, "Affinity violations: " + json.dumps(errors))
             return {"controller": controller, "jvm": jvm, "violations": errors}
 
-        warmup_segments = []
-        recharge_segments = []
-        measurement_segments = []
-        frequency_segments = []
-        all_frequency_samples = []
-        tasks_before_segments = []
-        tasks_after_segments = []
-        furnace_check = None
+        def relative_range_percent(values):
+            center = median(values)
+            require(center > 0, "Cannot calculate stationarity around a zero CPU rate")
+            return 100.0 * (max(values) - min(values)) / center
 
-        for segment_index in range(MEASUREMENT_SEGMENTS):
-            warmup_start = game_time(server)
-            warmup_log = sprint(server, WARMUP_TICKS)
-            warmup_end = game_time(server)
-            warmup_elapsed = warmup_end - warmup_start
-            require(warmup_elapsed in (WARMUP_TICKS, WARMUP_TICKS + 1),
-                    f"Unexpected warmup elapsed ticks in segment {segment_index}: {warmup_elapsed}")
-            warmup_check = verify_furnaces(server, "check_invalid")
-            warmup_segments.append({
-                "segment": segment_index,
-                "requested_ticks": WARMUP_TICKS,
-                "elapsed_ticks": warmup_elapsed,
-                "sprint_log": warmup_log,
-                "check": warmup_check,
-            })
+        def warmup_window(index, phase):
+            start = game_time(server)
+            log = sprint(server, WARMUP_TICKS)
+            end = game_time(server)
+            elapsed_ticks = end - start
+            require(elapsed_ticks in (WARMUP_TICKS, WARMUP_TICKS + 1),
+                    f"Unexpected {phase} warmup elapsed ticks at {index}: {elapsed_ticks}")
+            check = verify_furnaces(server, "check_invalid")
+            return {
+                "index": index, "phase": phase, "requested_ticks": WARMUP_TICKS,
+                "elapsed_ticks": elapsed_ticks, "sprint_log": log, "check": check,
+            }
 
+        def cpu_window(index, phase):
             measured_start = game_time(server)
             tasks_before = audit_tasks()
             frequency_samples = [cpu_frequency_observation(cpu)]
@@ -529,70 +516,121 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
                 frequency_samples.append(cpu_frequency_observation(cpu))
             require(not frequency_thread.is_alive(), "CPU-frequency sampler did not stop")
             require(any(sample["frequency_khz"] is not None for sample in frequency_samples),
-                    "No CPU-frequency telemetry available on the measured core")
-
+                    f"No CPU-frequency telemetry available in {phase} window {index}")
             tasks_after = audit_tasks()
             measured_end = game_time(server)
-            measured_elapsed = measured_end - measured_start
-            require(measured_elapsed in (MEASURE_SEGMENT_TICKS, MEASURE_SEGMENT_TICKS + 1),
-                    f"Unexpected measured elapsed ticks in segment {segment_index}: {measured_elapsed}")
-            furnace_check = verify_furnaces(server, "check_invalid")
-            segment_metrics = dict(window.result)
-            require(segment_metrics.get("quality_pass") is True,
-                    f"Timed CPU window failed host-quality gate in segment {segment_index}")
-            segment_cpu_ns = segment_metrics.get("cpu_ns")
-            segment_wall_ns = segment_metrics.get("wall_ns")
-            require(type(segment_cpu_ns) is int and segment_cpu_ns > 0,
-                    f"Invalid CPU counter in segment {segment_index}")
-            require(type(segment_wall_ns) is int and segment_wall_ns > 0,
-                    f"Invalid wall counter in segment {segment_index}")
-            if "clock" in segment_metrics:
-                require(segment_metrics["clock"] == "linux_schedstat_ns", "Unexpected CPU clock")
-            if "cgroup_throttled" in segment_metrics:
-                require(segment_metrics["cgroup_throttled"] == 0, "Cgroup throttling observed")
-            if "runqueue_wait_fraction" in segment_metrics:
-                require(segment_metrics["runqueue_wait_fraction"] <= MAX_WAIT_FRACTION,
+            elapsed_ticks = measured_end - measured_start
+            require(elapsed_ticks in (MEASURE_SEGMENT_TICKS, MEASURE_SEGMENT_TICKS + 1),
+                    f"Unexpected measured elapsed ticks in {phase} window {index}: {elapsed_ticks}")
+            furnace_after = verify_furnaces(server, "check_invalid")
+            window_metrics = dict(window.result)
+            require(window_metrics.get("quality_pass") is True,
+                    f"Timed CPU window failed host-quality gate in {phase} window {index}")
+            cpu_value = window_metrics.get("cpu_ns")
+            wall_value = window_metrics.get("wall_ns")
+            require(type(cpu_value) is int and cpu_value > 0,
+                    f"Invalid CPU counter in {phase} window {index}")
+            require(type(wall_value) is int and wall_value > 0,
+                    f"Invalid wall counter in {phase} window {index}")
+            if "clock" in window_metrics:
+                require(window_metrics["clock"] == "linux_schedstat_ns", "Unexpected CPU clock")
+            if "cgroup_throttled" in window_metrics:
+                require(window_metrics["cgroup_throttled"] == 0, "Cgroup throttling observed")
+            if "runqueue_wait_fraction" in window_metrics:
+                require(window_metrics["runqueue_wait_fraction"] <= MAX_WAIT_FRACTION,
                         "Server-thread runqueue wait exceeded limit")
+            return {
+                "index": index, "phase": phase, "requested_ticks": MEASURE_SEGMENT_TICKS,
+                "elapsed_ticks": elapsed_ticks, "cpu_ns": cpu_value, "wall_ns": wall_value,
+                "cpu_ns_per_game_tick": cpu_value / elapsed_ticks,
+                "window": window_metrics, "sprint_log": measured_log,
+                "furnace_after": furnace_after, "tasks_before": tasks_before,
+                "tasks_after": tasks_after,
+                "cpu_frequency": {
+                    "cpu": cpu, "before": frequency_samples[0],
+                    "samples": frequency_samples[1:-1], "after": frequency_samples[-1],
+                    "summary": summarize_cpu_frequency(frequency_samples),
+                },
+            }
 
-            measurement_segments.append({
-                "segment": segment_index,
-                "requested_ticks": MEASURE_SEGMENT_TICKS,
-                "elapsed_ticks": measured_elapsed,
-                "cpu_ns": segment_cpu_ns,
-                "wall_ns": segment_wall_ns,
-                "window": segment_metrics,
-                "sprint_log": measured_log,
-                "furnace_after": furnace_check,
-            })
-            tasks_before_segments.append(tasks_before)
-            tasks_after_segments.append(tasks_after)
-            frequency_segments.append({
-                "segment": segment_index,
-                "before": frequency_samples[0],
-                "samples": frequency_samples[1:-1],
-                "after": frequency_samples[-1],
-            })
-            all_frequency_samples.extend(frequency_samples)
+        def recharge_window(index, phase):
+            function(server, "recharge")
+            start = game_time(server)
+            log = sprint(server, RECHARGE_TICKS)
+            end = game_time(server)
+            elapsed_ticks = end - start
+            require(elapsed_ticks in (RECHARGE_TICKS, RECHARGE_TICKS + 1),
+                    f"Unexpected {phase} recharge elapsed ticks after {index}: {elapsed_ticks}")
+            check = verify_furnaces(server, "check_recharge")
+            function(server, "load_invalid")
+            invalid_check = verify_furnaces(server, "check_invalid")
+            return {
+                "after_index": index, "phase": phase, "requested_ticks": RECHARGE_TICKS,
+                "elapsed_ticks": elapsed_ticks, "sprint_log": log,
+                "check": check, "invalid_check": invalid_check,
+            }
 
+        stability_probes = []
+        stability_accepted = False
+        stability_range = None
+        accepted_indices = []
+        for probe_index in range(STABILITY_PROBE_MAX):
+            probe_warmup = warmup_window(probe_index, "stability")
+            probe_measurement = cpu_window(probe_index, "stability")
+            probe_recharge = recharge_window(probe_index, "stability")
+            stability_probes.append({
+                "probe": probe_index, "warmup": probe_warmup,
+                "measurement": probe_measurement, "recharge": probe_recharge,
+            })
+            if len(stability_probes) >= STABILITY_CONSECUTIVE:
+                accepted_indices = list(range(len(stability_probes) - STABILITY_CONSECUTIVE,
+                                               len(stability_probes)))
+                accepted_rates = [
+                    stability_probes[index]["measurement"]["cpu_ns_per_game_tick"]
+                    for index in accepted_indices
+                ]
+                stability_range = relative_range_percent(accepted_rates)
+                if stability_range <= STABILITY_RANGE_LIMIT_PERCENT:
+                    stability_accepted = True
+                    break
+            save(output / f"stability-progress-{replicate}.json", {
+                "protocol": PROTOCOL, "pair": pair, "replicate": replicate,
+                "probes": stability_probes, "accepted": stability_accepted,
+                "accepted_window_indices": accepted_indices,
+                "latest_range_percent": stability_range,
+            })
+        require(stability_accepted,
+                f"JVM did not reach {STABILITY_RANGE_LIMIT_PERCENT}% stability within "
+                f"{STABILITY_PROBE_MAX} probes")
+        stability_record = {
+            "accepted": True, "max_probe_windows": STABILITY_PROBE_MAX,
+            "required_consecutive_windows": STABILITY_CONSECUTIVE,
+            "range_limit_percent": STABILITY_RANGE_LIMIT_PERCENT,
+            "accepted_window_indices": accepted_indices,
+            "accepted_range_percent": stability_range, "probes": stability_probes,
+        }
+        save(output / f"stability-progress-{replicate}.json", {
+            "protocol": PROTOCOL, "pair": pair, "replicate": replicate,
+            "probes": stability_probes, "accepted": True,
+            "accepted_window_indices": accepted_indices,
+            "accepted_range_percent": stability_range,
+        })
+
+        warmup_segments = []
+        recharge_segments = []
+        measurement_segments = []
+        furnace_check = None
+        for segment_index in range(MEASUREMENT_SEGMENTS):
+            warmup_segments.append(warmup_window(segment_index, "measurement"))
+            segment = cpu_window(segment_index, "measurement")
+            measurement_segments.append(segment)
+            furnace_check = segment["furnace_after"]
+            save(output / f"measurement-progress-{replicate}.json", {
+                "protocol": PROTOCOL, "pair": pair, "replicate": replicate,
+                "stability": stability_record, "segments": measurement_segments,
+            })
             if segment_index < MEASUREMENT_SEGMENTS - 1:
-                function(server, "recharge")
-                recharge_start = game_time(server)
-                recharge_log = sprint(server, RECHARGE_TICKS)
-                recharge_end = game_time(server)
-                recharge_elapsed = recharge_end - recharge_start
-                require(recharge_elapsed in (RECHARGE_TICKS, RECHARGE_TICKS + 1),
-                        f"Unexpected fuel recharge elapsed ticks after segment {segment_index}: {recharge_elapsed}")
-                recharge_check = verify_furnaces(server, "check_recharge")
-                function(server, "load_invalid")
-                invalid_after_recharge = verify_furnaces(server, "check_invalid")
-                recharge_segments.append({
-                    "after_segment": segment_index,
-                    "requested_ticks": RECHARGE_TICKS,
-                    "elapsed_ticks": recharge_elapsed,
-                    "sprint_log": recharge_log,
-                    "check": recharge_check,
-                    "invalid_check": invalid_after_recharge,
-                })
+                recharge_segments.append(recharge_window(segment_index, "measurement"))
 
         elapsed = sum(segment["elapsed_ticks"] for segment in measurement_segments)
         require(MEASURE_TICKS <= elapsed <= MEASURE_TICKS + MEASUREMENT_SEGMENTS,
@@ -604,9 +642,7 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
                           if "runqueue_wait_fraction" in window]
         metrics = {
             "quality_pass": all(window.get("quality_pass") is True for window in raw_windows),
-            "clock": "linux_schedstat_ns",
-            "cpu_ns": cpu_ns,
-            "wall_ns": wall_ns,
+            "clock": "linux_schedstat_ns", "cpu_ns": cpu_ns, "wall_ns": wall_ns,
             "max_wait_fraction": MAX_WAIT_FRACTION,
             "runqueue_wait_fraction": max(runqueue_waits) if runqueue_waits else None,
             "cgroup_throttled": sum(window.get("cgroup_throttled", 0) for window in raw_windows),
@@ -618,6 +654,33 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
                 and metrics["runqueue_wait_fraction"] <= MAX_WAIT_FRACTION,
                 "Missing or excessive runqueue wait across measurement segments")
         require(furnace_check is not None, "No final furnace-state verification")
+
+        measurement_rates = [segment["cpu_ns_per_game_tick"] for segment in measurement_segments]
+        stationarity_range = relative_range_percent(measurement_rates)
+        stationarity = {
+            "relative_range_percent": stationarity_range,
+            "limit_percent": MEASUREMENT_STATIONARITY_LIMIT_PERCENT,
+            "segment_cpu_ns_per_game_tick": measurement_rates,
+        }
+        save(output / f"measurement-progress-{replicate}.json", {
+            "protocol": PROTOCOL, "pair": pair, "replicate": replicate,
+            "stability": stability_record, "segments": measurement_segments,
+            "stationarity": stationarity,
+        })
+        require(stationarity_range <= MEASUREMENT_STATIONARITY_LIMIT_PERCENT,
+                f"Primary measurement windows are non-stationary: {stationarity_range:.3f}%")
+
+        all_frequency_samples = []
+        frequency_segments = []
+        for index, segment in enumerate(measurement_segments):
+            frequency = segment["cpu_frequency"]
+            frequency_segments.append({
+                "segment": index, "before": frequency["before"],
+                "samples": frequency["samples"], "after": frequency["after"],
+            })
+            all_frequency_samples.extend([frequency["before"], *frequency["samples"], frequency["after"]])
+        tasks_before_segments = [segment["tasks_before"] for segment in measurement_segments]
+        tasks_after_segments = [segment["tasks_after"] for segment in measurement_segments]
 
         function(server, "remove")
         world_after = verify_benchmark_world(server)
@@ -631,6 +694,7 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
             "preheat": {"requested_ticks": PREHEAT_TICKS, "elapsed_ticks": preheat_elapsed,
                         "sprint_log": preheat_log, "check": preheat_check},
             "invalid_before_warmup": invalid_before_warmup,
+            "stability": stability_record,
             "warmup": {
                 "requested_ticks_per_segment": WARMUP_TICKS,
                 "total_requested_ticks": WARMUP_TICKS * MEASUREMENT_SEGMENTS,
@@ -650,6 +714,7 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
                 "cpu_ns_per_furnace_tick": cpu_ns / (POPULATION * elapsed),
                 "window": metrics,
                 "segments": measurement_segments,
+                "stationarity": stationarity,
                 "cpu_frequency": {
                     "cpu": cpu,
                     "before": all_frequency_samples[0],
@@ -723,6 +788,10 @@ def main():
         "measurement_segments": MEASUREMENT_SEGMENTS,
         "measure_segment_ticks": MEASURE_SEGMENT_TICKS,
         "recharge_ticks": RECHARGE_TICKS,
+        "stability_probe_max": STABILITY_PROBE_MAX,
+        "stability_consecutive": STABILITY_CONSECUTIVE,
+        "stability_range_limit_percent": STABILITY_RANGE_LIMIT_PERCENT,
+        "measurement_stationarity_limit_percent": MEASUREMENT_STATIONARITY_LIMIT_PERCENT,
         "configuration": {
             "lithium": True, "furnace_hits": False, "furnace_misses": False,
             "lookup": "off", "batch_crafting": False, "probe": False,
