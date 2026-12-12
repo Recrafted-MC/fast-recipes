@@ -50,6 +50,13 @@ def sample_run(pair=0, replicate=0, hostname="runner-a"):
                 "cpu_ns_per_game_tick": cpu_value / 10126,
                 "window": raw_window(cpu_value),
                 "furnace_after": {"verified_furnaces": 96, "verified_fuel_slot_count": 1},
+                "tasks_before": {"violations": []}, "tasks_after": {"violations": []},
+                "cpu_frequency": {
+                    "cpu": 2, "before": freq(30+i*2), "samples": [], "after": freq(31+i*2),
+                    "summary": {"sample_count": 2, "frequency_observation_count": 2,
+                                "sources": ["proc_cpuinfo_mhz"], "min_khz": 2500000,
+                                "median_khz": 2500000, "max_khz": 2500000},
+                },
             },
             "recharge": {"after_index": i, "phase": "stability", "requested_ticks": 2000,
                          "elapsed_ticks": 2001,
@@ -109,7 +116,7 @@ def sample_run(pair=0, replicate=0, hostname="runner-a"):
         "source_path": "/workspace/mc-tooling/mc-testkit/mc_testkit/server.py",
         "source_sha256": "f" * 64,
         "source_matches": [{"source": "jvmOptions", "line": 6,
-                            "text": "f\\"-D{FAULT_INJECTION_PROPERTY}=true\\", *self.jvm_args]"}],
+                            "text": 'f"-D{FAULT_INJECTION_PROPERTY}=true", *self.jvm_args]' }],
         "constructor_source": "def __init__(self): ...",
         "jvm_options_source": "def jvmOptions(self): ...",
         "start_source": "def start(self): self.jvmOptions()",
@@ -277,7 +284,7 @@ class Tests(unittest.TestCase):
                 spec.check_pair(folder, 0)
 
     def test_summary_reports_resolution_without_authorizing_treatment(self):
-        runs = [sample_run(0, 0), sample_run(0, 1, cpu_ns=4100000000)]
+        runs = [sample_run(0, 0), sample_run(0, 1)]
         pair = {
             "runner": runs[0]["runner"],
             "second_vs_first_percent": 100 * (

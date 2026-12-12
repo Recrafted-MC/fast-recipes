@@ -659,7 +659,7 @@ from identical hardware.
 resolution calibration. Do not run the Lithium-plus-negative-cache
 off/on treatment. Keep production defaults unchanged.
 
-### Proposed A/A calibration v3
+### A/A calibration v3 implementation and first attempt
 
 Replace the fixed four-window warmup with a per-JVM stability gate.
 Use the same lit-invalid workload and fuel-recharge mechanism, but
@@ -684,3 +684,19 @@ measurement-validity criteria, not treatment or release thresholds.
 Only after a valid v3 A/A calibration also passes the existing 5%
 median-absolute-pair-difference screen should an off/on treatment be
 designed.
+
+
+The v3 runner, offline verifier, unit-test fixture and versioned workflow
+were added on 2026-12-12. The first workflow attempt (run
+49016567900) stopped in the `prepare` job because the synthetic
+`server_process_audit.source_matches` string in the Python test fixture
+was incorrectly quoted. The workflow therefore skipped preflight and
+all Minecraft jobs and produced no measurement artifacts. This is a
+test-fixture syntax failure, not a result from the v3 calibration.
+
+The fixture has been corrected. The offline verifier also now checks
+the stability-probe windows' scheduler quality, CPU counters, CPU
+frequency observations and affinity audits, rather than trusting only
+the probe's aggregate `quality_pass` flag. The next workflow run will
+exercise the complete test/preflight path; the treatment remains
+blocked pending valid A/A evidence.

@@ -146,15 +146,18 @@ def check_run(run, pair, replicate):
             "Wrong stability-gate configuration")
     require(STABILITY_CONSECUTIVE <= len(probes) <= STABILITY_PROBE_MAX,
             "Wrong number of stability probes")
-    for probe in probes:
+    for probe_index, probe in enumerate(probes):
+        require(probe["probe"] == probe_index, "Wrong stability-probe index")
         warm = probe["warmup"]
-        require(warm["requested_ticks"] == WARMUP_TICKS
+        require(warm["index"] == probe_index and warm["phase"] == "stability"
+                and warm["requested_ticks"] == WARMUP_TICKS
                 and warm["elapsed_ticks"] in (WARMUP_TICKS, WARMUP_TICKS + 1)
                 and warm["check"]["verified_furnaces"] == POPULATION
                 and warm["check"]["verified_fuel_slot_count"] == 1,
                 "Stability-probe warmup failed")
         measurement = probe["measurement"]
-        require(measurement["requested_ticks"] == MEASURE_SEGMENT_TICKS
+        require(measurement["index"] == probe_index and measurement["phase"] == "stability"
+                and measurement["requested_ticks"] == MEASURE_SEGMENT_TICKS
                 and measurement["elapsed_ticks"] in (MEASURE_SEGMENT_TICKS, MEASURE_SEGMENT_TICKS + 1)
                 and type(measurement["cpu_ns"]) is int and measurement["cpu_ns"] > 0
                 and type(measurement["wall_ns"]) is int and measurement["wall_ns"] > 0,
@@ -162,12 +165,38 @@ def check_run(run, pair, replicate):
         require(abs(measurement["cpu_ns_per_game_tick"]
                     - measurement["cpu_ns"] / measurement["elapsed_ticks"]) < 0.01,
                 "Wrong stability-probe CPU normalization")
-        require(measurement["window"].get("quality_pass") is True
-                and measurement["furnace_after"]["verified_furnaces"] == POPULATION
+        window = measurement["window"]
+        require(window.get("quality_pass") is True
+                and window.get("clock") == "linux_schedstat_ns"
+                and window.get("cpu_ns") == measurement["cpu_ns"]
+                and window.get("wall_ns") == measurement["wall_ns"]
+                and window.get("cgroup_throttled") == 0
+                and window.get("runqueue_wait_fraction") is not None
+                and window["runqueue_wait_fraction"] <= MAX_WAIT_FRACTION,
+                "Stability-probe CPU host-quality validation failed")
+        require(measurement["furnace_after"]["verified_furnaces"] == POPULATION
                 and measurement["furnace_after"]["verified_fuel_slot_count"] == 1,
-                "Stability-probe CPU/furnace validation failed")
+                "Stability-probe furnace validation failed")
+        frequency = measurement["cpu_frequency"]
+        observations = [frequency["before"], *frequency["samples"], frequency["after"]]
+        require(frequency["cpu"] == run["cpu"] and len(observations) >= 2
+                and all(item["cpu"] == run["cpu"] and type(item["monotonic_ns"]) is int
+                        and item["monotonic_ns"] > 0 for item in observations),
+                "Invalid stability-probe CPU-frequency identity")
+        frequency_values = [item["frequency_khz"] for item in observations
+                            if item["frequency_khz"] is not None]
+        require(frequency_values
+                and frequency["summary"]["sample_count"] == len(observations)
+                and frequency["summary"]["frequency_observation_count"] == len(frequency_values)
+                and frequency["summary"]["min_khz"] == min(frequency_values)
+                and frequency["summary"]["max_khz"] == max(frequency_values),
+                "Stability-probe CPU-frequency summary mismatch")
+        for boundary in ("tasks_before", "tasks_after"):
+            require(measurement[boundary]["violations"] == [],
+                    "Stability-probe affinity audit failed")
         recharge = probe["recharge"]
-        require(recharge["requested_ticks"] == RECHARGE_TICKS
+        require(recharge["after_index"] == probe_index and recharge["phase"] == "stability"
+                and recharge["requested_ticks"] == RECHARGE_TICKS
                 and recharge["elapsed_ticks"] in (RECHARGE_TICKS, RECHARGE_TICKS + 1)
                 and recharge["check"]["verified_furnaces"] == POPULATION
                 and recharge["check"]["verified_fuel_slot_count"] == 1
