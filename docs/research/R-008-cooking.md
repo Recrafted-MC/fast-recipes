@@ -700,3 +700,13 @@ frequency observations and affinity audits, rather than trusting only
 the probe's aggregate `quality_pass` flag. The next workflow run will
 exercise the complete test/preflight path; the treatment remains
 blocked pending valid A/A evidence.
+
+
+The corrected fixture exposed one further unit-test inconsistency in workflow
+run 49017760307. The test appended the fault-injection option to the JVM
+argument records but not to the simulated launched process command line.
+The offline verifier correctly checks the latter independently, so the
+test's expected rejection did not occur. The fixture now updates the
+process command line as well; the verifier has not been weakened. This
+attempt also stopped in `prepare`, before preflight or Minecraft
+measurement, and produced no measurement artifacts.

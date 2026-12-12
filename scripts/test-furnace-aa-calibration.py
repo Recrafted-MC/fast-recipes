@@ -203,6 +203,7 @@ class Tests(unittest.TestCase):
         run["jvm_args"].append("-Dterrarasa.faultInjection=true")
         run["server_process_audit"]["actual_jvm_args"].append("-Dterrarasa.faultInjection=true")
         run["server_process_audit"]["jvm_args_after_filter"].append("-Dterrarasa.faultInjection=true")
+        run["server_process_audit"]["process_cmdline"].append("-Dterrarasa.faultInjection=true")
         with self.assertRaises(ValueError):
             spec.check_run(run, 0, 0)
 
