@@ -5,7 +5,7 @@ from math import isfinite
 from pathlib import Path
 from statistics import median
 
-PROTOCOL = "r008-furnace-aa-v2"
+PROTOCOL = "r008-furnace-aa-v3"
 PAIRS = (0, 1, 2, 3)
 RUNS = (0, 1)
 POPULATION = 96
@@ -15,6 +15,10 @@ MEASUREMENT_SEGMENTS = 4
 MEASURE_SEGMENT_TICKS = 10125
 MEASURE_TICKS = MEASUREMENT_SEGMENTS * MEASURE_SEGMENT_TICKS
 RECHARGE_TICKS = 2000
+STABILITY_PROBE_MAX = 8
+STABILITY_CONSECUTIVE = 3
+STABILITY_RANGE_LIMIT_PERCENT = 3.0
+MEASUREMENT_STATIONARITY_LIMIT_PERCENT = 5.0
 MAX_WAIT_FRACTION = 0.25
 MARGIN_PERCENT = 5.0  # Exploratory resolution target, not a treatment or release threshold.
 CONFIGURATION = {
@@ -44,6 +48,12 @@ def parse_game_time(reply):
 
 def valid_hash(value):
     return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+
+def relative_range_percent(values):
+    center = median(values)
+    require(center > 0, "Cannot calculate stationarity around a zero CPU rate")
+    return 100.0 * (max(values) - min(values)) / center
 
 
 def check_run(run, pair, replicate):
@@ -93,8 +103,6 @@ def check_run(run, pair, replicate):
                         for item in process_audit["process_cmdline"]),
             "Launched process command line contains TerraRasa fault-injection property")
     java_env = process_audit["java_option_environment"]
-    require(not any("terrarasa.faultinjection" in arg.lower() for arg in run["jvm_args"]),
-            "Unloaded TerraRasa fault-injection property leaked into timed JVM")
     require(not any(value and "terrarasa.faultinjection" in value.lower() for value in java_env.values()),
             "Unloaded TerraRasa fault-injection property leaked through Java option environment")
 
@@ -129,22 +137,68 @@ def check_run(run, pair, replicate):
             and run["invalid_before_warmup"]["verified_fuel_slot_count"] == 1,
             "Invalid input setup invalid")
 
+    stability = run["stability"]
+    probes = stability["probes"]
+    require(stability["accepted"] is True
+            and stability["max_probe_windows"] == STABILITY_PROBE_MAX
+            and stability["required_consecutive_windows"] == STABILITY_CONSECUTIVE
+            and stability["range_limit_percent"] == STABILITY_RANGE_LIMIT_PERCENT,
+            "Wrong stability-gate configuration")
+    require(STABILITY_CONSECUTIVE <= len(probes) <= STABILITY_PROBE_MAX,
+            "Wrong number of stability probes")
+    for probe in probes:
+        warm = probe["warmup"]
+        require(warm["requested_ticks"] == WARMUP_TICKS
+                and warm["elapsed_ticks"] in (WARMUP_TICKS, WARMUP_TICKS + 1)
+                and warm["check"]["verified_furnaces"] == POPULATION
+                and warm["check"]["verified_fuel_slot_count"] == 1,
+                "Stability-probe warmup failed")
+        measurement = probe["measurement"]
+        require(measurement["requested_ticks"] == MEASURE_SEGMENT_TICKS
+                and measurement["elapsed_ticks"] in (MEASURE_SEGMENT_TICKS, MEASURE_SEGMENT_TICKS + 1)
+                and type(measurement["cpu_ns"]) is int and measurement["cpu_ns"] > 0
+                and type(measurement["wall_ns"]) is int and measurement["wall_ns"] > 0,
+                "Invalid stability-probe measurement")
+        require(abs(measurement["cpu_ns_per_game_tick"]
+                    - measurement["cpu_ns"] / measurement["elapsed_ticks"]) < 0.01,
+                "Wrong stability-probe CPU normalization")
+        require(measurement["window"].get("quality_pass") is True
+                and measurement["furnace_after"]["verified_furnaces"] == POPULATION
+                and measurement["furnace_after"]["verified_fuel_slot_count"] == 1,
+                "Stability-probe CPU/furnace validation failed")
+        recharge = probe["recharge"]
+        require(recharge["requested_ticks"] == RECHARGE_TICKS
+                and recharge["elapsed_ticks"] in (RECHARGE_TICKS, RECHARGE_TICKS + 1)
+                and recharge["check"]["verified_furnaces"] == POPULATION
+                and recharge["check"]["verified_fuel_slot_count"] == 1
+                and recharge["invalid_check"]["verified_furnaces"] == POPULATION
+                and recharge["invalid_check"]["verified_fuel_slot_count"] == 1,
+                "Stability-probe fuel recharge failed")
+    accepted_indices = list(range(len(probes) - STABILITY_CONSECUTIVE, len(probes)))
+    require(stability["accepted_window_indices"] == accepted_indices,
+            "Stability gate accepted the wrong consecutive windows")
+    accepted_rates = [probes[index]["measurement"]["cpu_ns_per_game_tick"] for index in accepted_indices]
+    accepted_range = relative_range_percent(accepted_rates)
+    require(accepted_range <= STABILITY_RANGE_LIMIT_PERCENT
+            and abs(stability["accepted_range_percent"] - accepted_range) < 0.01,
+            "Stability gate did not meet its declared CPU-rate range")
+
     warmup = run["warmup"]
     warmups = warmup["segments"]
     require(len(warmups) == MEASUREMENT_SEGMENTS
             and warmup["requested_ticks_per_segment"] == WARMUP_TICKS
             and warmup["total_requested_ticks"] == WARMUP_TICKS * MEASUREMENT_SEGMENTS
             and warmup["total_elapsed_ticks"] == sum(item["elapsed_ticks"] for item in warmups),
-            "Wrong segmented warmup schedule")
+            "Wrong primary measurement warmup schedule")
     for item in warmups:
         require(item["requested_ticks"] == WARMUP_TICKS
                 and item["elapsed_ticks"] in (WARMUP_TICKS, WARMUP_TICKS + 1)
                 and item["check"]["verified_furnaces"] == POPULATION
                 and item["check"]["verified_fuel_slot_count"] == 1,
-                "Lit-invalid warmup segment failed")
+                "Primary measurement warmup failed")
 
     recharges = run["recharges"]
-    require(len(recharges) == MEASUREMENT_SEGMENTS - 1, "Wrong number of fuel recharge segments")
+    require(len(recharges) == MEASUREMENT_SEGMENTS - 1, "Wrong number of primary fuel recharges")
     for item in recharges:
         require(item["requested_ticks"] == RECHARGE_TICKS
                 and item["elapsed_ticks"] in (RECHARGE_TICKS, RECHARGE_TICKS + 1)
@@ -152,7 +206,7 @@ def check_run(run, pair, replicate):
                 and item["check"]["verified_fuel_slot_count"] == 1
                 and item["invalid_check"]["verified_furnaces"] == POPULATION
                 and item["invalid_check"]["verified_fuel_slot_count"] == 1,
-                "Fuel recharge did not restore a verified lit-invalid state")
+                "Primary fuel recharge failed")
 
     require(run["furnace_before"]["verified_furnaces"] == POPULATION
             and run["furnace_before"]["verified_fuel_slot_count"] == 1
@@ -176,6 +230,8 @@ def check_run(run, pair, replicate):
         require(type(item["cpu_ns"]) is int and item["cpu_ns"] > 0
                 and type(item["wall_ns"]) is int and item["wall_ns"] > 0,
                 "Invalid per-segment CPU/wall counters")
+        require(abs(item["cpu_ns_per_game_tick"] - item["cpu_ns"] / item["elapsed_ticks"]) < 0.01,
+                "Wrong per-segment CPU normalization")
         require(item["window"].get("quality_pass") is True,
                 "A measured CPU segment failed host-quality gate")
         if "runqueue_wait_fraction" in item["window"]:
@@ -197,6 +253,12 @@ def check_run(run, pair, replicate):
     require(isinstance(m["cpu_ns_per_furnace_tick"], (int, float))
             and abs(m["cpu_ns_per_furnace_tick"] - m["cpu_ns"] / m["furnace_ticks"]) < 0.01,
             "Wrong CPU/furnace-tick normalization")
+    rates = [item["cpu_ns_per_game_tick"] for item in segments]
+    stationarity_range = relative_range_percent(rates)
+    require(stationarity_range <= MEASUREMENT_STATIONARITY_LIMIT_PERCENT
+            and m["stationarity"]["limit_percent"] == MEASUREMENT_STATIONARITY_LIMIT_PERCENT
+            and abs(m["stationarity"]["relative_range_percent"] - stationarity_range) < 0.01,
+            "Primary measurement windows are non-stationary")
 
     window = m["window"]
     require(window.get("quality_pass") is True, "Aggregate timed CPU window failed host-quality gate")
@@ -248,9 +310,12 @@ def check_pair(root, pair):
             and manifest["pair"] == pair and manifest["runs"] == 2, "Wrong pair manifest")
     require((manifest["population"], manifest["preheat_ticks"], manifest["warmup_ticks"],
              manifest["measured_ticks"], manifest["measurement_segments"],
-             manifest["measure_segment_ticks"], manifest["recharge_ticks"]) ==
+             manifest["measure_segment_ticks"], manifest["recharge_ticks"],
+             manifest["stability_probe_max"], manifest["stability_consecutive"],
+             manifest["stability_range_limit_percent"], manifest["measurement_stationarity_limit_percent"]) ==
             (POPULATION, PREHEAT_TICKS, WARMUP_TICKS, MEASURE_TICKS, MEASUREMENT_SEGMENTS,
-             MEASURE_SEGMENT_TICKS, RECHARGE_TICKS), "Wrong frozen schedule")
+             MEASURE_SEGMENT_TICKS, RECHARGE_TICKS, STABILITY_PROBE_MAX, STABILITY_CONSECUTIVE,
+             STABILITY_RANGE_LIMIT_PERCENT, MEASUREMENT_STATIONARITY_LIMIT_PERCENT), "Wrong frozen schedule")
     require(manifest["configuration"] == CONFIGURATION, "Wrong pair configuration")
     require(manifest["max_wait_fraction"] == MAX_WAIT_FRACTION, "Wrong pair runqueue wait threshold")
     require(valid_hash(manifest["inputs"]["fast-recipes.jar"])
@@ -340,6 +405,8 @@ def summarize(pairs):
         "median_signed_pair_delta_percent": median(deltas),
         "median_absolute_pair_delta_percent": median(absolute),
         "maximum_absolute_pair_delta_percent": max(absolute),
+        "stability_probe_counts": [len(run["stability"]["probes"]) for pair in pairs for run in pair["runs"]],
+        "measurement_stationarity_ranges_percent": [run["measurement"]["stationarity"]["relative_range_percent"] for pair in pairs for run in pair["runs"]],
         "exploratory_margin_percent": MARGIN_PERCENT,
         "resolution_screen": median(absolute) <= MARGIN_PERCENT,
         "interpretation": "A/A calibration only; does not authorize treatment or release changes.",
