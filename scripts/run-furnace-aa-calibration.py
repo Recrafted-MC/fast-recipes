@@ -118,7 +118,9 @@ def verify_furnaces(server, name):
     function(server, name)
     reply = server.rcon("scoreboard players get verified fr_furnaces")
     expected = f"verified has {POPULATION} [fr_furnaces]"
-    require(reply == expected, f"{name}: expected {expected!r}, received {reply!r}")
+    if reply != expected:
+        samples = {pos: server.rcon(f"data get block {pos}") for pos in fixture.POSITIONS[:2]}
+        raise ValueError(f"{name}: expected {expected!r}, received {reply!r}; sample block NBT={samples!r}")
     return {"function": name, "verified_furnaces": POPULATION, "reply": reply}
 
 
