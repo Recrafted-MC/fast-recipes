@@ -367,27 +367,102 @@ windows (116,640 nominal scheduled furnace-ticks plus verified leading
 ticks), 96 mutation rounds (9,216 actual setItem calls), setup
 excluded. No automatic retries, timing or production change.
 
-## Timing decision after composition
+## Next stage: bounded timing decision
 
-If Lithium misses passes, prioritize uninstrumented lit-invalid
-CPU per actual elapsed tick/furnace-tick and absolute CPU saving.
-Use real frozen sprint with all furnaces preheated and changed to
-bedrock outside timing. Separate setup, sprint completion and exact
-fuel/input/output/progress verification; no counting companion in
-timed server. Need establish exact elapsed world-time denominator
-and host quality without probe; verify all 96 positions, retain
-raw counters and task audits, avoid timing artificial state setup.
-Use startup flags rather than introduce mutable production flags:
-counterbalance fresh JVMs on matched runner with shared pinned
-build and balanced order. First small same-configuration A/A
-calibration on stock and Lithium, maximum four independent
-same-runner pairs total; decide density and achievable margin before
-a separate off/on screen. Do not reuse tick-count data as CPU
-calibration or compare unrelated hosted runners as matched treatment.
-A/A may show little need to time stock again given existing evidence;
-record any narrower decision. No automatic treatment from count gate.
-Mutation counts determine whether to focus further on a real
-setItem CPU/alloc diagnostic (same-item negative control, distinct
-valid misses-only overhead, positive-cache candidate). Do not infer
-real-world benefit from forced alternation alone. No release or
-default change. 
+## Next stage: bounded timing decision
+
+Composition is verified: misses-only caching removes every measured
+general recipe search in the lit-invalid fixture alongside Lithium,
+without changing the 38,976 furnace-ticks. A timed comparison is now
+justified, but only for that narrow workload.
+
+Before timing, retain the mutation results below as a separate
+candidate screen. Same-item count changes do no lookup. Distinct
+valid alternation forces general recipe searches even with misses-only
+caching. Distinct invalid alternation is reduced to one cold search
+across 768 mutations because bedrock was prewarmed by the preceding
+lit-invalid window and barrier is shared across the 96 furnaces.
+Mixed alternation retains vanilla's successful sand hint after a
+bedrock miss; misses-only caching eliminates the bedrock searches.
+Positive caching has a count-level opportunity only in distinct
+valid alternation; it has not yet been enabled or tested in this
+campaign.
+
+Next: first measure lit-invalid with uninstrumented matched JVMs.
+Do not use the count companion or infer CPU savings from lookup
+counts. Separate setup from sprint, verify actual elapsed ticks and
+all furnace state, retain raw JFR/CPU evidence, use the same pinned
+build and balanced fresh-JVM A/A calibration before treatment. Only
+proceed to off/on timing if A/A variance and achievable effect size
+make the test informative. Keep the initial comparison narrow:
+Lithium off/on is not the treatment; Lithium is present in both arms,
+and only furnace miss caching changes. Use a maximum four independent
+same-runner pairs for calibration and a separately justified
+confirmatory screen. Do not pool unrelated hosted runners or turn
+a count result into a release decision.
+
+A separate positive-cache count screen may follow, restricted to
+distinct valid transitions and a same-item control. It should enable
+hits only, preserve misses off, and verify that cache hits replace
+general map searches without changing recipe results. If that works,
+decide whether real-world input-transition frequency justifies a
+separate timing experiment. Forced alternation is a mechanism test,
+not evidence of gameplay prevalence.
+
+No production source or release default changes from this campaign.
+
+## Completed composition and input-change attribution
+
+Run 48948906386 at 716935f: preparation, three fresh JVMs,
+preflight verification, two gated measurement jobs, summary and
+CI all passed. Total workflow duration 3m33s. Exact validated report:
+[evidence/r008-furnace-composition-v1.json](evidence/r008-furnace-composition-v1.json).
+The three raw ZIP archives were downloaded, their SHA-256 values
+matched GitHub's artifact digests, and their contents independently
+inspected. All three used identical Fast Recipes, probe and Lithium
+JAR hashes. Each had one lit-invalid window and 32 mutation rounds.
+World before/after snapshots and cgroup counters were identical;
+player remained at 20 health with zero respawns. The summary's
+offline verifier returned valid=true, errors={}.
+
+All three lit-invalid windows independently observed 405 sprint
+decisions plus one leading ordinary tick (406 elapsed ticks),
+and all 96 furnaces executed all 406 ticks (38,976 furnace-ticks).
+
+| Configuration | General searches | Cached negative outcomes | Furnace-ticks |
+| --- | ---: | ---: | ---: |
+| Stock, misses off | 38,976 | 0 | 38,976 |
+| Stock, misses on | 0 | 38,976 | 38,976 |
+| Lithium, misses on | 0 | 38,976 | 38,976 |
+
+Thus the negative cache composes with Lithium on the lit-invalid
+path: it removes all measured RecipeMap searches without suppressing
+furnace ticking. This is count/functional evidence, not a CPU result.
+
+Each JVM performed 32 mutation rounds: eight per case, 96 real
+attached block entities per round, 3,072 setItem calls per JVM and
+9,216 across the campaign. Aggregate lookup outcomes:
+
+| Mutation case | Stock searches | Stock miss-cache searches | Lithium miss-cache searches |
+| --- | ---: | ---: | ---: |
+| Same-item quantity changes | 0 | 0 | 0 |
+| Distinct valid alternation | 768 | 768 | 768 |
+| Distinct invalid alternation | 768 | 1 | 1 |
+| Mixed valid/invalid | 384 | 0 | 0 |
+
+The distinct-invalid cache arms performed one cold Barrier search
+across 96 furnaces (95 cached misses), then no more searches. Bedrock
+had already been warmed by the preceding lit-invalid window. In the
+mixed case, 384 Bedrock lookups were served from the negative cache
+and 384 returns to Sand reused vanilla's retained successful hint.
+Stock without caches searched for Bedrock 384 times but also reused
+the Sand hint. Distinct valid alternation caused 768 successful
+general searches in all arms because positive caching was disabled.
+Same-item quantity changes caused no recipe lookup in any arm.
+
+The positive cache was not enabled; no positive-cache hits or CPU
+benefits are claimed. Forced alternation demonstrates a mechanism
+and upper-bound candidate, not real-world transition prevalence.
+The mutation diagnostic excludes hopper/player transport and
+world-tick costs. No timing measurements were made, no optimization
+was promoted and release defaults remain unchanged.
