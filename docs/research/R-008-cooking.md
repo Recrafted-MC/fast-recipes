@@ -1,6 +1,6 @@
 # R-008: Cooking lookup and furnace execution
 
-Status: attribution v2 and composition/input-change count diagnostics passed. The uninstrumented lit-invalid CPU A/A calibration completed with valid evidence but failed the exploratory 5% resolution screen; the off/on treatment is blocked pending measurement redesign. Both existing cooking cache switches remain independently opt-in. R-007 experimental work is closed. Follow the [experimental design policy](../experimental-design.md).
+Status: attribution v2 and composition/input-change count diagnostics passed. A/A v1 failed the exploratory 5% resolution screen. A separately versioned, serialized, longer-window A/A v2 calibration is being prepared; the off/on treatment remains blocked. Both existing cooking cache switches remain independently opt-in. R-007 experimental work is closed. Follow the [experimental design policy](../experimental-design.md).
 
 ## Decision and previous evidence
 
@@ -524,3 +524,43 @@ window density (candidate: 4,050 warmup ticks and 40,500 measured ticks,
 with a sufficient fuel reserve). Treat that as a separately versioned
 calibration protocol; do not pool it with this A/A result.
 
+## A/A calibration v2 protocol
+
+Protocol: \`r008-furnace-aa-v2\`. This is a new calibration, not a
+continuation or pooling of v1. The four same-runner pairs still use two
+fresh JVMs each, one pinned production Fast Recipes JAR, Lithium enabled,
+both furnace caches disabled, and 96 real furnaces. Pair 0 remains the
+gated preflight. Pairs 1–3 now run sequentially (\`max-parallel: 1\));
+workflow-level concurrency also prevents overlapping v2 campaigns.
+
+The longer schedule uses a 4,050-tick lit-invalid warmup followed by a
+40,500-tick measured sprint. Each furnace is loaded with six coal blocks
+before the 20-tick preheat. The checks require five coal blocks left in
+the fuel slot after preheat and warmup, and three remaining after the
+measured sprint. The post-measurement check also verifies that the
+furnace remains lit, its bedrock input is unchanged, its output is empty,
+and cooking progress remains zero. This reserve is sized for the longer
+window and is independently verified on all 96 furnaces.
+
+Each run records Linux boot ID, a hash of machine ID and DMI product UUID,
+hostname, vendor/product, kernel, CPU model, cgroup namespace and cgroup
+membership. The measured physical CPU's frequency is sampled before,
+during (once per second), and after the timed window, using cpufreq sysfs
+when available and per-CPU \`/proc/cpuinfo\` MHz as fallback. Raw samples
+and min/median/max observations are retained; unavailable telemetry
+invalidates a run rather than silently omitting the requested measurement.
+
+The run also audits the pinned shared \`mc_lab.profile.LabConfig\` at
+runtime: source path and digest, relevant source lines, \`from_env\` and
+\`server_options\` implementations, and JVM arguments before/after the
+R-008-specific filter. The previously observed
+\`-Dterrarasa.faultInjection=true\` flag is removed from the timed JVM
+because TerraRasa is not loaded in this experiment. Its origin remains
+visible in the archived LabConfig audit; this does not modify shared
+mc-tooling or any production behavior.
+
+The same 5% median-absolute-pair-difference value remains an exploratory
+resolution screen, not a treatment or release threshold. Only a valid,
+sufficiently resolved A/A v2 result can authorize designing a separate
+Lithium-plus-negative-cache off/on treatment. No production source or
+release default changes as part of this calibration.

@@ -1,4 +1,4 @@
-name: R-008 furnace A/A same-runner pair
+name: R-008 furnace A/A v2 same-runner pair
 on:
   workflow_call:
     inputs:
@@ -41,7 +41,7 @@ jobs:
           python-version: '3.14'
       - uses: actions/download-artifact@v4
         with:
-          name: furnace-aa-build
+          name: furnace-aa-v2-build
           path: fast-recipes/prepared
       - name: Verify shared production build
         run: |
@@ -100,19 +100,19 @@ jobs:
           if os.sched_getaffinity(0) != expected:
               raise SystemExit(f'Controller affinity mismatch: {sorted(os.sched_getaffinity(0))} != {sorted(expected)}')
           PY
-          python3 scripts/run-furnace-aa-calibration.py --install run/smoke-install --packets run/smoke-install/reports/reports/packets.json --mod prepared/fast-recipes.jar --lithium prepared/lithium.jar --pair "$PAIR" --cpu "$BENCHMARK_CPU" --output "results/furnace-aa-pair-$PAIR" --accept-eula 2>&1 | tee results/hosted/calibration.log
+          python3 scripts/run-furnace-aa-calibration.py --install run/smoke-install --packets run/smoke-install/reports/reports/packets.json --mod prepared/fast-recipes.jar --lithium prepared/lithium.jar --pair "$PAIR" --cpu "$BENCHMARK_CPU" --output "results/furnace-aa-v2-pair-$PAIR" --accept-eula 2>&1 | tee results/hosted/calibration.log
           python3 scripts/check-hosted-cgroup.py results/hosted/cgroup-after.json --compare results/hosted/cgroup-before.json
-          cp results/hosted/cgroup-*.json "results/furnace-aa-pair-$PAIR/"
+          cp results/hosted/cgroup-*.json "results/furnace-aa-v2-pair-$PAIR/"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: furnace-aa-pair-${{ inputs.pair }}
-          path: fast-recipes/results/furnace-aa-pair-${{ inputs.pair }}/
+          name: furnace-aa-v2-pair-${{ inputs.pair }}
+          path: fast-recipes/results/furnace-aa-v2-pair-${{ inputs.pair }}/
           retention-days: 30
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: furnace-aa-diagnostics-${{ inputs.pair }}
+          name: furnace-aa-v2-diagnostics-${{ inputs.pair }}
           path: |
             fast-recipes/results/hosted/**
             fast-recipes/run/smoke-install/sessions/*/console.log

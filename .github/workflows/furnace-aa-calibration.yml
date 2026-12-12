@@ -1,4 +1,4 @@
-name: R-008 furnace lit-invalid A/A calibration
+name: R-008 furnace lit-invalid A/A v2 calibration
 on:
   workflow_dispatch:
   push:
@@ -13,7 +13,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: furnace-aa-calibration
+  group: furnace-aa-calibration-v2
   cancel-in-progress: false
 jobs:
   prepare:
@@ -69,7 +69,7 @@ jobs:
           sha256sum fast-recipes.jar server-install.tar.gz lithium.jar > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: furnace-aa-build
+          name: furnace-aa-v2-build
           path: prepared/
           overwrite: true
           retention-days: 30
@@ -88,13 +88,13 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: furnace-aa-pair-0
-          path: evidence/furnace-aa-pair-0
+          name: furnace-aa-v2-pair-0
+          path: evidence/furnace-aa-v2-pair-0
       - run: python3 scripts/check-furnace-aa-calibration.py evidence preflight.json --preflight
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: furnace-aa-preflight-report
+          name: furnace-aa-v2-preflight-report
           path: preflight.json
           retention-days: 30
   measure:
@@ -103,6 +103,7 @@ jobs:
       fail-fast: false
       matrix:
         pair: [1, 2, 3]
+      max-parallel: 1
     uses: ./.github/workflows/furnace-aa-calibration-jvm.yml
     with:
       pair: ${{ matrix.pair }}
@@ -117,7 +118,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: furnace-aa-pair-*
+          pattern: furnace-aa-v2-pair-*
           path: evidence
       - run: python3 scripts/check-furnace-aa-calibration.py evidence calibration.json
       - uses: actions/upload-artifact@v4

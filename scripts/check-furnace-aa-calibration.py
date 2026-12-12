@@ -23,7 +23,7 @@ def main():
     selected = (0,) if args.preflight else contract.PAIRS
     for pair in selected:
         try:
-            pairs[str(pair)] = contract.check_pair(args.root / f"furnace-aa-pair-{pair}", pair)
+            pairs[str(pair)] = contract.check_pair(args.root / f"furnace-aa-v2-pair-{pair}", pair)
         except (ValueError, KeyError, TypeError, OSError) as error:
             errors[str(pair)] = str(error)
     valid = not errors and len(pairs) == len(selected)

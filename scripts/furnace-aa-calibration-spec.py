@@ -5,13 +5,13 @@ from math import isfinite
 from pathlib import Path
 from statistics import median
 
-PROTOCOL = "r008-furnace-aa-v1"
+PROTOCOL = "r008-furnace-aa-v2"
 PAIRS = (0, 1, 2, 3)
 RUNS = (0, 1)
 POPULATION = 96
 PREHEAT_TICKS = 20
-WARMUP_TICKS = 405
-MEASURE_TICKS = 4050
+WARMUP_TICKS = 4050
+MEASURE_TICKS = 40500
 MAX_WAIT_FRACTION = 0.25
 MARGIN_PERCENT = 5.0  # Exploratory resolution target, not a treatment or release threshold.
 CONFIGURATION = {
@@ -52,6 +52,25 @@ def check_run(run, pair, replicate):
             "Invalid pinned mod hashes")
     require(valid_hash(run["fixture_sha256"]) and valid_hash(run["console_sha256"]), "Invalid evidence hash")
     require(isinstance(run["session"], str) and run["session"], "Missing fresh session")
+    machine = run["runner"]["machine"]
+    require(isinstance(machine["boot_id"], str) and machine["boot_id"], "Missing Linux boot identity")
+    if machine["machine_id_sha256"] is not None:
+        require(valid_hash(machine["machine_id_sha256"]), "Invalid machine-id digest")
+    audit = run["lab_config_audit"]
+    require(isinstance(audit["source_path"], str) and audit["source_path"], "Missing shared LabConfig source path")
+    require(valid_hash(audit["source_sha256"]), "Invalid shared LabConfig source digest")
+    require(audit["from_env_source"] and audit["server_options_source"], "Missing LabConfig source audit")
+    raw_lab_args = audit["server_options_jvm_args_before_filter"]
+    removed_flags = audit["removed_unloaded_mod_flags"]
+    expected_removed = [arg for arg in raw_lab_args
+                        if arg.lower().startswith("-dterrarasa.faultinjection=")]
+    require(removed_flags == expected_removed, "LabConfig fault-injection audit mismatch")
+    require(audit["server_options_jvm_args_after_filter"] ==
+            [arg for arg in raw_lab_args if arg not in removed_flags], "LabConfig JVM-argument filter mismatch")
+    if removed_flags:
+        source_matches = audit["source_matches"]
+        require(any("terrarasa" in item["text"].lower() or "faultinjection" in item["text"].lower()
+                    for item in source_matches), "Removed LabConfig flag has no source-line attribution")
     require(type(run["pid"]) is int and run["pid"] > 0 and type(run["tid"]) is int and run["tid"] > 0,
             "Missing JVM/server-thread identity")
     require(run["cpu"] in run["physical"] and len(run["physical"]) == 2, "Invalid measured physical core")
@@ -75,15 +94,21 @@ def check_run(run, pair, replicate):
         require(args.count(expected) == 1, "Missing/duplicate JVM flag " + expected)
     require(not any("furnace-probe" in x.lower() or "furnaceprobe" in x.lower() for x in args),
             "Probe present in timed JVM arguments")
+    require(not any("terrarasa.faultinjection" in x.lower() for x in args),
+            "Unloaded TerraRasa fault-injection property leaked into timed JVM")
     require(run["preheat"]["requested_ticks"] == PREHEAT_TICKS
             and run["preheat"]["elapsed_ticks"] in (PREHEAT_TICKS, PREHEAT_TICKS + 1)
-            and run["preheat"]["check"]["verified_furnaces"] == POPULATION, "Preheat fixture invalid")
-    require(run["invalid_before_warmup"]["verified_furnaces"] == POPULATION, "Invalid input setup invalid")
+            and run["preheat"]["check"]["verified_furnaces"] == POPULATION
+            and run["preheat"]["check"]["verified_fuel_slot_count"] == 5, "Preheat fixture invalid")
+    require(run["invalid_before_warmup"]["verified_furnaces"] == POPULATION
+            and run["invalid_before_warmup"]["verified_fuel_slot_count"] == 5, "Invalid input setup invalid")
     require(run["warmup"]["requested_ticks"] == WARMUP_TICKS
             and run["warmup"]["elapsed_ticks"] in (WARMUP_TICKS, WARMUP_TICKS + 1)
-            and run["warmup"]["check"]["verified_furnaces"] == POPULATION, "Warmup fixture invalid")
+            and run["warmup"]["check"]["verified_furnaces"] == POPULATION
+            and run["warmup"]["check"]["verified_fuel_slot_count"] == 5, "Warmup fixture invalid")
     require(run["furnace_before"]["verified_furnaces"] == POPULATION
-            and run["furnace_after"]["verified_furnaces"] == POPULATION, "Furnace state verification failed")
+            and run["furnace_after"]["verified_furnaces"] == POPULATION
+            and run["furnace_after"]["verified_fuel_slot_count"] == 3, "Furnace state verification failed")
     require(run["furnace_before"]["stage"] == "before-measurement"
             and run["furnace_after"]["stage"] == "after-measurement", "Wrong furnace verification boundary")
     m = run["measurement"]
@@ -91,6 +116,20 @@ def check_run(run, pair, replicate):
             "Wrong measured tick interval")
     require(m["furnaces"] == POPULATION and m["furnace_ticks"] == POPULATION * m["elapsed_ticks"],
             "Wrong furnace-tick denominator")
+    frequency = m["cpu_frequency"]
+    observations = [frequency["before"], *frequency["samples"], frequency["after"]]
+    require(frequency["cpu"] == run["cpu"] and len(observations) >= 2,
+            "Missing measured-core CPU-frequency observations")
+    require(all(item["cpu"] == run["cpu"] and type(item["monotonic_ns"]) is int
+                and item["monotonic_ns"] > 0 for item in observations),
+            "Invalid CPU-frequency sample identity")
+    values = [item["frequency_khz"] for item in observations if item["frequency_khz"] is not None]
+    require(values, "No numeric CPU-frequency observations")
+    require(frequency["summary"]["sample_count"] == len(observations)
+            and frequency["summary"]["frequency_observation_count"] == len(values)
+            and frequency["summary"]["min_khz"] == min(values)
+            and frequency["summary"]["max_khz"] == max(values),
+            "CPU-frequency summary mismatch")
     require(type(m["cpu_ns"]) is int and m["cpu_ns"] > 0
             and type(m["wall_ns"]) is int and m["wall_ns"] > 0, "Invalid CPU/wall counters")
     require(isinstance(m["cpu_ns_per_game_tick"], (int, float)) and isfinite(m["cpu_ns_per_game_tick"])
@@ -143,12 +182,14 @@ def check_pair(root, pair):
     require(runs[0]["session"] != runs[1]["session"] and runs[0]["pid"] != runs[1]["pid"],
             "Pair did not use two fresh JVMs")
     shared = ("runner", "cpu", "physical", "workers", "inputs", "fixture_sha256", "jvm_args",
-              "affinity", "max_wait_fraction")
+              "affinity", "max_wait_fraction", "lab_config_audit")
     for key in shared:
         require(runs[0][key] == runs[1][key], "Pair mismatch: " + key)
     require(runs[0]["runner"] == manifest["runner"] and runs[0]["cpu"] == manifest["cpu"]
             and runs[0]["physical"] == manifest["physical"] and runs[0]["workers"] == manifest["workers"],
             "Run escaped its same-runner pair")
+    require(manifest["lab_config_audit"] == runs[0]["lab_config_audit"],
+            "Manifest LabConfig audit differs from run evidence")
     for replicate in RUNS:
         log = (root / f"console-{replicate}.log").read_text(encoding="utf-8", errors="replace")
         require("Loading Minecraft 26.3 with Fabric Loader 0.20.1" in log, "Wrong server/loader")
@@ -179,7 +220,28 @@ def summarize(pairs):
     deltas = [pair["second_vs_first_percent"] for pair in pairs]
     absolute = [abs(value) for value in deltas]
     measurements = [run["measurement"] for pair in pairs for run in pair["runs"]]
+    frequency_observations = []
+    for measurement in measurements:
+        frequency = measurement["cpu_frequency"]
+        frequency_observations.extend([frequency["before"], *frequency["samples"], frequency["after"]])
+    frequency_values = [item["frequency_khz"] for item in frequency_observations
+                        if item["frequency_khz"] is not None]
+    boot_ids = sorted({pair["runner"]["machine"]["boot_id"] for pair in pairs})
+    machine_ids = sorted({pair["runner"]["machine"]["machine_id_sha256"] for pair in pairs
+                          if pair["runner"]["machine"]["machine_id_sha256"]})
     return {
+        "host_identity": {
+            "unique_boot_ids": boot_ids,
+            "unique_machine_id_sha256": machine_ids,
+            "unique_hostnames": sorted({pair["runner"]["hostname"] for pair in pairs}),
+        },
+        "cpu_frequency_khz": {
+            "observation_count": len(frequency_observations),
+            "numeric_observation_count": len(frequency_values),
+            "min": min(frequency_values) if frequency_values else None,
+            "median": median(frequency_values) if frequency_values else None,
+            "max": max(frequency_values) if frequency_values else None,
+        },
         "pairs": len(pairs),
         "fresh_jvms": len(measurements),
         "configuration": CONFIGURATION,
