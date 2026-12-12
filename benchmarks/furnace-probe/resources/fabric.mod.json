@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "fast_recipes_furnace_probe",
+  "version": "1.0.0",
+  "name": "Fast Recipes Furnace Count Probe",
+  "environment": "server",
+  "mixins": [
+    "fast_recipes_furnace_probe.mixins.json"
+  ],
+  "depends": {
+    "fast_recipes": "*",
+    "minecraft": "=26.3"
+  }
+}

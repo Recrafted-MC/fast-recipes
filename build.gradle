@@ -65,6 +65,11 @@ sourceSets {
         resources.srcDirs = ['benchmarks/runtime/resources']
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
     }
+    furnaceProbe {
+        java.srcDirs = ['benchmarks/furnace-probe/java']
+        resources.srcDirs = ['benchmarks/furnace-probe/resources']
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    }
     batchHookProbe {
         java.srcDirs = ['benchmarks/batch-hooks/java']
         resources.srcDirs = ['benchmarks/batch-hooks/resources']
@@ -79,6 +84,13 @@ tasks.register('lookupProbeJar', Jar) {
     archiveClassifier = 'lookup-probe'
     destinationDirectory = layout.buildDirectory.dir('benchmark-libs')
     from sourceSets.lookupProbe.output
+}
+
+tasks.register('furnaceProbeJar', Jar) {
+    group = 'verification'
+    archiveClassifier = 'furnace-probe'
+    destinationDirectory = layout.buildDirectory.dir('benchmark-libs')
+    from sourceSets.furnaceProbe.output
 }
 
 tasks.register('batchHookProbeJar', Jar) {

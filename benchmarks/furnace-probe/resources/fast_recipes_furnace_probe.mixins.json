@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "package": "dev.fastrecipes.furnaceprobe.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "FurnaceTickMixin",
+    "FurnaceFields",
+    "CookingManagerMixin",
+    "CookingMapMixin",
+    "CookingCacheProbeMixin",
+    "FurnaceCommandsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
