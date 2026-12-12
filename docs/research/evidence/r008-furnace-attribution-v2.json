@@ -1,0 +1,505 @@
+{
+  "run": 48921111693,
+  "head": "e45bc0d410264bb5a33fef2146c5b2ce0c637318",
+  "summary_job": 150461257723,
+  "ci_run": 48921111677,
+  "source": "Exact completed verifier JSON from job logs; not independent raw reprocessing",
+  "artifacts": [
+    {
+      "name": "furnace-attribution-summary",
+      "id": 16594420172,
+      "digest": "sha256:6ce543ec5a7ebe5fd3540ba2748497bf298b99f6233d80e5e2c0c35ca47a9ff0",
+      "size_in_bytes": 1618
+    },
+    {
+      "name": "furnace-attribution-diagnostics-2",
+      "id": 16594285262,
+      "digest": "sha256:3eb5ff3006d60ae8dd5586bddff6ddf2db60ca7aef3c07d4c04088291c40f240",
+      "size_in_bytes": 6636
+    },
+    {
+      "name": "furnace-attribution-diagnostics-0",
+      "id": 16594030006,
+      "digest": "sha256:7c8fcb24dca46c9adb975694d64d735730685102e3286ed792996761f5f11cd6",
+      "size_in_bytes": 6541
+    },
+    {
+      "name": "furnace-attribution-1",
+      "id": 16593891153,
+      "digest": "sha256:1b34b8e25c8590d630ed017f253e1fd497df600ac070eb2aaa7f1a3a556900e2",
+      "size_in_bytes": 9410
+    },
+    {
+      "name": "furnace-attribution-0",
+      "id": 16593725537,
+      "digest": "sha256:81a295907a79f17e78d664ae03793cd4070ceeb785efc8dedc97c60014ac1d2a",
+      "size_in_bytes": 9532
+    },
+    {
+      "name": "furnace-attribution-preflight",
+      "id": 16593331081,
+      "digest": "sha256:659558e12f28021102ea38f3958000649226e5bfef0964596313392904bdcc10",
+      "size_in_bytes": 1255
+    },
+    {
+      "name": "furnace-attribution-2",
+      "id": 16593203484,
+      "digest": "sha256:39ae5a0e605fd6040ac2c9a5f3fd913a0f7578eb399bbdb60fcd45f5a3fa575e",
+      "size_in_bytes": 9596
+    },
+    {
+      "name": "furnace-attribution-diagnostics-1",
+      "id": 16592974950,
+      "digest": "sha256:6b61b8b853b5fa3cd5f8ae114958321b0287edc941661860f9d107e232c5625e",
+      "size_in_bytes": 6616
+    },
+    {
+      "name": "furnace-attribution-build",
+      "id": 16592634940,
+      "digest": "sha256:bdd5b60924ca4652d95d12450c528eb7a84d4f5768c8a38bed34d87865f07415",
+      "size_in_bytes": 67893358
+    }
+  ],
+  "report": {
+    "protocol": "r008-furnace-attribution-v2",
+    "valid": true,
+    "preflight": false,
+    "count_only": true,
+    "blocks": {
+      "0": {
+        "manifest": {
+          "protocol": "r008-furnace-attribution-v2",
+          "block": 0,
+          "arm": "stock-off",
+          "session": "furnace-attribution-c6de8917c5",
+          "inputs": {
+            "fast-recipes.jar": "f22bb452b45974bea0369f7fed3eae38ad24b94b0e7b5a9d3e504f1ee042bff9",
+            "furnace-probe.jar": "e0bdf79bdb33c454d44791a9bbde61d51aeaa2ea7f37fb6fac510236c8b8c133",
+            "lithium.jar": "1105ac94bed633f32e5d79de00139dd2425dca322ba6da74550aceaa889695af"
+          },
+          "fixture_sha256": "ecda71e8c588cbdec3ba09dd1f3982b0b0e7fd2016123215ae1fa7a35e48f3b7",
+          "quiet": {
+            "cpu": 3,
+            "siblings": [
+              2,
+              3
+            ],
+            "busy_percent": {
+              "2": 1,
+              "3": 0
+            },
+            "cpu_pressure_some_avg10": 1.21,
+            "waited_seconds": 16.004,
+            "max_busy_percent": 10,
+            "max_cpu_pressure_some_avg10": 5,
+            "stable_samples_required": 10,
+            "consecutive_quiet_samples": 10,
+            "quiet": true
+          },
+          "host": {
+            "load_1m": 0.535,
+            "cpu_count": 4,
+            "noisy": false,
+            "cgroup_cpu_stat": {
+              "usage_usec": 18396000,
+              "user_usec": 9684000,
+              "system_usec": 8712000,
+              "nice_usec": 47000,
+              "core_sched.force_idle_usec": 0,
+              "nr_periods": 0,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "cpu_pressure": "some avg10=1.21 avg60=1.43 avg300=0.40 total=1406600\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0"
+          },
+          "cpu": 3,
+          "physical": [
+            2,
+            3
+          ],
+          "workers": [
+            0,
+            1
+          ],
+          "controller_pid": 2569,
+          "jvm_args": [
+            "-Xms1G",
+            "-Xmx4G",
+            "-XX:+UseZGC",
+            "-Dterrarasa.faultInjection=true",
+            "-Dfastrecipes.furnaceHits=false",
+            "-Dfastrecipes.furnaceMisses=false",
+            "-Dfastrecipes.lookup=off",
+            "-Dfastrecipes.batchCrafting=false"
+          ],
+          "pid": 2579,
+          "tid": 2632
+        },
+        "cells": [
+          {
+            "workload": "empty",
+            "requested_ticks": 405,
+            "elapsed_ticks": 406,
+            "leading_ticks": 1,
+            "scheduled": 38976,
+            "executed": 38976,
+            "hinted": 0,
+            "hint_success": 0,
+            "fallback": 0,
+            "scans": 0,
+            "cached_miss": 0,
+            "present": 0
+          },
+          {
+            "workload": "steady",
+            "requested_ticks": 405,
+            "elapsed_ticks": 406,
+            "leading_ticks": 1,
+            "scheduled": 38976,
+            "executed": 38976,
+            "hinted": 38400,
+            "hint_success": 38400,
+            "fallback": 0,
+            "scans": 0,
+            "cached_miss": 0,
+            "present": 38400
+          },
+          {
+            "workload": "invalid",
+            "requested_ticks": 405,
+            "elapsed_ticks": 406,
+            "leading_ticks": 1,
+            "scheduled": 38976,
+            "executed": 38976,
+            "hinted": 38976,
+            "hint_success": 0,
+            "fallback": 38976,
+            "scans": 38976,
+            "cached_miss": 0,
+            "present": 0
+          },
+          {
+            "workload": "lit-invalid",
+            "requested_ticks": 405,
+            "elapsed_ticks": 406,
+            "leading_ticks": 1,
+            "scheduled": 38976,
+            "executed": 38976,
+            "hinted": 38976,
+            "hint_success": 0,
+            "fallback": 38976,
+            "scans": 38976,
+            "cached_miss": 0,
+            "present": 0
+          },
+          {
+            "workload": "transition",
+            "requested_ticks": 405,
+            "elapsed_ticks": 406,
+            "leading_ticks": 1,
+            "scheduled": 38976,
+            "executed": 38976,
+            "hinted": 38400,
+            "hint_success": 38400,
+            "fallback": 0,
+            "scans": 0,
+            "cached_miss": 0,
+            "present": 38400
+          }
+        ]
+      },
+      "1": {
+        "manifest": {
+          "protocol": "r008-furnace-attribution-v2",
+          "block": 1,
+          "arm": "stock-misses",
+          "session": "furnace-attribution-1f04cafe16",
+          "inputs": {
+            "fast-recipes.jar": "f22bb452b45974bea0369f7fed3eae38ad24b94b0e7b5a9d3e504f1ee042bff9",
+            "furnace-probe.jar": "e0bdf79bdb33c454d44791a9bbde61d51aeaa2ea7f37fb6fac510236c8b8c133",
+            "lithium.jar": "1105ac94bed633f32e5d79de00139dd2425dca322ba6da74550aceaa889695af"
+          },
+          "fixture_sha256": "ecda71e8c588cbdec3ba09dd1f3982b0b0e7fd2016123215ae1fa7a35e48f3b7",
+          "quiet": {
+            "cpu": 3,
+            "siblings": [
+              1,
+              3
+            ],
+            "busy_percent": {
+              "1": 1,
+              "3": 0
+            },
+            "cpu_pressure_some_avg10": 0.19,
+            "waited_seconds": 10.004,
+            "max_busy_percent": 10,
+            "max_cpu_pressure_some_avg10": 5,
+            "stable_samples_required": 10,
+            "consecutive_quiet_samples": 10,
+            "quiet": true
+          },
+          "host": {
+            "load_1m": 0.693,
+            "cpu_count": 4,
+            "noisy": false,
+            "cgroup_cpu_stat": {
+              "usage_usec": 17692066,
+              "user_usec": 10648670,
+              "system_usec": 7043396,
+              "nice_usec": 51000,
+              "core_sched.force_idle_usec": 0,
+              "nr_periods": 0,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "cpu_pressure": "some avg10=0.19 avg60=0.54 avg300=0.19 total=899714\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0"
+          },
+          "cpu": 3,
+          "physical": [
+            1,
+            3
+          ],
+          "workers": [
+            0,
+            2
+          ],
+          "controller_pid": 2755,
+          "jvm_args": [
+            "-Xms1G",
+            "-Xmx4G",
+            "-XX:+UseZGC",
+            "-Dterrarasa.faultInjection=true",
+            "-Dfastrecipes.furnaceHits=false",
+            "-Dfastrecipes.furnaceMisses=true",
+            "-Dfastrecipes.lookup=off",
+            "-Dfastrecipes.batchCrafting=false"
+          ],
+          "pid": 2762,
+          "tid": 2809
+        },
+        "cells": [
+          {
+            "workload": "empty",
+            "requested_ticks": 405,
+            "elapsed_ticks": 406,
+            "leading_ticks": 1,
+            "scheduled": 38976,
+            "executed": 38976,
+            "hinted": 0,
+            "hint_success": 0,
+            "fallback": 0,
+            "scans": 0,
+            "cached_miss": 0,
+            "present": 0
+          },
+          {
+            "workload": "steady",
+            "requested_ticks": 405,
+            "elapsed_ticks": 406,
+            "leading_ticks": 1,
+            "scheduled": 38976,
+            "executed": 38976,
+            "hinted": 38400,
+            "hint_success": 38400,
+            "fallback": 0,
+            "scans": 0,
+            "cached_miss": 0,
+            "present": 38400
+          },
+          {
+            "workload": "invalid",
+            "requested_ticks": 405,
+            "elapsed_ticks": 406,
+            "leading_ticks": 1,
+            "scheduled": 38976,
+            "executed": 38976,
+            "hinted": 38976,
+            "hint_success": 0,
+            "fallback": 38976,
+            "scans": 0,
+            "cached_miss": 38976,
+            "present": 0
+          },
+          {
+            "workload": "lit-invalid",
+            "requested_ticks": 405,
+            "elapsed_ticks": 406,
+            "leading_ticks": 1,
+            "scheduled": 38976,
+            "executed": 38976,
+            "hinted": 38976,
+            "hint_success": 0,
+            "fallback": 38976,
+            "scans": 0,
+            "cached_miss": 38976,
+            "present": 0
+          },
+          {
+            "workload": "transition",
+            "requested_ticks": 405,
+            "elapsed_ticks": 406,
+            "leading_ticks": 1,
+            "scheduled": 38976,
+            "executed": 38976,
+            "hinted": 38400,
+            "hint_success": 38400,
+            "fallback": 0,
+            "scans": 0,
+            "cached_miss": 0,
+            "present": 38400
+          }
+        ]
+      },
+      "2": {
+        "manifest": {
+          "protocol": "r008-furnace-attribution-v2",
+          "block": 2,
+          "arm": "lithium-off",
+          "session": "furnace-attribution-bbda1a751c",
+          "inputs": {
+            "fast-recipes.jar": "f22bb452b45974bea0369f7fed3eae38ad24b94b0e7b5a9d3e504f1ee042bff9",
+            "furnace-probe.jar": "e0bdf79bdb33c454d44791a9bbde61d51aeaa2ea7f37fb6fac510236c8b8c133",
+            "lithium.jar": "1105ac94bed633f32e5d79de00139dd2425dca322ba6da74550aceaa889695af"
+          },
+          "fixture_sha256": "ecda71e8c588cbdec3ba09dd1f3982b0b0e7fd2016123215ae1fa7a35e48f3b7",
+          "quiet": {
+            "cpu": 3,
+            "siblings": [
+              2,
+              3
+            ],
+            "busy_percent": {
+              "2": 1,
+              "3": 1.98
+            },
+            "cpu_pressure_some_avg10": 0.25,
+            "waited_seconds": 10.004,
+            "max_busy_percent": 10,
+            "max_cpu_pressure_some_avg10": 5,
+            "stable_samples_required": 10,
+            "consecutive_quiet_samples": 10,
+            "quiet": true
+          },
+          "host": {
+            "load_1m": 0.319,
+            "cpu_count": 4,
+            "noisy": false,
+            "cgroup_cpu_stat": {
+              "usage_usec": 20689000,
+              "user_usec": 11899000,
+              "system_usec": 8790000,
+              "nice_usec": 45000,
+              "core_sched.force_idle_usec": 0,
+              "nr_periods": 0,
+              "nr_throttled": 0,
+              "throttled_usec": 0,
+              "nr_bursts": 0,
+              "burst_usec": 0
+            },
+            "cpu_pressure": "some avg10=0.25 avg60=0.62 avg300=0.35 total=1458610\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0"
+          },
+          "cpu": 3,
+          "physical": [
+            2,
+            3
+          ],
+          "workers": [
+            0,
+            1
+          ],
+          "controller_pid": 2585,
+          "jvm_args": [
+            "-Xms1G",
+            "-Xmx4G",
+            "-XX:+UseZGC",
+            "-Dterrarasa.faultInjection=true",
+            "-Dfastrecipes.furnaceHits=false",
+            "-Dfastrecipes.furnaceMisses=false",
+            "-Dfastrecipes.lookup=off",
+            "-Dfastrecipes.batchCrafting=false"
+          ],
+          "pid": 2588,
+          "tid": 2636
+        },
+        "cells": [
+          {
+            "workload": "empty",
+            "requested_ticks": 405,
+            "elapsed_ticks": 406,
+            "leading_ticks": 1,
+            "scheduled": 38976,
+            "executed": 0,
+            "hinted": 0,
+            "hint_success": 0,
+            "fallback": 0,
+            "scans": 0,
+            "cached_miss": 0,
+            "present": 0
+          },
+          {
+            "workload": "steady",
+            "requested_ticks": 405,
+            "elapsed_ticks": 406,
+            "leading_ticks": 1,
+            "scheduled": 38976,
+            "executed": 38976,
+            "hinted": 38400,
+            "hint_success": 38400,
+            "fallback": 0,
+            "scans": 0,
+            "cached_miss": 0,
+            "present": 38400
+          },
+          {
+            "workload": "invalid",
+            "requested_ticks": 405,
+            "elapsed_ticks": 406,
+            "leading_ticks": 1,
+            "scheduled": 38976,
+            "executed": 96,
+            "hinted": 96,
+            "hint_success": 0,
+            "fallback": 96,
+            "scans": 96,
+            "cached_miss": 0,
+            "present": 0
+          },
+          {
+            "workload": "lit-invalid",
+            "requested_ticks": 405,
+            "elapsed_ticks": 406,
+            "leading_ticks": 1,
+            "scheduled": 38976,
+            "executed": 38976,
+            "hinted": 38976,
+            "hint_success": 0,
+            "fallback": 38976,
+            "scans": 38976,
+            "cached_miss": 0,
+            "present": 0
+          },
+          {
+            "workload": "transition",
+            "requested_ticks": 405,
+            "elapsed_ticks": 406,
+            "leading_ticks": 1,
+            "scheduled": 38976,
+            "executed": 38976,
+            "hinted": 38400,
+            "hint_success": 38400,
+            "fallback": 0,
+            "scans": 0,
+            "cached_miss": 0,
+            "present": 38400
+          }
+        ]
+      }
+    },
+    "errors": {},
+    "automatic_treatment": false
+  }
+}

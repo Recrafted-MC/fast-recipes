@@ -1,6 +1,6 @@
 # R-008: Cooking lookup and furnace execution
 
-Status: real-tick attribution diagnostic implemented; live feasibility pending. Both
+Status: attribution v2 passed; targeted composition and mutation feasibility next. Both
 existing cooking cache switches remain independently opt-in. R-007
 experimental work is closed. Follow the [experimental design policy](../experimental-design.md).
 
@@ -276,3 +276,38 @@ Correct final summary upload filename to attribution.json.
 Relaunch once under the same three-JVM cap (the one failed v1 JVM
 remains in actual cost accounting). No expansion before full archived
 stock baseline validation, no retries or performance campaign.
+
+
+## Completed attribution v2
+
+Run 48921111693, e45bc0d, all three JVMs, 15 cases, offline
+verification and CI passed (3m13s). Exact report and artifact
+digests: [evidence/r008-furnace-attribution-v2.json](evidence/r008-furnace-attribution-v2.json).
+All cases independently recorded one leading world tick and 405
+sprint decisions: 406 elapsed, 38,976 scheduled furnace-ticks each.
+Actual total scheduled 584,640; original failed JVM separate.
+No independent raw reanalysis in this review.
+
+| Workload | Stock off ticks / map | Stock misses ticks / map | Lithium off ticks / map |
+| --- | --- | --- | --- |
+| Empty | 38976 / 0 | 38976 / 0 | 0 / 0 |
+| Steady | 38976 / 0 | 38976 / 0 | 38976 / 0 |
+| Invalid | 38976 / 38976 | 38976 / 0 | 96 / 96 |
+| Lit invalid | 38976 / 38976 | 38976 / 0 | 38976 / 38976 |
+| Transition | 38976 / 0 | 38976 / 0 | 38976 / 0 |
+
+All six valid tick cases each performed 38,400 successful hints and
+zero fallbacks (230,400 total). Setup outside scope can prime hints
+and caches. Both invalid stock misses cases served 38,976 cached
+misses, zero map searches, warmed result only. Lithium removes
+405/406 (99.754%) of unlit invalid ticks/searches, all settled empty
+ticks, no lit-invalid ticks/searches. This explains an absence of
+repeated work in the tested unlit composition, not a timing result
+or causal proof for every historical noisy comparison. No positive
+cache opportunity in the measured valid tick cases. No prevalence,
+whole-server CPU or release claims.
+
+Next: bounded actual Lithium+misses composition verification, then
+separate uninstrumented timing design for lit-invalid. Examine actual
+input-change lookups before spending on positive caching. Preserve
+v2 verifier and evidence; new scope/protocol. Keep both flags opt-in.
