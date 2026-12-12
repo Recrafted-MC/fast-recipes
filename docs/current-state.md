@@ -46,7 +46,11 @@ see [verification](verification.md) for compatibility coverage.
 The original stock batching implementation passed standalone CPU qualification;
 packet-only batching did not pass all cells. Lithium functional composition and
 screen evidence are available in [R-007](research/R-007-batching.md). Defaults
-remain unchanged. The targeted Lithium campaign retains its original gates.
-New research follows the [experimental design policy](experimental-design.md),
-starting with [focused crafting measurement design](research/R-007M-measurement-design.md)
-before expanding campaigns for batching or other stations.
+remain unchanged. R-007's experimental work is closed; original stock batching is retained
+as opt-in. The focused [intensity screen](research/R-007S-focused-intensity.md)
+passed for four-slot quick moves of 1, 4, 16 and 64 crafts; those are
+focused CPU/allocation results, not whole-server or release claims.
+Lithium heavy mixed qualified under the original gate; remainder A/A
+remains unresolved. Packet-only is not promoted. New research follows
+the [experimental design policy](experimental-design.md), now focusing
+on [R-008 cooking](research/R-008-cooking.md).

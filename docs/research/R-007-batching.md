@@ -850,3 +850,23 @@ all four JVMs observable for both classes, 16-segment resolution
 and [stock intensity screen](R-007S-focused-intensity.md) for next
 decision. Do not reopen packet-only or remainder qualification
 without a distinct question and validated fixture. No release change.
+
+## Final research disposition (closed)
+
+R-007M and R-007S are complete. The original stock implementation is
+retained as independent opt-in; the focused stock table workloads of
+1/4/16/64 crafts saved 5.88/9.44/15.93/22.82% focused CPU, with
+approximately 3.4–3.5 kB less allocation per craft. All four intensities
+passed their respective directional screens, not a new release gate.
+Ordinary pickups show no convincing cost; one-slot plank quick moves
+show a small positive CPU and allocation effect below the cost screen.
+See [R-007S](R-007S-focused-intensity.md) for exact evidence and limitations.
+Reject lifecycle retention and detached reuse; defer the single-slot
+predicate; do not promote packet-only batching. Preserve the prior
+standalone qualification (stock 6/6, packet-only 3/6), separate Lithium
+heavy mixed pass and remainder A/A failure. In particular, an A/A
+failure is not evidence of a treatment regression. No new compatibility
+or formal ordinary equivalence claim. No further campaigns authorized
+by this closure. All production flags and release defaults unchanged;
+any future promotion requires an explicit release decision and attention
+to mixed/custom and Lithium paths. Proceed to [R-008 cooking](R-008-cooking.md).

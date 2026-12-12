@@ -199,6 +199,10 @@ driver retains the failed attempt and retries that instance from scratch.
 
 ## Furnace cache study
 
+The historical runner below is retained for reproduction, not as the next
+qualification protocol. See [R-008](research/R-008-cooking.md) for the
+source/evidence audit and decision-oriented real-tick feasibility design.
+
 `scripts/run-furnace-study.py` compares both furnace cache switches, alone
 and together, against two identical off controls. Each block uses fresh
 Fabric servers with and without Lithium. Each server measures 96 furnaces

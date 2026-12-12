@@ -1,6 +1,6 @@
 # R-007S: Focused stock intensity screen
 
-Status: first stock screen completed; targeted short-density follow-up frozen. No release
+Status: closed; stock intensity and short-density screens completed. No release
 gate or default change. R-007M closed for stock inventory measurement
 after four observable A/A JVMs (107/128 accepted), 16-segment median
 absolute A/A differences 2.68% ordinary and 3.29% sustained.
@@ -165,3 +165,31 @@ preflights. Increased actual crafting work, not more JVM launches.
 New short-cell precision remains exploratory; a reproducible
 negative effect is not a formal release qualification. No new
 packet-only/remainder/Lithium campaign or single-slot variant.
+
+## Final short-density outcome
+
+Run 48899965282 at 92e2651 and CI 48899965287 passed. All four JVMs,
+12/12 workload/JVM combinations observable, 160/192 accepted measured
+pairs, zero observed affinity violations and zero unobservable measured
+raw sibling windows (median raw ticks 5–26.5). Exact summary rows and
+artifact digests: [evidence/r007s-short-density-v1.json](evidence/r007s-short-density-v1.json).
+These are archived verifier summaries, not a new independent raw analysis.
+
+| Crafts per four-slot quick move | Median block CPU change | Paired median CPU delta/take (us) | Median allocation delta/craft (B) |
+| --- | ---: | ---: | ---: |
+| 1 | -5.8787% | -4.7830 | -3400 |
+| 4 | -9.4417% | -6.7395 | -3482.02 |
+| 16 | -15.9343% | -20.3076 | -3524.64 |
+| 64 (prior v1, not pooled) | -22.8227% | -84.4902 | -3530.27 |
+
+All three short-density cells meet the predefined benefit screen:
+negative median in every block, aggregate <=-5%, both order medians
+negative. The smallest sampled four-slot table quick move benefits;
+no general exact break-even for every recipe. Single-craft CPU includes
+the fixed result take and broadcast boundary, not only matching.
+Block 2 table4 early/late drift -22.45% off and -16.92% on;
+short-cell independent A/A calibration absent. These remain exploratory
+focused effects, not equivalence or server-wide/release claims.
+The observed 4m19s workflow completed the full fixed budget; no automatic
+retry or further intensity screen. Defer single-slot bypass. Close
+R-007S and return to the final R-007 decision.
