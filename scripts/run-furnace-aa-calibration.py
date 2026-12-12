@@ -93,7 +93,7 @@ def write_timing_functions(server):
             f"if data block {pos} Items[{{Slot:0b,id:\"minecraft:bedrock\",count:2}}] "
             f"if data block {pos} Items[{{Slot:1b,id:\"minecraft:coal_block\",count:1}}] "
             f"unless data block {pos} Items[{{Slot:2b}}] "
-            f"if data block {pos} {{cooking_time_spent:0s,cooking_total_time:200s}} "
+            f"if data block {pos} {{cooking_time_spent:0,cooking_total_time:200}} "
             f"store result score #burn fr_furnaces run data get block {pos} lit_time_remaining",
             "execute if score #burn fr_furnaces matches 1.. run scoreboard players add verified fr_furnaces 1",
         ))
