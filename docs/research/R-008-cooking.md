@@ -1,6 +1,6 @@
 # R-008: Cooking lookup and furnace execution
 
-Status: attribution v2 passed; targeted composition and mutation feasibility next. Both
+Status: attribution v2 passed; composition/input-change count diagnostic implemented and launched. Both
 existing cooking cache switches remain independently opt-in. R-007
 experimental work is closed. Follow the [experimental design policy](../experimental-design.md).
 
@@ -311,3 +311,83 @@ Next: bounded actual Lithium+misses composition verification, then
 separate uninstrumented timing design for lit-invalid. Examine actual
 input-change lookups before spending on positive caching. Preserve
 v2 verifier and evidence; new scope/protocol. Keep both flags opt-in.
+
+## Composition and mutation feasibility (frozen)
+
+Pinned server setItem bytecode: slot 0 and NOT (nonempty new stack
+with same item and components as old) calls getTotalCookTime, resets
+cookingTimer and marks changed. Stack count is not part of the equality
+test. getTotalCookTime constructs SingleRecipeInput, calls CachedCheck
+and uses recipe duration or 200 on absent result. CachedCheck retains
+last successful key when a lookup misses. Thus same-item count changes
+need not cause lookup; distinct valid transitions may need fallback;
+returning to last valid item after a miss may reuse its hint.
+
+Protocol r008-furnace-composition-v1, 3 fresh JVMs maximum:
+stock off first, stock misses-only and Lithium misses-only gated by
+archive validation. All flags except misses disabled as before.
+Stock off/misses repeated only as matched controls for new mutation
+scope; historical v2 remains unchanged. One lit-invalid real tick
+window per JVM, same 96 positions and 405 requested ticks; use v2
+exact verified interval, burn, state and count invariants even with
+Lithium (all ticks must execute and no output/progress). Enabled arms
+must replace every fallback with warmed cached negative outcomes.
+This is the first direct composition check on that workload.
+
+Then four mutation cases on freshly placed settled, unlit, unfueled
+real furnaces. Stage initial input outside scope, preserve attached
+entities, execute eight alternating rounds of 96 actual input-slot
+setItem calls. The companion command invokes the real block entity
+method synchronously, not a simulated container or recipe lookup.
+Count only during each call with exact fixture scope. Assert every
+input mutation actually takes effect, frozen idle world and zero
+world-time advancement, no sprint, exact before/after input and
+untouched fuel/output/burn/progress/cook duration, all count
+conservation. This excludes hopper, network, command dispatch and
+world ticking; no timing inference. Expected per round:
+
+| Case | Initial and subsequent inputs | Hinted calls | Fallback |
+| --- | --- | ---: | ---: |
+| Same-item | raw iron x2 -> x1 -> x2 | 0 | 0 |
+| Distinct valid | sand -> cobblestone -> sand | 96 | 96 |
+| Distinct invalid | bedrock -> barrier -> bedrock | 96 | 96 |
+| Mixed | sand -> bedrock -> sand | 96 | 96 / 0 |
+
+Positive caching disabled throughout. For valid fallback map searches
+must equal 96; potential positive cache opportunity, not actual
+benefit. Miss-enabled invalid transitions may have cold first
+fallback (barrier not previously staged); report actual searches
+and reuse rather than assume zero cold work. For mixed returns to sand,
+the existing successful hint should be retained. Count diagnostic
+validates scope only, not input-transfer prevalence. Preserve complete
+per-round rows, state snapshots, count extrema, task audits and
+summary; same pinned inputs/loader, world and cgroup checks. Separate
+companion-only flag gates mutation command. Budget 3 lit-invalid
+windows (116,640 nominal scheduled furnace-ticks plus verified leading
+ticks), 96 mutation rounds (9,216 actual setItem calls), setup
+excluded. No automatic retries, timing or production change.
+
+## Timing decision after composition
+
+If Lithium misses passes, prioritize uninstrumented lit-invalid
+CPU per actual elapsed tick/furnace-tick and absolute CPU saving.
+Use real frozen sprint with all furnaces preheated and changed to
+bedrock outside timing. Separate setup, sprint completion and exact
+fuel/input/output/progress verification; no counting companion in
+timed server. Need establish exact elapsed world-time denominator
+and host quality without probe; verify all 96 positions, retain
+raw counters and task audits, avoid timing artificial state setup.
+Use startup flags rather than introduce mutable production flags:
+counterbalance fresh JVMs on matched runner with shared pinned
+build and balanced order. First small same-configuration A/A
+calibration on stock and Lithium, maximum four independent
+same-runner pairs total; decide density and achievable margin before
+a separate off/on screen. Do not reuse tick-count data as CPU
+calibration or compare unrelated hosted runners as matched treatment.
+A/A may show little need to time stock again given existing evidence;
+record any narrower decision. No automatic treatment from count gate.
+Mutation counts determine whether to focus further on a real
+setItem CPU/alloc diagnostic (same-item negative control, distinct
+valid misses-only overhead, positive-cache candidate). Do not infer
+real-world benefit from forced alternation alone. No release or
+default change. 

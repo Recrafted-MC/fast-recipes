@@ -53,3 +53,5 @@ jobs:
       - run: python3 scripts/test-focused-short.py
       - run: python3 -m py_compile scripts/run-furnace-attribution.py scripts/check-furnace-attribution.py scripts/furnace-attribution-spec.py
       - run: python3 scripts/test-furnace-attribution.py
+      - run: python3 -m py_compile scripts/run-furnace-composition.py scripts/check-furnace-composition.py scripts/furnace-composition-spec.py
+      - run: python3 scripts/test-furnace-composition.py
