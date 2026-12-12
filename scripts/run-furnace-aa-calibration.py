@@ -267,7 +267,7 @@ def summarize_cpu_frequency(samples):
 
 
 def audited_lab_options(lab):
-    options = lab_options
+    options = lab.server_options()
     source_path = inspect.getsourcefile(fixture.LabConfig)
     require(source_path is not None and Path(source_path).is_file(),
             "Cannot locate the shared mc_lab LabConfig source")
@@ -320,7 +320,7 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
     for jar in (args.mod, args.lithium):
         shutil.copy2(jar, mods)
 
-    options = lab.server_options()
+    options = lab_options
     jvm_args = [
         *options["jvm_args"],
         "-Dfastrecipes.furnaceHits=false",
