@@ -33,13 +33,14 @@ def main():
     os.environ["MC_TEST_PROTOCOL_VERSION"]="777"
     options=fixture.LabConfig.from_env().server_options()
     server=fixture.ServerProcess(a.install.resolve(),session,"java",fixture.PacketIds.load(a.packets),loader="fabric",mods=mods,command_prefix=options["command_prefix"],
-        jvm_args=["-Xms2G","-Xmx2G",*options["jvm_args"],"-Dfastrecipes.furnaceHits=false",f"-Dfastrecipes.furnaceMisses={str(a.block==1).lower()}","-Dfastrecipes.lookup=off","-Dfastrecipes.batchCrafting=false"])
+        jvm_args=[*options["jvm_args"],"-Dfastrecipes.furnaceHits=false",f"-Dfastrecipes.furnaceMisses={str(a.block==1).lower()}","-Dfastrecipes.lookup=off","-Dfastrecipes.batchCrafting=false"])
     a.output.mkdir(parents=True,exist_ok=False)
     def save(name,obj): fixture.save(a.output/name,obj)
     meta={"protocol":spec.PROTOCOL,"block":a.block,"arm":arm,"session":session,
         "inputs":{j.name:hashlib.sha256(j.read_bytes()).hexdigest() for j in (a.mod,a.probe,a.lithium)},
         "fixture_sha256":fixture.install_fixture(server.world,0),"quiet":q.as_dict(),"host":snapshot_host(),
         "cpu":a.cpu,"physical":sorted(physical),"workers":sorted(workers),"controller_pid":os.getpid(),"jvm_args":server.jvmOptions()}
+    spec.require(all(sum(x.startswith(prefix) for x in meta["jvm_args"])==1 for prefix in ("-Xms","-Xmx")),"Duplicate or missing heap settings")
     save("manifest.json",meta)
     try:
         server.start()

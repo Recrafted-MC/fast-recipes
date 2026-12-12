@@ -19,6 +19,7 @@ def load(root,b):
     spec.require(len(m["physical"])==2 and m["cpu"] in m["physical"] and len(m["workers"])>=2 and not set(m["physical"])&set(m["workers"]),"Topology")
     spec.require(m["quiet"]["quiet"] is True,"Quiet gate")
     args=m["jvm_args"]
+    spec.require(all(sum(x.startswith(prefix) for x in args)==1 for prefix in ("-Xms","-Xmx")),"Duplicate or missing heap settings")
     for flag in ("-Dfastrecipes.furnaceHits=false","-Dfastrecipes.furnaceMisses="+str(b==1).lower()):
         spec.require(flag in args,"Wrong cache setting")
     c=read(root,"completed.json");rows=read(root,"windows.json")

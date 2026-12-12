@@ -224,3 +224,55 @@ count windows, 583,200 scheduled furnace-ticks, plus bounded setup
 sprints; no retries or automatic treatment. If observed invariants
 differ, inspect before any expansion. Timing remains a separate
 future decision. No production source or default changes.
+
+## First preflight failure and bounded correction
+
+Run 48915279709 at 38b194d: preparation and CI 48915279711 passed.
+Stock-off measure job 150440956041 stopped at the first empty window:
+"Unexpected elapsed game ticks". No other workloads or JVMs ran.
+Raw artifact 16591055608, SHA-256
+caddcb8e110afa962a2e16b9ceefe6b7f4d1ce834a0aecf96cf1b9c230c4b30d
+downloaded and verified. Game time 99 -> 505, elapsed 406; all 96
+furnaces executed 406 ticks (38976), no hinted or fallback lookups,
+all state unchanged. Incomplete v1 evidence is not a passing baseline.
+
+Re-inspected exact pinned bytecode: ServerTickRateManager.requestGameToSprint
+sets remaining and scheduled counts, saves previous frozen state, and
+sets frozen=false; TickRateManager.setFrozen only updates isFrozen.
+MinecraftServer.runServer calls checkShouldSprintThisTick before
+processPacketsAndTick -> tickServer -> TickRateManager.tick, which
+updates runGameElements from isFrozen/step state. When runGameElements
+is still false after unfreezing, checkShouldSprintThisTick returns false
+without decrementing the sprint count, allowing one ordinary world
+tick before the counted sprint. RCON executes on the server thread via
+executeBlocking. finishTickSprint restores the prior frozen flag.
+This explains a possible leading tick and is consistent with v1's
+observations; v1 did not record scheduling decisions, so the exact
+placement of its extra tick was not independently observed.
+
+Version the corrected protocol r008-furnace-attribution-v2. Retain
+405 requested sprint ticks and all existing workload/count/state
+contracts. Companion records request time/count, every true sprint
+decision (assert consecutive game time), first/last decision and
+finish time, and checks frozen idle boundaries. Require one request
+and finish, exactly 405 decisions, first decision at observation
+start or start+1, last at first+404, finish/end at last+1, no ticks
+before request or after finish, both independent elapsed clocks agree.
+Use actual 405/406 elapsed ticks for the scheduled population,
+stock tick equality, maximum executed ticks and lit-invalid burn
+decrement. Never accept a blanket +/-1 difference. Tests exercise
+both leading-tick possibilities, incomplete/multiple sprint,
+unmatched clocks, trailing/extra leading ticks, stock tick loss,
+conservation and fuel delta. The synthetic 406 test reproduces
+the old empty counts with hypothetical v2 boundary metadata;
+it is not a reconstruction of unavailable v1 scheduler observations.
+
+Remove redundant explicit -Xms2G/-Xmx2G arguments; use existing
+harness defaults (previous manifest -Xms1G/-Xmx4G followed by
+-Xms2G/-Xmx2G). Thus effective heap settings change in this
+count-only diagnostic; no timing comparison to v1, assert exactly
+one min/max pair and retain actual args. No production changes.
+Correct final summary upload filename to attribution.json.
+Relaunch once under the same three-JVM cap (the one failed v1 JVM
+remains in actual cost accounting). No expansion before full archived
+stock baseline validation, no retries or performance campaign.

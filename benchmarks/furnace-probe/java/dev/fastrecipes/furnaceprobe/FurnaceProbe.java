@@ -17,6 +17,8 @@ public final class FurnaceProbe {
     private static ServerLevel level;
     private static int current=-1;
     private static long start;
+    private static int requested, requests, decisions, finishes;
+    private static long requestTime, firstDecision, lastDecision, finishTime;
     private static long[][] counts;
     private static final String[] KEYS={"ticks","hinted","fallback","present","scans","cached_miss","cached_hit"};
     private static int index(BlockPos p) {
@@ -38,15 +40,50 @@ public final class FurnaceProbe {
     public static void count(int k) {
         if (current>=0) counts[current][k]++;
     }
+    private static void requireFrozen(ServerLevel l) {
+        var rate=l.getServer().tickRateManager();
+        if (!rate.isFrozen() || rate.isSprinting() || rate.isSteppingForward())
+            throw new IllegalStateException("Fixture boundary is not frozen and idle");
+    }
+    public static void sprintRequested(int ticks) {
+        if (level==null) return;
+        requests++; requested=ticks; requestTime=level.getGameTime();
+    }
+    public static void sprintDecision() {
+        if (level==null) return;
+        long time=level.getGameTime();
+        if (decisions==0) firstDecision=time;
+        else if (time!=lastDecision+1) throw new IllegalStateException("Nonconsecutive sprint decisions");
+        lastDecision=time; decisions++;
+    }
+    public static void sprintFinished() {
+        if (level==null) return;
+        finishes++; finishTime=level.getGameTime();
+    }
     public static String begin(ServerLevel l) {
         if (level!=null || current!=-1) throw new IllegalStateException("Active count scope");
-        counts=new long[96][KEYS.length]; start=l.getGameTime(); level=l;
+        requireFrozen(l);
+        counts=new long[96][KEYS.length]; start=l.getGameTime();
+        requested=requests=decisions=finishes=0;
+        requestTime=firstDecision=lastDecision=finishTime=-1;
+        level=l;
         return "{\"started\":true}";
     }
     public static String end(ServerLevel l) {
         if (level!=l || current!=-1) throw new IllegalStateException("Invalid count scope exit");
+        requireFrozen(l);
         var result=new JsonObject();
         result.addProperty("ticks_elapsed",l.getGameTime()-start);
+        result.addProperty("start_game_time",start);
+        result.addProperty("end_game_time",l.getGameTime());
+        result.addProperty("sprint_requests",requests);
+        result.addProperty("sprint_requested_ticks",requested);
+        result.addProperty("sprint_request_game_time",requestTime);
+        result.addProperty("sprint_decisions",decisions);
+        result.addProperty("first_sprint_game_time",firstDecision);
+        result.addProperty("last_sprint_game_time",lastDecision);
+        result.addProperty("sprint_finishes",finishes);
+        result.addProperty("sprint_finish_game_time",finishTime);
         for (int k=0;k<KEYS.length;k++) {
             final int column=k;
             var values=Arrays.stream(counts).mapToLong(r->r[column]).summaryStatistics();
@@ -62,6 +99,7 @@ public final class FurnaceProbe {
     }
     public static String snapshot(ServerLevel l) {
         if (level!=null) throw new IllegalStateException("Snapshot during measurement");
+        requireFrozen(l);
         var states=new TreeMap<String,Integer>();
         for (int x=2;x<14;x++) for (int z=2;z<10;z++) {
             var pos=new BlockPos(x,200,z);
@@ -76,6 +114,7 @@ public final class FurnaceProbe {
         }
         var out=new JsonObject();
         out.addProperty("game_time",l.getGameTime());
+        out.addProperty("frozen_idle",true);
         out.add("states",new Gson().toJsonTree(states));
         return out.toString();
     }
