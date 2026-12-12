@@ -43,9 +43,12 @@ PROTOCOL = "r008-furnace-aa-v2"
 POPULATION = 96
 PREHEAT_TICKS = 20
 WARMUP_TICKS = 4050
-MEASURE_TICKS = 40500
+MEASUREMENT_SEGMENTS = 4
+MEASURE_SEGMENT_TICKS = 10125
+MEASURE_TICKS = MEASUREMENT_SEGMENTS * MEASURE_SEGMENT_TICKS
+RECHARGE_TICKS = 2000
 MAX_WAIT_FRACTION = 0.25
-FUEL_SLOT_COUNTS = {"check_preheat": 5, "check_invalid": 5, "check_invalid_after": 3}
+FUEL_SLOT_COUNTS = {"check_preheat": 1, "check_invalid": 1, "check_recharge": 1}
 
 
 def require(condition, message):
@@ -78,40 +81,49 @@ def write_timing_functions(server):
 
     preheat = []
     check_preheat = []
+    load_invalid = []
     check_invalid = []
-    check_invalid_after = []
+    recharge = []
+    check_recharge = []
     for pos in fixture.POSITIONS:
         preheat.extend((
-            f"item replace block {pos} container.0 with minecraft:raw_iron 2",
-            f"item replace block {pos} container.1 with minecraft:coal_block 6",
+            f"item replace block {pos} container.0 with minecraft:raw_iron 64",
+            f"item replace block {pos} container.1 with minecraft:coal_block 2",
             f"item replace block {pos} container.2 with minecraft:air",
         ))
         check_preheat.extend((
             "scoreboard players set #progress fr_furnaces 0",
             f"execute if block {pos} minecraft:furnace[lit=true] "
-            f"if data block {pos} Items[{{Slot:0b,id:\"minecraft:raw_iron\",count:2}}] "
-            f"if data block {pos} Items[{{Slot:1b,id:\"minecraft:coal_block\",count:5}}] "
+            f"if data block {pos} Items[{{Slot:0b,id:\"minecraft:raw_iron\",count:64}}] "
+            f"if data block {pos} Items[{{Slot:1b,id:\"minecraft:coal_block\",count:1}}] "
             f"unless data block {pos} Items[{{Slot:2b}}] "
             f"store result score #progress fr_furnaces run data get block {pos} cooking_time_spent",
             "execute if score #progress fr_furnaces matches 1.. run scoreboard players add verified fr_furnaces 1",
+        ))
+        load_invalid.extend((
+            f"item replace block {pos} container.0 with minecraft:bedrock 2",
+            f"item replace block {pos} container.2 with minecraft:air",
         ))
         check_invalid.extend((
             "scoreboard players set #burn fr_furnaces 0",
             f"execute if block {pos} minecraft:furnace[lit=true] "
             f"if data block {pos} Items[{{Slot:0b,id:\"minecraft:bedrock\",count:2}}] "
-            f"if data block {pos} Items[{{Slot:1b,id:\"minecraft:coal_block\",count:5}}] "
+            f"if data block {pos} Items[{{Slot:1b,id:\"minecraft:coal_block\",count:1}}] "
             f"unless data block {pos} Items[{{Slot:2b}}] "
             f"if data block {pos} {{cooking_time_spent:0,cooking_total_time:200}} "
             f"store result score #burn fr_furnaces run data get block {pos} lit_time_remaining",
             "execute if score #burn fr_furnaces matches 1.. run scoreboard players add verified fr_furnaces 1",
         ))
-        check_invalid_after.extend((
+        recharge.extend((
+            f"item replace block {pos} container.0 with minecraft:raw_iron 64",
+            f"item replace block {pos} container.1 with minecraft:coal_block 2",
+            f"item replace block {pos} container.2 with minecraft:air",
+        ))
+        check_recharge.extend((
             "scoreboard players set #burn fr_furnaces 0",
             f"execute if block {pos} minecraft:furnace[lit=true] "
-            f"if data block {pos} Items[{{Slot:0b,id:\"minecraft:bedrock\",count:2}}] "
-            f"if data block {pos} Items[{{Slot:1b,id:\"minecraft:coal_block\",count:3}}] "
-            f"unless data block {pos} Items[{{Slot:2b}}] "
-            f"if data block {pos} {{cooking_time_spent:0,cooking_total_time:200}} "
+            f"if data block {pos} Items[{{Slot:0b,id:\"minecraft:raw_iron\"}}] "
+            f"if data block {pos} Items[{{Slot:1b,id:\"minecraft:coal_block\",count:1}}] "
             f"store result score #burn fr_furnaces run data get block {pos} lit_time_remaining",
             "execute if score #burn fr_furnaces matches 1.. run scoreboard players add verified fr_furnaces 1",
         ))
@@ -119,8 +131,10 @@ def write_timing_functions(server):
     for name, commands in (
         ("load_preheat", preheat),
         ("check_preheat", check_preheat),
+        ("load_invalid", load_invalid),
         ("check_invalid", check_invalid),
-        ("check_invalid_after", check_invalid_after),
+        ("recharge", recharge),
+        ("check_recharge", check_recharge),
     ):
         (functions / f"{name}.mcfunction").write_text("\n".join(commands) + "\n", encoding="utf-8")
     return fixture_digest(pack)
@@ -286,25 +300,51 @@ def audited_lab_options(lab):
             for number, line in enumerate(text.splitlines(), 1)
             if any(token in line.lower() for token in ("terrarasa", "faultinjection", "fault_injection"))
         )
-    raw_jvm_args = list(options.get("jvm_args", []))
-    removed_flags = [
-        arg for arg in raw_jvm_args
-        if arg.lower().startswith("-dterrarasa.faultinjection=")
-    ]
-    filtered_jvm_args = [arg for arg in raw_jvm_args if arg not in removed_flags]
     audit = {
         "source_path": str(source_file),
         "source_sha256": hashlib.sha256(source_file.read_bytes()).hexdigest(),
         "source_matches": source_matches,
         "from_env_source": from_env_source,
         "server_options_source": server_options_source,
-        "server_options_jvm_args_before_filter": raw_jvm_args,
-        "removed_unloaded_mod_flags": removed_flags,
-        "server_options_jvm_args_after_filter": filtered_jvm_args,
+        "server_options_jvm_args": list(options.get("jvm_args", [])),
     }
-    options = dict(options)
-    options["jvm_args"] = filtered_jvm_args
     return options, audit
+
+
+def server_process_audit(server):
+    cls = fixture.ServerProcess
+    source_path = inspect.getsourcefile(cls)
+    require(source_path is not None and Path(source_path).is_file(),
+            "Cannot locate the shared mc_testkit ServerProcess source")
+    source_file = Path(source_path)
+    source_text = source_file.read_text(encoding="utf-8")
+    init_source = inspect.getsource(cls.__init__)
+    jvm_options_source = inspect.getsource(cls.jvmOptions)
+    source_matches = []
+    for label, text in (
+        ("module", source_text),
+        ("constructor", init_source),
+        ("jvmOptions", jvm_options_source),
+    ):
+        source_matches.extend(
+            {"source": label, "line": number, "text": line.strip()}
+            for number, line in enumerate(text.splitlines(), 1)
+            if any(token in line.lower() for token in ("terrarasa", "faultinjection", "fault_injection"))
+        )
+    java_option_environment = {
+        key: os.environ.get(key)
+        for key in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")
+    }
+    return {
+        "source_path": str(source_file),
+        "source_sha256": hashlib.sha256(source_file.read_bytes()).hexdigest(),
+        "source_matches": source_matches,
+        "constructor_source": init_source,
+        "jvm_options_source": jvm_options_source,
+        "java_option_environment": java_option_environment,
+        "instance_jvm_args": getattr(server, "jvm_args", None),
+        "actual_jvm_args": list(server.jvmOptions()),
+    }
 
 
 def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physical, workers, output):
@@ -332,6 +372,18 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
         args.install, session, "java", packets, loader="fabric", mods=mods,
         command_prefix=options["command_prefix"], jvm_args=jvm_args,
     )
+    runtime_audit = server_process_audit(server)
+    save(output / f"runtime-audit-{replicate}.json", runtime_audit)
+    unexpected_args = [
+        arg for arg in runtime_audit["actual_jvm_args"]
+        if "terrarasa.faultinjection" in arg.lower()
+    ]
+    unexpected_environment = [
+        key for key, value in runtime_audit["java_option_environment"].items()
+        if value and "terrarasa.faultinjection" in value.lower()
+    ]
+    require(not unexpected_args and not unexpected_environment,
+            "Unexpected TerraRasa fault-injection option; inspect runtime-audit artifact before timing")
     require(len(list(mods.glob("*.jar"))) == 2, "Timed JVM must contain only Fast Recipes and Lithium")
     fixture_hash = fixture.install_fixture(server.world, 0)
     fixture_hash = write_timing_functions(server)
@@ -350,12 +402,13 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
         "fixture_sha256": actual_fixture_hash,
         "runner": runner_identity(),
         "lab_config_audit": lab_audit,
+        "server_process_audit": runtime_audit,
         "cpu": cpu,
         "physical": sorted(physical),
         "workers": sorted(workers),
         "quiet": quiet.as_dict(),
         "host_before": snapshot_host(),
-        "jvm_args": server.jvmOptions(),
+        "jvm_args": runtime_audit["actual_jvm_args"],
         "max_wait_fraction": MAX_WAIT_FRACTION,
     }
 
@@ -401,60 +454,147 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
                 f"Unexpected preheat elapsed ticks: {preheat_elapsed}")
         preheat_check = verify_furnaces(server, "check_preheat")
 
-        for pos in fixture.POSITIONS:
-            reply = server.rcon(f"item replace block {pos} container.0 with minecraft:bedrock 2")
-            require("replaced" in reply.lower(), f"Bedrock input transition failed at {pos}: {reply}")
+        function(server, "load_invalid")
         invalid_before_warmup = verify_furnaces(server, "check_invalid")
 
-        warmup_start = game_time(server)
-        warmup_log = sprint(server, WARMUP_TICKS)
-        warmup_end = game_time(server)
-        warmup_elapsed = warmup_end - warmup_start
-        require(warmup_elapsed in (WARMUP_TICKS, WARMUP_TICKS + 1),
-                f"Unexpected warmup elapsed ticks: {warmup_elapsed}")
-        warmup_check = verify_furnaces(server, "check_invalid")
+        def audit_tasks():
+            controller = task_snapshot(os.getpid())
+            jvm = task_snapshot(thread.pid)
+            errors = audit(controller, jvm, thread.tid, cpu, physical, workers)
+            require(not errors, "Affinity violations: " + json.dumps(errors))
+            return {"controller": controller, "jvm": jvm, "violations": errors}
 
-        measured_start = game_time(server)
-        tasks_before = audit_tasks()
-        frequency_samples = [cpu_frequency_observation(cpu)]
-        frequency_stop = threading.Event()
-        frequency_thread = threading.Thread(
-            target=sample_cpu_frequency, args=(cpu, frequency_stop, frequency_samples), daemon=True
-        )
-        frequency_thread.start()
-        try:
-            with thread.window(MAX_WAIT_FRACTION) as window:
-                measured_log = sprint(server, MEASURE_TICKS, timeout=900)
-        finally:
-            frequency_stop.set()
-            frequency_thread.join(timeout=5)
-            frequency_samples.append(cpu_frequency_observation(cpu))
-        require(not frequency_thread.is_alive(), "CPU-frequency sampler did not stop")
-        require(any(sample["frequency_khz"] is not None for sample in frequency_samples),
-                "No CPU-frequency telemetry available on the measured core")
-        tasks_after = audit_tasks()
-        measured_end = game_time(server)
-        elapsed = measured_end - measured_start
-        require(elapsed in (MEASURE_TICKS, MEASURE_TICKS + 1),
-                f"Unexpected measured elapsed ticks: {elapsed}")
-        furnace_check = verify_furnaces(server, "check_invalid_after")
-        bot.assert_connected()
-        player_after = benchmark_player_state(bot)
-        require(player_after == {"health": 20.0, "respawns": 0}, "Player survival changed")
+        warmup_segments = []
+        recharge_segments = []
+        measurement_segments = []
+        frequency_segments = []
+        all_frequency_samples = []
+        tasks_before_segments = []
+        tasks_after_segments = []
+        furnace_check = None
 
-        metrics = dict(window.result)
-        require(metrics.get("quality_pass") is True, "Timed CPU window failed host-quality gate")
-        cpu_ns = metrics.get("cpu_ns")
-        wall_ns = metrics.get("wall_ns")
-        require(type(cpu_ns) is int and cpu_ns > 0, "Invalid server-thread CPU counter")
-        require(type(wall_ns) is int and wall_ns > 0, "Invalid wall-time counter")
-        if "clock" in metrics:
-            require(metrics["clock"] == "linux_schedstat_ns", "Unexpected CPU clock")
-        if "cgroup_throttled" in metrics:
-            require(metrics["cgroup_throttled"] == 0, "Cgroup throttling observed")
-        if "runqueue_wait_fraction" in metrics:
-            require(metrics["runqueue_wait_fraction"] <= MAX_WAIT_FRACTION,
-                    "Server-thread runqueue wait exceeded limit")
+        for segment_index in range(MEASUREMENT_SEGMENTS):
+            warmup_start = game_time(server)
+            warmup_log = sprint(server, WARMUP_TICKS)
+            warmup_end = game_time(server)
+            warmup_elapsed = warmup_end - warmup_start
+            require(warmup_elapsed in (WARMUP_TICKS, WARMUP_TICKS + 1),
+                    f"Unexpected warmup elapsed ticks in segment {segment_index}: {warmup_elapsed}")
+            warmup_check = verify_furnaces(server, "check_invalid")
+            warmup_segments.append({
+                "segment": segment_index,
+                "requested_ticks": WARMUP_TICKS,
+                "elapsed_ticks": warmup_elapsed,
+                "sprint_log": warmup_log,
+                "check": warmup_check,
+            })
+
+            measured_start = game_time(server)
+            tasks_before = audit_tasks()
+            frequency_samples = [cpu_frequency_observation(cpu)]
+            frequency_stop = threading.Event()
+            frequency_thread = threading.Thread(
+                target=sample_cpu_frequency, args=(cpu, frequency_stop, frequency_samples), daemon=True
+            )
+            frequency_thread.start()
+            try:
+                with thread.window(MAX_WAIT_FRACTION) as window:
+                    measured_log = sprint(server, MEASURE_SEGMENT_TICKS, timeout=900)
+            finally:
+                frequency_stop.set()
+                frequency_thread.join(timeout=5)
+                frequency_samples.append(cpu_frequency_observation(cpu))
+            require(not frequency_thread.is_alive(), "CPU-frequency sampler did not stop")
+            require(any(sample["frequency_khz"] is not None for sample in frequency_samples),
+                    "No CPU-frequency telemetry available on the measured core")
+
+            tasks_after = audit_tasks()
+            measured_end = game_time(server)
+            measured_elapsed = measured_end - measured_start
+            require(measured_elapsed in (MEASURE_SEGMENT_TICKS, MEASURE_SEGMENT_TICKS + 1),
+                    f"Unexpected measured elapsed ticks in segment {segment_index}: {measured_elapsed}")
+            furnace_check = verify_furnaces(server, "check_invalid")
+            segment_metrics = dict(window.result)
+            require(segment_metrics.get("quality_pass") is True,
+                    f"Timed CPU window failed host-quality gate in segment {segment_index}")
+            segment_cpu_ns = segment_metrics.get("cpu_ns")
+            segment_wall_ns = segment_metrics.get("wall_ns")
+            require(type(segment_cpu_ns) is int and segment_cpu_ns > 0,
+                    f"Invalid CPU counter in segment {segment_index}")
+            require(type(segment_wall_ns) is int and segment_wall_ns > 0,
+                    f"Invalid wall counter in segment {segment_index}")
+            if "clock" in segment_metrics:
+                require(segment_metrics["clock"] == "linux_schedstat_ns", "Unexpected CPU clock")
+            if "cgroup_throttled" in segment_metrics:
+                require(segment_metrics["cgroup_throttled"] == 0, "Cgroup throttling observed")
+            if "runqueue_wait_fraction" in segment_metrics:
+                require(segment_metrics["runqueue_wait_fraction"] <= MAX_WAIT_FRACTION,
+                        "Server-thread runqueue wait exceeded limit")
+
+            measurement_segments.append({
+                "segment": segment_index,
+                "requested_ticks": MEASURE_SEGMENT_TICKS,
+                "elapsed_ticks": measured_elapsed,
+                "cpu_ns": segment_cpu_ns,
+                "wall_ns": segment_wall_ns,
+                "window": segment_metrics,
+                "sprint_log": measured_log,
+                "furnace_after": furnace_check,
+            })
+            tasks_before_segments.append(tasks_before)
+            tasks_after_segments.append(tasks_after)
+            frequency_segments.append({
+                "segment": segment_index,
+                "before": frequency_samples[0],
+                "samples": frequency_samples[1:-1],
+                "after": frequency_samples[-1],
+            })
+            all_frequency_samples.extend(frequency_samples)
+
+            if segment_index < MEASUREMENT_SEGMENTS - 1:
+                function(server, "recharge")
+                recharge_start = game_time(server)
+                recharge_log = sprint(server, RECHARGE_TICKS)
+                recharge_end = game_time(server)
+                recharge_elapsed = recharge_end - recharge_start
+                require(recharge_elapsed in (RECHARGE_TICKS, RECHARGE_TICKS + 1),
+                        f"Unexpected fuel recharge elapsed ticks after segment {segment_index}: {recharge_elapsed}")
+                recharge_check = verify_furnaces(server, "check_recharge")
+                function(server, "load_invalid")
+                invalid_after_recharge = verify_furnaces(server, "check_invalid")
+                recharge_segments.append({
+                    "after_segment": segment_index,
+                    "requested_ticks": RECHARGE_TICKS,
+                    "elapsed_ticks": recharge_elapsed,
+                    "sprint_log": recharge_log,
+                    "check": recharge_check,
+                    "invalid_check": invalid_after_recharge,
+                })
+
+        elapsed = sum(segment["elapsed_ticks"] for segment in measurement_segments)
+        require(MEASURE_TICKS <= elapsed <= MEASURE_TICKS + MEASUREMENT_SEGMENTS,
+                f"Unexpected aggregate measured elapsed ticks: {elapsed}")
+        cpu_ns = sum(segment["cpu_ns"] for segment in measurement_segments)
+        wall_ns = sum(segment["wall_ns"] for segment in measurement_segments)
+        raw_windows = [segment["window"] for segment in measurement_segments]
+        runqueue_waits = [window["runqueue_wait_fraction"] for window in raw_windows
+                          if "runqueue_wait_fraction" in window]
+        metrics = {
+            "quality_pass": all(window.get("quality_pass") is True for window in raw_windows),
+            "clock": "linux_schedstat_ns",
+            "cpu_ns": cpu_ns,
+            "wall_ns": wall_ns,
+            "max_wait_fraction": MAX_WAIT_FRACTION,
+            "runqueue_wait_fraction": max(runqueue_waits) if runqueue_waits else None,
+            "cgroup_throttled": sum(window.get("cgroup_throttled", 0) for window in raw_windows),
+            "segments": raw_windows,
+        }
+        require(metrics["quality_pass"], "At least one measured CPU segment failed quality")
+        require(metrics["cgroup_throttled"] == 0, "Cgroup throttling observed across measurement segments")
+        require(metrics["runqueue_wait_fraction"] is not None
+                and metrics["runqueue_wait_fraction"] <= MAX_WAIT_FRACTION,
+                "Missing or excessive runqueue wait across measurement segments")
+        require(furnace_check is not None, "No final furnace-state verification")
 
         function(server, "remove")
         world_after = verify_benchmark_world(server)
@@ -468,9 +608,14 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
             "preheat": {"requested_ticks": PREHEAT_TICKS, "elapsed_ticks": preheat_elapsed,
                         "sprint_log": preheat_log, "check": preheat_check},
             "invalid_before_warmup": invalid_before_warmup,
-            "warmup": {"requested_ticks": WARMUP_TICKS, "elapsed_ticks": warmup_elapsed,
-                       "sprint_log": warmup_log, "check": warmup_check},
-            "furnace_before": {"stage": "before-measurement", **warmup_check},
+            "warmup": {
+                "requested_ticks_per_segment": WARMUP_TICKS,
+                "total_requested_ticks": WARMUP_TICKS * MEASUREMENT_SEGMENTS,
+                "total_elapsed_ticks": sum(item["elapsed_ticks"] for item in warmup_segments),
+                "segments": warmup_segments,
+            },
+            "recharges": recharge_segments,
+            "furnace_before": {"stage": "before-measurement", **warmup_segments[0]["check"]},
             "measurement": {
                 "requested_ticks": MEASURE_TICKS,
                 "elapsed_ticks": elapsed,
@@ -481,16 +626,18 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
                 "cpu_ns_per_game_tick": cpu_ns / elapsed,
                 "cpu_ns_per_furnace_tick": cpu_ns / (POPULATION * elapsed),
                 "window": metrics,
+                "segments": measurement_segments,
                 "cpu_frequency": {
                     "cpu": cpu,
-                    "before": frequency_samples[0],
-                    "samples": frequency_samples[1:-1],
-                    "after": frequency_samples[-1],
-                    "summary": summarize_cpu_frequency(frequency_samples),
+                    "before": all_frequency_samples[0],
+                    "samples": all_frequency_samples[1:-1],
+                    "after": all_frequency_samples[-1],
+                    "segments": frequency_segments,
+                    "summary": summarize_cpu_frequency(all_frequency_samples),
                 },
-                "sprint_log": measured_log,
-                "tasks_before": tasks_before,
-                "tasks_after": tasks_after,
+                "sprint_log": [segment["sprint_log"] for segment in measurement_segments],
+                "tasks_before": tasks_before_segments,
+                "tasks_after": tasks_after_segments,
             },
             "furnace_after": {"stage": "after-measurement", **furnace_check},
             "host_after": snapshot_host(),
@@ -550,6 +697,9 @@ def main():
         "preheat_ticks": PREHEAT_TICKS,
         "warmup_ticks": WARMUP_TICKS,
         "measured_ticks": MEASURE_TICKS,
+        "measurement_segments": MEASUREMENT_SEGMENTS,
+        "measure_segment_ticks": MEASURE_SEGMENT_TICKS,
+        "recharge_ticks": RECHARGE_TICKS,
         "configuration": {
             "lithium": True, "furnace_hits": False, "furnace_misses": False,
             "lookup": "off", "batch_crafting": False, "probe": False,

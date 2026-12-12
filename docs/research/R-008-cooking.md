@@ -526,38 +526,54 @@ calibration protocol; do not pool it with this A/A result.
 
 ## A/A calibration v2 protocol
 
-Protocol: \`r008-furnace-aa-v2\`. This is a new calibration, not a
-continuation or pooling of v1. The four same-runner pairs still use two
-fresh JVMs each, one pinned production Fast Recipes JAR, Lithium enabled,
-both furnace caches disabled, and 96 real furnaces. Pair 0 remains the
-gated preflight. Pairs 1–3 now run sequentially (\`max-parallel: 1\));
-workflow-level concurrency also prevents overlapping v2 campaigns.
+Protocol: `r008-furnace-aa-v2`. This is a separately versioned
+calibration; v1 evidence is not pooled with it. The four same-runner pairs
+still use two fresh JVMs each, one pinned production Fast Recipes JAR,
+Lithium enabled, both furnace caches disabled, and 96 real furnaces.
+Pair 0 remains the gated preflight. Pairs 1–3 run sequentially
+(`max-parallel: 1`); workflow-level concurrency also prevents overlapping
+v2 campaigns.
 
-The longer schedule uses a 4,050-tick lit-invalid warmup followed by a
-40,500-tick measured sprint. Each furnace is loaded with six coal blocks
-before the 20-tick preheat. The checks require five coal blocks left in
-the fuel slot after preheat and warmup, and three remaining after the
-measured sprint. The post-measurement check also verifies that the
-furnace remains lit, its bedrock input is unchanged, its output is empty,
-and cooking progress remains zero. This reserve is sized for the longer
-window and is independently verified on all 96 furnaces.
+The longer schedule is divided into four controlled segments. Each
+segment has a 4,050-tick lit-invalid warmup followed by a 10,125-tick
+measured sprint, for 40,500 requested measured ticks per JVM. A 20-tick
+initial preheat starts the first coal block. Because vanilla does not
+consume another fuel item while the input is invalid, the fixture does
+not assume that a stack of fuel blocks can sustain one uninterrupted
+lit-invalid window. Between measured segments, the harness restores
+valid raw-iron smelting for 2,000 ticks, verifies that the next coal
+block has ignited, clears the output, and restores the bedrock input.
+Each segment then receives its own lit-invalid warmup and state check.
+Three such recharges sustain all four measurement windows while keeping
+the furnace in a verified lit-invalid state throughout every measured
+window. Per-window CPU counters are retained and summed; the individual
+windows, warmups, recharges and actual tick counts remain independently
+auditable.
 
 Each run records Linux boot ID, a hash of machine ID and DMI product UUID,
 hostname, vendor/product, kernel, CPU model, cgroup namespace and cgroup
 membership. The measured physical CPU's frequency is sampled before,
-during (once per second), and after the timed window, using cpufreq sysfs
-when available and per-CPU \`/proc/cpuinfo\` MHz as fallback. Raw samples
-and min/median/max observations are retained; unavailable telemetry
-invalidates a run rather than silently omitting the requested measurement.
+during (once per second), and after each timed window, using cpufreq
+sysfs when available and per-CPU `/proc/cpuinfo` MHz as fallback. Raw
+samples and min/median/max observations are retained; unavailable
+telemetry invalidates a run rather than silently omitting the requested
+measurement.
 
-The run also audits the pinned shared \`mc_lab.profile.LabConfig\` at
-runtime: source path and digest, relevant source lines, \`from_env\` and
-\`server_options\` implementations, and JVM arguments before/after the
-R-008-specific filter. The previously observed
-\`-Dterrarasa.faultInjection=true\` flag is removed from the timed JVM
-because TerraRasa is not loaded in this experiment. Its origin remains
-visible in the archived LabConfig audit; this does not modify shared
-mc-tooling or any production behavior.
+The v2 runtime audit found that the pinned `mc_lab.profile.LabConfig`
+source contained no TerraRasa fault-injection reference and its
+`server_options()` returned an empty JVM-argument list. Therefore the
+v1-observed `-Dterrarasa.faultInjection=true` option was not attributed
+to LabConfig. V2 also captures the pinned `mc_testkit.ServerProcess`
+source, constructor and `jvmOptions()` implementation, the resulting
+JVM argument list, and Java option environment variables. The run is
+rejected if the unloaded-mod flag appears in the actual arguments or
+Java option environment. This is an evidence-only audit; it does not
+modify shared mc-tooling or production behavior.
+
+The first v2 single-window preflight (run 49011465886) was rejected:
+the furnace exhausted its active coal block during the long invalid
+window and became unlit. It produced no accepted CPU result. The
+segmented fixture above replaces that invalid fuel assumption.
 
 The same 5% median-absolute-pair-difference value remains an exploratory
 resolution screen, not a treatment or release threshold. Only a valid,

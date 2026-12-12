@@ -11,7 +11,10 @@ RUNS = (0, 1)
 POPULATION = 96
 PREHEAT_TICKS = 20
 WARMUP_TICKS = 4050
-MEASURE_TICKS = 40500
+MEASUREMENT_SEGMENTS = 4
+MEASURE_SEGMENT_TICKS = 10125
+MEASURE_TICKS = MEASUREMENT_SEGMENTS * MEASURE_SEGMENT_TICKS
+RECHARGE_TICKS = 2000
 MAX_WAIT_FRACTION = 0.25
 MARGIN_PERCENT = 5.0  # Exploratory resolution target, not a treatment or release threshold.
 CONFIGURATION = {
@@ -52,30 +55,39 @@ def check_run(run, pair, replicate):
             "Invalid pinned mod hashes")
     require(valid_hash(run["fixture_sha256"]) and valid_hash(run["console_sha256"]), "Invalid evidence hash")
     require(isinstance(run["session"], str) and run["session"], "Missing fresh session")
+    require(type(run["pid"]) is int and run["pid"] > 0 and type(run["tid"]) is int and run["tid"] > 0,
+            "Missing JVM/server-thread identity")
     machine = run["runner"]["machine"]
     require(isinstance(machine["boot_id"], str) and machine["boot_id"], "Missing Linux boot identity")
     if machine["machine_id_sha256"] is not None:
         require(valid_hash(machine["machine_id_sha256"]), "Invalid machine-id digest")
-    audit = run["lab_config_audit"]
-    require(isinstance(audit["source_path"], str) and audit["source_path"], "Missing shared LabConfig source path")
-    require(valid_hash(audit["source_sha256"]), "Invalid shared LabConfig source digest")
-    require(audit["from_env_source"] and audit["server_options_source"], "Missing LabConfig source audit")
-    raw_lab_args = audit["server_options_jvm_args_before_filter"]
-    removed_flags = audit["removed_unloaded_mod_flags"]
-    expected_removed = [arg for arg in raw_lab_args
-                        if arg.lower().startswith("-dterrarasa.faultinjection=")]
-    require(removed_flags == expected_removed, "LabConfig fault-injection audit mismatch")
-    require(audit["server_options_jvm_args_after_filter"] ==
-            [arg for arg in raw_lab_args if arg not in removed_flags], "LabConfig JVM-argument filter mismatch")
-    if removed_flags:
-        source_matches = audit["source_matches"]
-        require(any("terrarasa" in item["text"].lower() or "faultinjection" in item["text"].lower()
-                    for item in source_matches), "Removed LabConfig flag has no source-line attribution")
-    require(type(run["pid"]) is int and run["pid"] > 0 and type(run["tid"]) is int and run["tid"] > 0,
-            "Missing JVM/server-thread identity")
+
+    lab_audit = run["lab_config_audit"]
+    require(isinstance(lab_audit["source_path"], str) and lab_audit["source_path"],
+            "Missing shared LabConfig source path")
+    require(valid_hash(lab_audit["source_sha256"]), "Invalid shared LabConfig source digest")
+    require(lab_audit["from_env_source"] and lab_audit["server_options_source"],
+            "Missing LabConfig source audit")
+    require(isinstance(lab_audit["server_options_jvm_args"], list),
+            "Missing LabConfig server JVM arguments")
+
+    process_audit = run["server_process_audit"]
+    require(isinstance(process_audit["source_path"], str) and process_audit["source_path"],
+            "Missing shared ServerProcess source path")
+    require(valid_hash(process_audit["source_sha256"]), "Invalid ServerProcess source digest")
+    require(process_audit["constructor_source"] and process_audit["jvm_options_source"],
+            "Missing ServerProcess source audit")
+    require(process_audit["actual_jvm_args"] == run["jvm_args"],
+            "ServerProcess JVM argument audit mismatch")
+    java_env = process_audit["java_option_environment"]
+    require(not any("terrarasa.faultinjection" in arg.lower() for arg in run["jvm_args"]),
+            "Unloaded TerraRasa fault-injection property leaked into timed JVM")
+    require(not any(value and "terrarasa.faultinjection" in value.lower() for value in java_env.values()),
+            "Unloaded TerraRasa fault-injection property leaked through Java option environment")
+
     require(run["cpu"] in run["physical"] and len(run["physical"]) == 2, "Invalid measured physical core")
     require(len(run["workers"]) >= 2 and not set(run["workers"]) & set(run["physical"]),
-            "Controller/JVM workers overlap measured core")
+            "Controller/measurement affinity overlap")
     require(run["affinity"]["server_thread"] == [run["cpu"]]
             and run["affinity"]["jvm_leader"] == run["workers"], "Wrong thread affinity")
     quiet = run["quiet"]
@@ -93,33 +105,106 @@ def check_run(run, pair, replicate):
     ):
         require(args.count(expected) == 1, "Missing/duplicate JVM flag " + expected)
     require(not any("furnace-probe" in x.lower() or "furnaceprobe" in x.lower() for x in args),
-            "Probe present in timed JVM arguments")
-    require(not any("terrarasa.faultinjection" in x.lower() for x in args),
-            "Unloaded TerraRasa fault-injection property leaked into timed JVM")
+            "Probe present in timed JVM")
+
     require(run["preheat"]["requested_ticks"] == PREHEAT_TICKS
             and run["preheat"]["elapsed_ticks"] in (PREHEAT_TICKS, PREHEAT_TICKS + 1)
             and run["preheat"]["check"]["verified_furnaces"] == POPULATION
-            and run["preheat"]["check"]["verified_fuel_slot_count"] == 5, "Preheat fixture invalid")
+            and run["preheat"]["check"]["verified_fuel_slot_count"] == 1,
+            "Preheat fixture invalid")
     require(run["invalid_before_warmup"]["verified_furnaces"] == POPULATION
-            and run["invalid_before_warmup"]["verified_fuel_slot_count"] == 5, "Invalid input setup invalid")
-    require(run["warmup"]["requested_ticks"] == WARMUP_TICKS
-            and run["warmup"]["elapsed_ticks"] in (WARMUP_TICKS, WARMUP_TICKS + 1)
-            and run["warmup"]["check"]["verified_furnaces"] == POPULATION
-            and run["warmup"]["check"]["verified_fuel_slot_count"] == 5, "Warmup fixture invalid")
+            and run["invalid_before_warmup"]["verified_fuel_slot_count"] == 1,
+            "Invalid input setup invalid")
+
+    warmup = run["warmup"]
+    warmups = warmup["segments"]
+    require(len(warmups) == MEASUREMENT_SEGMENTS
+            and warmup["requested_ticks_per_segment"] == WARMUP_TICKS
+            and warmup["total_requested_ticks"] == WARMUP_TICKS * MEASUREMENT_SEGMENTS
+            and warmup["total_elapsed_ticks"] == sum(item["elapsed_ticks"] for item in warmups),
+            "Wrong segmented warmup schedule")
+    for item in warmups:
+        require(item["requested_ticks"] == WARMUP_TICKS
+                and item["elapsed_ticks"] in (WARMUP_TICKS, WARMUP_TICKS + 1)
+                and item["check"]["verified_furnaces"] == POPULATION
+                and item["check"]["verified_fuel_slot_count"] == 1,
+                "Lit-invalid warmup segment failed")
+
+    recharges = run["recharges"]
+    require(len(recharges) == MEASUREMENT_SEGMENTS - 1, "Wrong number of fuel recharge segments")
+    for item in recharges:
+        require(item["requested_ticks"] == RECHARGE_TICKS
+                and item["elapsed_ticks"] in (RECHARGE_TICKS, RECHARGE_TICKS + 1)
+                and item["check"]["verified_furnaces"] == POPULATION
+                and item["check"]["verified_fuel_slot_count"] == 1
+                and item["invalid_check"]["verified_furnaces"] == POPULATION
+                and item["invalid_check"]["verified_fuel_slot_count"] == 1,
+                "Fuel recharge did not restore a verified lit-invalid state")
+
     require(run["furnace_before"]["verified_furnaces"] == POPULATION
+            and run["furnace_before"]["verified_fuel_slot_count"] == 1
             and run["furnace_after"]["verified_furnaces"] == POPULATION
-            and run["furnace_after"]["verified_fuel_slot_count"] == 3, "Furnace state verification failed")
+            and run["furnace_after"]["verified_fuel_slot_count"] == 1,
+            "Furnace state verification failed")
     require(run["furnace_before"]["stage"] == "before-measurement"
-            and run["furnace_after"]["stage"] == "after-measurement", "Wrong furnace verification boundary")
+            and run["furnace_after"]["stage"] == "after-measurement",
+            "Wrong furnace verification boundary")
+
     m = run["measurement"]
-    require(m["requested_ticks"] == MEASURE_TICKS and m["elapsed_ticks"] in (MEASURE_TICKS, MEASURE_TICKS + 1),
-            "Wrong measured tick interval")
+    require(m["requested_ticks"] == MEASURE_TICKS
+            and MEASURE_TICKS <= m["elapsed_ticks"] <= MEASURE_TICKS + MEASUREMENT_SEGMENTS,
+            "Wrong aggregate measured tick interval")
+    segments = m["segments"]
+    require(len(segments) == MEASUREMENT_SEGMENTS, "Wrong number of measured segments")
+    for item in segments:
+        require(item["requested_ticks"] == MEASURE_SEGMENT_TICKS
+                and item["elapsed_ticks"] in (MEASURE_SEGMENT_TICKS, MEASURE_SEGMENT_TICKS + 1),
+                "Wrong measured segment tick interval")
+        require(type(item["cpu_ns"]) is int and item["cpu_ns"] > 0
+                and type(item["wall_ns"]) is int and item["wall_ns"] > 0,
+                "Invalid per-segment CPU/wall counters")
+        require(item["window"].get("quality_pass") is True,
+                "A measured CPU segment failed host-quality gate")
+        if "runqueue_wait_fraction" in item["window"]:
+            require(item["window"]["runqueue_wait_fraction"] <= MAX_WAIT_FRACTION,
+                    "Per-segment runqueue wait exceeded limit")
+        require(item["furnace_after"]["verified_furnaces"] == POPULATION
+                and item["furnace_after"]["verified_fuel_slot_count"] == 1,
+                "A measured segment ended without all furnaces lit")
+    require(m["elapsed_ticks"] == sum(item["elapsed_ticks"] for item in segments),
+            "Aggregate measured tick count disagrees with segments")
+    require(m["cpu_ns"] == sum(item["cpu_ns"] for item in segments)
+            and m["wall_ns"] == sum(item["wall_ns"] for item in segments),
+            "Aggregate CPU/wall counters disagree with segments")
     require(m["furnaces"] == POPULATION and m["furnace_ticks"] == POPULATION * m["elapsed_ticks"],
             "Wrong furnace-tick denominator")
+    require(isinstance(m["cpu_ns_per_game_tick"], (int, float)) and isfinite(m["cpu_ns_per_game_tick"])
+            and abs(m["cpu_ns_per_game_tick"] - m["cpu_ns"] / m["elapsed_ticks"]) < 0.01,
+            "Wrong CPU/game-tick normalization")
+    require(isinstance(m["cpu_ns_per_furnace_tick"], (int, float))
+            and abs(m["cpu_ns_per_furnace_tick"] - m["cpu_ns"] / m["furnace_ticks"]) < 0.01,
+            "Wrong CPU/furnace-tick normalization")
+
+    window = m["window"]
+    require(window.get("quality_pass") is True, "Aggregate timed CPU window failed host-quality gate")
+    require(window.get("max_wait_fraction") == MAX_WAIT_FRACTION, "Wrong measured runqueue threshold")
+    require(window.get("cpu_ns") == m["cpu_ns"] and window.get("wall_ns") == m["wall_ns"],
+            "Aggregate raw timing counters disagree")
+    require(len(window["segments"]) == MEASUREMENT_SEGMENTS
+            and all(item.get("quality_pass") is True for item in window["segments"]),
+            "Aggregate CPU window omitted a segment")
+    require(window.get("cgroup_throttled") == 0, "Cgroup throttling")
+    require(window.get("runqueue_wait_fraction") is not None
+            and window["runqueue_wait_fraction"] <= MAX_WAIT_FRACTION,
+            "Aggregate runqueue wait exceeded limit")
+    require(window.get("clock") == "linux_schedstat_ns", "Unexpected CPU clock")
+
     frequency = m["cpu_frequency"]
     observations = [frequency["before"], *frequency["samples"], frequency["after"]]
     require(frequency["cpu"] == run["cpu"] and len(observations) >= 2,
             "Missing measured-core CPU-frequency observations")
+    require(len(frequency["segments"]) == MEASUREMENT_SEGMENTS,
+            "Missing per-segment CPU-frequency observations")
     require(all(item["cpu"] == run["cpu"] and type(item["monotonic_ns"]) is int
                 and item["monotonic_ns"] > 0 for item in observations),
             "Invalid CPU-frequency sample identity")
@@ -130,32 +215,17 @@ def check_run(run, pair, replicate):
             and frequency["summary"]["min_khz"] == min(values)
             and frequency["summary"]["max_khz"] == max(values),
             "CPU-frequency summary mismatch")
-    require(type(m["cpu_ns"]) is int and m["cpu_ns"] > 0
-            and type(m["wall_ns"]) is int and m["wall_ns"] > 0, "Invalid CPU/wall counters")
-    require(isinstance(m["cpu_ns_per_game_tick"], (int, float)) and isfinite(m["cpu_ns_per_game_tick"])
-            and abs(m["cpu_ns_per_game_tick"] - m["cpu_ns"] / m["elapsed_ticks"]) < 0.01,
-            "Wrong CPU/game-tick normalization")
-    require(isinstance(m["cpu_ns_per_furnace_tick"], (int, float))
-            and abs(m["cpu_ns_per_furnace_tick"] - m["cpu_ns"] / m["furnace_ticks"]) < 0.01,
-            "Wrong CPU/furnace-tick normalization")
-    require(run["max_wait_fraction"] == MAX_WAIT_FRACTION, "Wrong runqueue wait threshold")
-    window = m["window"]
-    require(window.get("quality_pass") is True, "Timed window failed host-quality gate")
-    require(window.get("max_wait_fraction") == MAX_WAIT_FRACTION, "Wrong measured runqueue threshold")
-    require(window.get("cpu_ns") == m["cpu_ns"] and window.get("wall_ns") == m["wall_ns"],
-            "Raw timing counters disagree")
-    if "clock" in window:
-        require(window["clock"] == "linux_schedstat_ns", "Unexpected CPU clock")
-    if "cgroup_throttled" in window:
-        require(window["cgroup_throttled"] == 0, "Cgroup throttling")
-    if "runqueue_wait_fraction" in window:
-        require(window["runqueue_wait_fraction"] <= run["max_wait_fraction"], "Runqueue wait exceeded limit")
-    require(run["world_before"] == run["world_after"], "World/player state changed")
-    require(run["world_before"]["player"] == {"health": 20.0, "respawns": 0}, "Invalid initial player state")
-    require(run["world_after"]["player"] == {"health": 20.0, "respawns": 0}, "Invalid final player state")
-    require(run["suspicious_lines"] == [], "Unexpected server diagnostics")
+
     for boundary in ("tasks_before", "tasks_after"):
-        require(m[boundary]["violations"] == [], "Affinity audit failed")
+        require(len(m[boundary]) == MEASUREMENT_SEGMENTS
+                and all(item["violations"] == [] for item in m[boundary]),
+                "Affinity audit failed")
+    require(run["world_before"] == run["world_after"], "World/player state changed")
+    require(run["world_before"]["player"] == {"health": 20.0, "respawns": 0},
+            "Invalid initial player state")
+    require(run["world_after"]["player"] == {"health": 20.0, "respawns": 0},
+            "Invalid final player state")
+    require(run["suspicious_lines"] == [], "Unexpected server diagnostics")
     return run
 
 
@@ -164,8 +234,10 @@ def check_pair(root, pair):
     require(manifest["protocol"] == PROTOCOL and manifest["diagnostic_only"] is True
             and manifest["pair"] == pair and manifest["runs"] == 2, "Wrong pair manifest")
     require((manifest["population"], manifest["preheat_ticks"], manifest["warmup_ticks"],
-             manifest["measured_ticks"]) == (POPULATION, PREHEAT_TICKS, WARMUP_TICKS, MEASURE_TICKS),
-            "Wrong frozen schedule")
+             manifest["measured_ticks"], manifest["measurement_segments"],
+             manifest["measure_segment_ticks"], manifest["recharge_ticks"]) ==
+            (POPULATION, PREHEAT_TICKS, WARMUP_TICKS, MEASURE_TICKS, MEASUREMENT_SEGMENTS,
+             MEASURE_SEGMENT_TICKS, RECHARGE_TICKS), "Wrong frozen schedule")
     require(manifest["configuration"] == CONFIGURATION, "Wrong pair configuration")
     require(manifest["max_wait_fraction"] == MAX_WAIT_FRACTION, "Wrong pair runqueue wait threshold")
     require(valid_hash(manifest["inputs"]["fast-recipes.jar"])
@@ -181,7 +253,7 @@ def check_pair(root, pair):
     }, "Incomplete pair completion record")
     require(runs[0]["session"] != runs[1]["session"] and runs[0]["pid"] != runs[1]["pid"],
             "Pair did not use two fresh JVMs")
-    shared = ("runner", "cpu", "physical", "workers", "inputs", "fixture_sha256", "jvm_args",
+    shared = ("runner", "cpu", "physical", "workers", "inputs", "fixture_sha256",
               "affinity", "max_wait_fraction", "lab_config_audit")
     for key in shared:
         require(runs[0][key] == runs[1][key], "Pair mismatch: " + key)
@@ -191,6 +263,8 @@ def check_pair(root, pair):
     require(manifest["lab_config_audit"] == runs[0]["lab_config_audit"],
             "Manifest LabConfig audit differs from run evidence")
     for replicate in RUNS:
+        require(read(root, f"runtime-audit-{replicate}.json") == runs[replicate]["server_process_audit"],
+                "Runtime ServerProcess audit artifact mismatch")
         log = (root / f"console-{replicate}.log").read_text(encoding="utf-8", errors="replace")
         require("Loading Minecraft 26.3 with Fabric Loader 0.20.1" in log, "Wrong server/loader")
         require("Sprint completed" in log, "Missing sprint completion log")
