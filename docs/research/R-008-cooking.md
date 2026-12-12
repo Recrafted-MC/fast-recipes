@@ -1,6 +1,6 @@
 # R-008: Cooking lookup and furnace execution
 
-Status: active source/evidence audit; no new live campaign yet. Both
+Status: real-tick attribution diagnostic implemented; live feasibility pending. Both
 existing cooking cache switches remain independently opt-in. R-007
 experimental work is closed. Follow the [experimental design policy](../experimental-design.md).
 
@@ -160,3 +160,67 @@ release promotion or automatic A/B qualification authorized.
 - Preserve recipe priority, tag/custom predicate fallback, reload
   invalidation, fuel/progress, output/XP and sleeping/waking semantics.
 - Keep R-009 separate. No automatic expansion or default change.
+
+## Pinned bytecode audit and frozen feasibility protocol
+
+Downloaded previous build artifact 16580974477, checked archive SHA-256
+8fae1d1db149add4b163f7be60f4e639acad1b0bb712bf51a9a929ef1e85f365,
+internal SHA256SUMS and official bundled server SHA-256 d052f14d7a173734fba553711e5b570162e2f2a313267ee31a21b975a679be64.
+Disassembled the nested 26.3 server jar with javap. RecipeManager$1
+CachedCheck.getRecipeFor calls the ResourceKey overload, which resolves
+the hint and calls the RecipeHolder overload. The latter calls
+Recipe.matches if holder nonnull, returns the matching holder, otherwise
+invokes the unhinted three-argument method. Unhinted method calls
+RecipeMap.getRecipesFor then Stream.findFirst. AbstractFurnaceBlockEntity
+serverTick calls CachedCheck once when input nonempty and lit (remaining
+after decrement) or fueled. setItem on changed input invokes
+getTotalCookTime(ServerLevel, AbstractFurnaceBlockEntity), which also
+calls CachedCheck. Thus input staging can prime the hint and the miss
+cache; it must not be counted as tick work. A transition is a real
+input change, not deliberately invalidating vanilla's hint.
+
+Lithium source inspected at mc26.3-0.26.6, sleeping furnace mixin
+blob 080903dceb0fb7684cbfb97302c9503a5578bc3f: RETURN of serverTick
+starts sleeping if litTimeRemaining <=0 and cookingTimer==0 for vanilla
+furnace/blast furnace/smoker with a level; loadAdditional and setItem
+wake via stopSleeping. Pin released jar SHA-256
+1105ac94bed633f32e5d79de00139dd2425dca322ba6da74550aceaa889695af
+(same version as R-007). Source-to-artifact correspondence is not
+independently established; actual runtime counts and loader logs
+are required. No direct invocation of serverTick or forced wake
+inside the counted interval.
+
+Protocol r008-furnace-attribution-v1: three separate fresh JVMs,
+stock off first, then stock misses-only and Lithium off conditional
+on archived stock-off validation. Fabric Loader only in stock
+to match earlier furnace experiments, no Fabric API; positive caching
+off throughout. Five fixed 96-furnace, 405-tick windows per JVM:
+empty settled, steady raw iron, unlit fueled bedrock, preheated
+lit bedrock, and preheated transition to sand. Each cell starts
+with newly placed furnaces, 20 idle ticks before setup; preheat
+cells additionally run 20 valid ticks before real input mutation.
+Input staging outside count scope. Real freeze/sprint and forced
+loaded chunk with connected protected player; full before/after
+state checks of every furnace, fuel, cooking progress, LIT property
+and elapsed game time. Count only within serverTick at exact
+fixture positions/level; distinct separate companion jar excluded
+from production and future uninstrumented timing. HEAD/RETURN
+scope; holder overload entry/return and unhinted invoke point,
+RecipeMap entry and CookingLookupCache.get return. Successful hint
+bypasses = hinted minus fallback; present outcomes separately.
+Conservation fallback = map calls + cache-served hits/misses in
+the observed configurations, fail if additional paths invalidate
+that equality rather than misattribute them. Cache get nonnull
+is served by the inspected production HEAD hook; no independent
+count of recipe predicate evaluations. Report actual vs scheduled
+ticks, per-position count extrema, not prevalence or CPU time.
+All five cases must pass exact stock baseline contracts and archive
+verification before two remaining configurations launch. Validate
+pinned hashes, loader identity, world/player survival, unchanged
+cgroup throttle counters, isolated affinity at boundaries and
+quiet-core preflight. This is count-only, not a CPU qualification;
+no timing-window quality or timing effects asserted. Budget 15
+count windows, 583,200 scheduled furnace-ticks, plus bounded setup
+sprints; no retries or automatic treatment. If observed invariants
+differ, inspect before any expansion. Timing remains a separate
+future decision. No production source or default changes.

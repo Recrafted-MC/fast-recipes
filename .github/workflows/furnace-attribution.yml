@@ -1,0 +1,127 @@
+name: R-008 furnace real-tick attribution
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/furnace-attribution.yml'
+permissions:
+  contents: read
+concurrency:
+  group: furnace-attribution
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew build furnaceProbeJar
+      - name: Verify companion remains separate and validate offline contracts
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          jar tf "build/libs/fast-recipes-$version.jar" > "$RUNNER_TEMP/production-entries.txt"
+          if grep -q 'furnaceprobe' "$RUNNER_TEMP/production-entries.txt"; then exit 1; fi
+          jar tf "build/benchmark-libs/fast-recipes-$version-furnace-probe.jar" > "$RUNNER_TEMP/probe-entries.txt"
+          grep -q 'dev/fastrecipes/furnaceprobe/FurnaceProbe.class' "$RUNNER_TEMP/probe-entries.txt"
+          python3 -m py_compile scripts/run-furnace-attribution.py scripts/check-furnace-attribution.py scripts/furnace-attribution-spec.py
+          python3 scripts/test-furnace-attribution.py
+      - name: Prepare one shared official Minecraft and Fabric server
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p run/smoke-install/mods prepared
+          install_dir="$PWD/run/smoke-install"
+          server_jar="$install_dir/minecraft-server.jar"
+          cached_jar="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/fabric-loom/26.3/minecraft-server.jar"
+          cp "$cached_jar" "$server_jar"
+          echo "d052f14d7a173734fba553711e5b570162e2f2a313267ee31a21b975a679be64  $server_jar" | sha256sum -c -
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/fabric-installer.jar" https://maven.fabricmc.net/net/fabricmc/fabric-installer/1.1.0/fabric-installer-1.1.0.jar
+          echo "c20c407d5ca4b119aae97847eb2fbb1d34c92969b647fbbb1de2fd36ca00738e  $RUNNER_TEMP/fabric-installer.jar" | sha256sum -c -
+          java -jar "$RUNNER_TEMP/fabric-installer.jar" server -dir "$install_dir" -mcversion 26.3 -loader 0.20.1
+          test -s "$install_dir/fabric-server-launch.jar"
+          printf 'serverJar=%s\n' "$server_jar" > "$install_dir/fabric-server-launcher.properties"
+          java -DbundlerMainClass=net.minecraft.data.Main -jar "$server_jar" --reports --output "$install_dir/reports"
+          test -s "$install_dir/reports/reports/packets.json"
+          test -s "$install_dir/reports/reports/registries.json"
+          tar -czf prepared/server-install.tar.gz -C "$install_dir" .
+          curl --fail --location --retry 3 --output prepared/lithium.jar 'https://github.com/CaffeineMC/lithium/releases/download/mc26.3-0.26.6/lithium-fabric-0.26.6%2Bmc26.3.jar'
+          echo "1105ac94bed633f32e5d79de00139dd2425dca322ba6da74550aceaa889695af  prepared/lithium.jar" | sha256sum -c -
+      - name: Archive identical build for all independent JVMs
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          mkdir -p prepared
+          cp "build/libs/fast-recipes-$version.jar" prepared/fast-recipes.jar
+          cp "build/benchmark-libs/fast-recipes-$version-furnace-probe.jar" prepared/furnace-probe.jar
+          cd prepared
+          sha256sum fast-recipes.jar furnace-probe.jar server-install.tar.gz lithium.jar > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: furnace-attribution-build
+          path: prepared/
+          overwrite: true
+          retention-days: 30
+  preflight:
+    needs: prepare
+    uses: ./.github/workflows/furnace-attribution-jvm.yml
+    with:
+      block: 0
+    secrets: inherit
+  verify-preflight:
+    needs: preflight
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: furnace-attribution-0
+          path: evidence/furnace-attribution-0
+      - run: python3 scripts/check-furnace-attribution.py evidence preflight.json --preflight
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: furnace-attribution-preflight
+          path: preflight.json
+          retention-days: 30
+  measure:
+    needs: verify-preflight
+    strategy:
+      fail-fast: false
+      matrix:
+        block: [1, 2]
+    uses: ./.github/workflows/furnace-attribution-jvm.yml
+    with:
+      block: ${{ matrix.block }}
+    secrets: inherit
+  summarize:
+    needs: [preflight, verify-preflight, measure]
+    if: ${{ always() && needs.verify-preflight.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: furnace-attribution-[0-2]
+          path: evidence
+      - run: python3 scripts/check-furnace-attribution.py evidence attribution.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: furnace-attribution-summary
+          path: calibration.json
+          retention-days: 30
