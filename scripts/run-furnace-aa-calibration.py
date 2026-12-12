@@ -39,6 +39,7 @@ POPULATION = 96
 PREHEAT_TICKS = 20
 WARMUP_TICKS = 405
 MEASURE_TICKS = 4050
+MAX_WAIT_FRACTION = 0.25
 
 
 def require(condition, message):
@@ -194,7 +195,7 @@ def run_one(args, lab, packets, pair, replicate, cpu, physical, workers, output)
         "quiet": quiet.as_dict(),
         "host_before": snapshot_host(),
         "jvm_args": server.jvmOptions(),
-        "max_wait_fraction": lab.max_wait_fraction(),
+        "max_wait_fraction": MAX_WAIT_FRACTION,
     }
 
     try:
@@ -254,7 +255,7 @@ def run_one(args, lab, packets, pair, replicate, cpu, physical, workers, output)
 
         measured_start = game_time(server)
         tasks_before = audit_tasks()
-        with thread.window(lab.max_wait_fraction()) as window:
+        with thread.window(MAX_WAIT_FRACTION) as window:
             measured_log = sprint(server, MEASURE_TICKS, timeout=360)
         tasks_after = audit_tasks()
         measured_end = game_time(server)
@@ -277,7 +278,7 @@ def run_one(args, lab, packets, pair, replicate, cpu, physical, workers, output)
         if "cgroup_throttled" in metrics:
             require(metrics["cgroup_throttled"] == 0, "Cgroup throttling observed")
         if "runqueue_wait_fraction" in metrics:
-            require(metrics["runqueue_wait_fraction"] <= lab.max_wait_fraction(),
+            require(metrics["runqueue_wait_fraction"] <= MAX_WAIT_FRACTION,
                     "Server-thread runqueue wait exceeded limit")
 
         function(server, "remove")

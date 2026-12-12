@@ -12,6 +12,7 @@ POPULATION = 96
 PREHEAT_TICKS = 20
 WARMUP_TICKS = 405
 MEASURE_TICKS = 4050
+MAX_WAIT_FRACTION = 0.25
 MARGIN_PERCENT = 5.0  # Exploratory resolution target, not a treatment or release threshold.
 CONFIGURATION = {
     "lithium": True,
@@ -98,8 +99,10 @@ def check_run(run, pair, replicate):
     require(isinstance(m["cpu_ns_per_furnace_tick"], (int, float))
             and abs(m["cpu_ns_per_furnace_tick"] - m["cpu_ns"] / m["furnace_ticks"]) < 0.01,
             "Wrong CPU/furnace-tick normalization")
+    require(run["max_wait_fraction"] == MAX_WAIT_FRACTION, "Wrong runqueue wait threshold")
     window = m["window"]
     require(window.get("quality_pass") is True, "Timed window failed host-quality gate")
+    require(window.get("max_wait_fraction") == MAX_WAIT_FRACTION, "Wrong measured runqueue threshold")
     require(window.get("cpu_ns") == m["cpu_ns"] and window.get("wall_ns") == m["wall_ns"],
             "Raw timing counters disagree")
     if "clock" in window:
@@ -125,6 +128,7 @@ def check_pair(root, pair):
              manifest["measured_ticks"]) == (POPULATION, PREHEAT_TICKS, WARMUP_TICKS, MEASURE_TICKS),
             "Wrong frozen schedule")
     require(manifest["configuration"] == CONFIGURATION, "Wrong pair configuration")
+    require(manifest["max_wait_fraction"] == MAX_WAIT_FRACTION, "Wrong pair runqueue wait threshold")
     require(valid_hash(manifest["inputs"]["fast-recipes.jar"])
             and valid_hash(manifest["inputs"]["lithium.jar"]), "Invalid shared inputs")
     require(manifest["runner"]["hostname"] and manifest["cpu"] in manifest["physical"]

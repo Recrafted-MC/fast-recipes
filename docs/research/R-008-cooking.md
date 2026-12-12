@@ -397,9 +397,9 @@ duration and positive remaining burn time. The actual game-time
 difference is recorded and must be exactly 4,050 or 4,051 ticks; the
 latter permits the single leading ordinary tick observed in the
 count-only sprint attribution. CPU is normalized by actual elapsed
-game ticks and by 96 times actual elapsed ticks. Host quality, quiet
-core, thread affinity, cgroup throttling, player survival and world
-state are checked independently.
+game ticks and by 96 times actual elapsed ticks. Host quality uses a 25% maximum server-thread runqueue-wait fraction;
+quiet core, thread affinity, cgroup throttling, player survival and
+world state are checked independently.
 
 The summary reports each pair's second-versus-first CPU delta, the
 median and maximum absolute pair delta, and the median baseline CPU
