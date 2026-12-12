@@ -104,6 +104,7 @@ class Tests(unittest.TestCase):
                 "configuration": dict(spec.CONFIGURATION),
                 "inputs": {"fast-recipes.jar": "a" * 64, "lithium.jar": "b" * 64},
                 "runner": runs[0]["runner"], "cpu": 2, "physical": [2, 3], "workers": [0, 1],
+                "max_wait_fraction": 0.25,
             }
             (folder / "manifest.json").write_text(json.dumps(manifest))
             for i, run in enumerate(runs):

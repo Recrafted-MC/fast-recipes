@@ -378,7 +378,7 @@ def main():
         "workers": sorted(workers),
         "mc_tooling_sha": os.environ.get("MC_TOOLING_SHA"),
         "lab": lab.as_dict(),
-        "max_wait_fraction": lab.max_wait_fraction(),
+        "max_wait_fraction": MAX_WAIT_FRACTION,
     }
     save(args.output / "manifest.json", manifest)
 
