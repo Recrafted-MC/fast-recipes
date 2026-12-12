@@ -70,8 +70,15 @@ def sample_run(pair=0, replicate=0, hostname="runner-a", cpu_ns=4050000000):
         "source_sha256": "f" * 64, "source_matches": [],
         "constructor_source": "def __init__(self): ...",
         "jvm_options_source": "def jvmOptions(self): ...",
+        "start_source": "def start(self): self.jvmOptions()",
         "java_option_environment": {"JAVA_TOOL_OPTIONS": None, "JDK_JAVA_OPTIONS": None, "_JAVA_OPTIONS": None},
-        "instance_jvm_args": args, "actual_jvm_args": args,
+        "instance_jvm_args": args[3:],
+        "jvm_args_before_filter": args[:3] + ["-Dterrarasa.faultInjection=true"] + args[3:],
+        "removed_unloaded_mod_flags": ["-Dterrarasa.faultInjection=true"],
+        "jvm_args_after_filter": args,
+        "filter_scope": "R-008 per-instance ServerProcess.jvmOptions override only",
+        "actual_jvm_args": args,
+        "process_cmdline": ["/usr/bin/java", *args],
     }
     return {
         "protocol": spec.PROTOCOL, "pair": pair, "replicate": replicate,
@@ -142,6 +149,7 @@ class Tests(unittest.TestCase):
         run = sample_run()
         run["jvm_args"].append("-Dterrarasa.faultInjection=true")
         run["server_process_audit"]["actual_jvm_args"].append("-Dterrarasa.faultInjection=true")
+        run["server_process_audit"]["jvm_args_after_filter"].append("-Dterrarasa.faultInjection=true")
         with self.assertRaises(ValueError):
             spec.check_run(run, 0, 0)
 

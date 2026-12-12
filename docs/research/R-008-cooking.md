@@ -559,16 +559,20 @@ samples and min/median/max observations are retained; unavailable
 telemetry invalidates a run rather than silently omitting the requested
 measurement.
 
-The v2 runtime audit found that the pinned `mc_lab.profile.LabConfig`
-source contained no TerraRasa fault-injection reference and its
-`server_options()` returned an empty JVM-argument list. Therefore the
-v1-observed `-Dterrarasa.faultInjection=true` option was not attributed
-to LabConfig. V2 also captures the pinned `mc_testkit.ServerProcess`
-source, constructor and `jvmOptions()` implementation, the resulting
-JVM argument list, and Java option environment variables. The run is
-rejected if the unloaded-mod flag appears in the actual arguments or
-Java option environment. This is an evidence-only audit; it does not
-modify shared mc-tooling or production behavior.
+The v2 runtime audit traced the v1-observed
+`-Dterrarasa.faultInjection=true` option to the pinned
+`mc_testkit.ServerProcess.jvmOptions()` implementation, not
+`LabConfig`. The source defines
+`FAULT_INJECTION_PROPERTY = "terrarasa.faultInjection"` and appends
+`-D{FAULT_INJECTION_PROPERTY}=true` unconditionally to every session.
+The LabConfig audit separately records that `server_options()` returns
+an empty JVM-argument list. Since TerraRasa is not loaded in this
+experiment, the harness removes exactly this one option using an
+R-008-only per-instance override of `ServerProcess.jvmOptions()`.
+The original arguments, source digest and relevant source lines are
+archived, and the launched process command line is checked to confirm
+the option is absent. No shared mc-tooling or production source is
+modified.
 
 The first v2 single-window preflight (run 49011465886) was rejected:
 the furnace exhausted its active coal block during the long invalid

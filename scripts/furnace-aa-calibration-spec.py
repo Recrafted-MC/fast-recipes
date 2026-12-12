@@ -75,10 +75,23 @@ def check_run(run, pair, replicate):
     require(isinstance(process_audit["source_path"], str) and process_audit["source_path"],
             "Missing shared ServerProcess source path")
     require(valid_hash(process_audit["source_sha256"]), "Invalid ServerProcess source digest")
-    require(process_audit["constructor_source"] and process_audit["jvm_options_source"],
-            "Missing ServerProcess source audit")
-    require(process_audit["actual_jvm_args"] == run["jvm_args"],
+    require(process_audit["constructor_source"] and process_audit["jvm_options_source"]
+            and process_audit["start_source"], "Missing ServerProcess source audit")
+    require(process_audit["actual_jvm_args"] == run["jvm_args"]
+            and process_audit["jvm_args_after_filter"] == run["jvm_args"],
             "ServerProcess JVM argument audit mismatch")
+    require(process_audit["jvm_args_before_filter"].count("-Dterrarasa.faultInjection=true") == 1
+            and process_audit["removed_unloaded_mod_flags"] == ["-Dterrarasa.faultInjection=true"],
+            "Unexpected ServerProcess fault-injection filter record")
+    require(process_audit["filter_scope"] == "R-008 per-instance ServerProcess.jvmOptions override only",
+            "Unexpected scope for JVM option filter")
+    require(any("FAULT_INJECTION_PROPERTY" in item["text"] and "self.jvm_args" in item["text"]
+                for item in process_audit["source_matches"]),
+            "ServerProcess source does not ground the removed flag")
+    require(isinstance(process_audit["process_cmdline"], list)
+            and not any("terrarasa.faultinjection" in item.lower()
+                        for item in process_audit["process_cmdline"]),
+            "Launched process command line contains TerraRasa fault-injection property")
     java_env = process_audit["java_option_environment"]
     require(not any("terrarasa.faultinjection" in arg.lower() for arg in run["jvm_args"]),
             "Unloaded TerraRasa fault-injection property leaked into timed JVM")

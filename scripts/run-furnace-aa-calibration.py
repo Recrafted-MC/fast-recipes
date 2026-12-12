@@ -320,11 +320,13 @@ def server_process_audit(server):
     source_text = source_file.read_text(encoding="utf-8")
     init_source = inspect.getsource(cls.__init__)
     jvm_options_source = inspect.getsource(cls.jvmOptions)
+    start_source = inspect.getsource(cls.start)
     source_matches = []
     for label, text in (
         ("module", source_text),
         ("constructor", init_source),
         ("jvmOptions", jvm_options_source),
+        ("start", start_source),
     ):
         source_matches.extend(
             {"source": label, "line": number, "text": line.strip()}
@@ -341,6 +343,7 @@ def server_process_audit(server):
         "source_matches": source_matches,
         "constructor_source": init_source,
         "jvm_options_source": jvm_options_source,
+        "start_source": start_source,
         "java_option_environment": java_option_environment,
         "instance_jvm_args": getattr(server, "jvm_args", None),
         "actual_jvm_args": list(server.jvmOptions()),
@@ -373,17 +376,27 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
         command_prefix=options["command_prefix"], jvm_args=jvm_args,
     )
     runtime_audit = server_process_audit(server)
+    raw_jvm_args = runtime_audit["actual_jvm_args"]
+    fault_flags = [arg for arg in raw_jvm_args if arg == "-Dterrarasa.faultInjection=true"]
+    require(len(fault_flags) == 1, "Expected exactly one ServerProcess TerraRasa fault-injection default")
+    require(any("FAULT_INJECTION_PROPERTY" in item["text"] and "self.jvm_args" in item["text"]
+                for item in runtime_audit["source_matches"]),
+            "ServerProcess source does not explain the observed fault-injection default")
+    filtered_jvm_args = [arg for arg in raw_jvm_args if arg not in fault_flags]
+    runtime_audit["jvm_args_before_filter"] = raw_jvm_args
+    runtime_audit["removed_unloaded_mod_flags"] = fault_flags
+    runtime_audit["jvm_args_after_filter"] = filtered_jvm_args
+    runtime_audit["actual_jvm_args"] = filtered_jvm_args
+    runtime_audit["filter_scope"] = "R-008 per-instance ServerProcess.jvmOptions override only"
+    server.jvmOptions = lambda: filtered_jvm_args
+    require(server.jvmOptions() == filtered_jvm_args, "Per-instance JVM option filter did not take effect")
     save(output / f"runtime-audit-{replicate}.json", runtime_audit)
-    unexpected_args = [
-        arg for arg in runtime_audit["actual_jvm_args"]
-        if "terrarasa.faultinjection" in arg.lower()
-    ]
     unexpected_environment = [
         key for key, value in runtime_audit["java_option_environment"].items()
         if value and "terrarasa.faultinjection" in value.lower()
     ]
-    require(not unexpected_args and not unexpected_environment,
-            "Unexpected TerraRasa fault-injection option; inspect runtime-audit artifact before timing")
+    require(not unexpected_environment,
+            "Unexpected TerraRasa fault-injection option in Java option environment")
     require(len(list(mods.glob("*.jar"))) == 2, "Timed JVM must contain only Fast Recipes and Lithium")
     fixture_hash = fixture.install_fixture(server.world, 0)
     fixture_hash = write_timing_functions(server)
@@ -414,6 +427,16 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
 
     try:
         server.start()
+        process_cmdline = [
+            item.decode("utf-8", errors="replace")
+            for item in Path(f"/proc/{server.pid}/cmdline").read_bytes().split(b"\0")
+            if item
+        ]
+        runtime_audit["process_cmdline"] = process_cmdline
+        require(not any("terrarasa.faultinjection" in item.lower() for item in process_cmdline),
+                "TerraRasa fault-injection property still present in launched process command line")
+        save(output / f"runtime-audit-{replicate}.json", runtime_audit)
+        result["server_process_audit"] = runtime_audit
         server.wait_for_log(r"Loading Minecraft 26\.3 with Fabric Loader 0\.20\.1", 30)
         thread = fixture.ServerThread.of(server.pid)
         require(set(os.sched_getaffinity(thread.pid)) == workers, "JVM worker affinity changed")
