@@ -94,6 +94,40 @@ public final class FurnaceProbe {
         level=null; counts=null;
         return result.toString();
     }
+    /** Attached input slot mutation. No world ticks or inventory transport timing. */
+    public static String mutate(ServerLevel l, String name, int amount) {
+        var item=switch(name) {
+            case "raw_iron" -> net.minecraft.world.item.Items.RAW_IRON;
+            case "sand" -> net.minecraft.world.item.Items.SAND;
+            case "cobblestone" -> net.minecraft.world.item.Items.COBBLESTONE;
+            case "bedrock" -> net.minecraft.world.item.Items.BEDROCK;
+            case "barrier" -> net.minecraft.world.item.Items.BARRIER;
+            default -> throw new IllegalArgumentException("Unexpected mutation item");
+        };
+        if (amount<1 || amount>2) throw new IllegalArgumentException("Unexpected count");
+        begin(l);
+        try {
+            for (int x=2;x<14;x++) for (int z=2;z<10;z++) {
+                var pos=new BlockPos(x,200,z);
+                if (!l.getBlockState(pos).is(Blocks.FURNACE) ||
+                        !(l.getBlockEntity(pos) instanceof AbstractFurnaceBlockEntity f))
+                    throw new IllegalStateException("Missing furnace "+pos);
+                enter(l,pos);
+                try {
+                    f.setItem(0,new ItemStack(item,amount));
+                    if (!f.getItem(0).is(item) || f.getItem(0).getCount()!=amount)
+                        throw new IllegalStateException("Mutation did not take effect");
+                } finally { exit(l,pos); }
+            }
+            var out=JsonParser.parseString(end(l)).getAsJsonObject();
+            for (String suffix:new String[]{"","_min","_max"})
+                out.add("mutations"+suffix,out.remove("ticks"+suffix));
+            out.addProperty("mode","input-setItem");
+            return out.toString();
+        } finally {
+            level=null; counts=null; current=-1;
+        }
+    }
     private static String item(ItemStack s) {
         return s.isEmpty() ? "air:0" : BuiltInRegistries.ITEM.getKey(s.getItem()).getPath()+":"+s.getCount();
     }

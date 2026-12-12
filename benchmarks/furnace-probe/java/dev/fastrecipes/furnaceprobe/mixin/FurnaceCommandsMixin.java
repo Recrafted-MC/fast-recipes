@@ -16,6 +16,13 @@ abstract class FurnaceCommandsMixin {
             .executes(c->reply(c.getSource(),FurnaceProbe.begin(c.getSource().getLevel()))));
         getDispatcher().register(Commands.literal("fr_furnace_end").requires(s->s.getEntity()==null)
             .executes(c->reply(c.getSource(),FurnaceProbe.end(c.getSource().getLevel()))));
+        getDispatcher().register(Commands.literal("fr_furnace_mutate")
+            .requires(s->s.getEntity()==null && Boolean.getBoolean("fastrecipes.furnaceMutationProbe"))
+            .then(Commands.argument("item",com.mojang.brigadier.arguments.StringArgumentType.word())
+                .then(Commands.argument("amount",com.mojang.brigadier.arguments.IntegerArgumentType.integer(1,2))
+                    .executes(c->reply(c.getSource(),FurnaceProbe.mutate(c.getSource().getLevel(),
+                        com.mojang.brigadier.arguments.StringArgumentType.getString(c,"item"),
+                        com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c,"amount")))))));
         getDispatcher().register(Commands.literal("fr_furnace_snapshot").requires(s->s.getEntity()==null)
             .executes(c->reply(c.getSource(),FurnaceProbe.snapshot(c.getSource().getLevel()))));
     }
