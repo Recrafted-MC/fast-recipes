@@ -1,4 +1,4 @@
-name: R-008 furnace real-tick attribution
+name: R-008 furnace real-tick attribution v2
 on:
   workflow_dispatch:
   push:
@@ -123,5 +123,5 @@ jobs:
         if: always()
         with:
           name: furnace-attribution-summary
-          path: calibration.json
+          path: attribution.json
           retention-days: 30
