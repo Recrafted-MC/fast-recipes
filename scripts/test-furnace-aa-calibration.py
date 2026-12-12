@@ -18,6 +18,7 @@ def sample_run(pair=0, replicate=0, hostname="runner-a", cpu_ns=4050000000):
         "cpu_ns": cpu_ns,
         "wall_ns": 8000000000,
         "quality_pass": True,
+        "max_wait_fraction": 0.25,
         "cgroup_throttled": 0,
         "runqueue_wait_fraction": 0.01,
     }
