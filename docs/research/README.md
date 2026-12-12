@@ -15,7 +15,7 @@ vanilla semantics and practical performance.
 | [R-007 Batching qualification](R-007-batching.md) | Experimental work closed: retain original stock opt-in; packet-only not promoted; Lithium remainder A/A unresolved; release decision separate |
 | [R-007M Measurement design](R-007M-measurement-design.md) | Closed: focused real-menu driver and four-JVM exploratory calibration passed; 16-segment window selected |
 | [R-007S Stock intensity](R-007S-focused-intensity.md) | Closed: all tested four-slot intensities pass exploratory benefit screen; single-slot bypass deferred |
-| [R-008 Cooking](R-008-cooking.md) | Active: attribution and composition/input-change counts passed; uninstrumented lit-invalid CPU A/A calibration running (preflight pair gates three further pairs) |
+| [R-008 Cooking](R-008-cooking.md) | Active: attribution and composition/input-change counts passed; A/A calibration complete but insufficient resolution (7.79% median absolute pair delta vs. 5% target); treatment blocked pending measurement redesign |
 | R-009 Smithing and stonecutting | Pending R-008; audit existing station preview measurements and target unresolved costs |
 
 New investigations follow the [experimental design policy](../experimental-design.md).
