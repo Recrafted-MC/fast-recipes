@@ -1,5 +1,6 @@
 """Frozen contracts and offline verifier for the R-008 furnace A/A calibration."""
 import json
+import re
 from math import isfinite
 from pathlib import Path
 from statistics import median
@@ -29,6 +30,12 @@ def require(condition, message):
 
 def read(root, name):
     return json.loads((root / name).read_text(encoding="utf-8"))
+
+
+def parse_game_time(reply):
+    match = re.search(r"(-?\d+)\s+tick(?:\(s\))?\s*$", reply)
+    require(match is not None, f"Cannot parse game time: {reply!r}")
+    return int(match.group(1))
 
 
 def valid_hash(value):

@@ -62,6 +62,12 @@ class Tests(unittest.TestCase):
     def test_run_valid(self):
         self.assertIsNotNone(spec.check_run(sample_run(), 0, 0))
 
+    def test_game_time_command_reply(self):
+        self.assertEqual(spec.parse_game_time("The game time is 112 tick(s)"), 112)
+        self.assertEqual(spec.parse_game_time("The game time is 4051 tick(s)"), 4051)
+        with self.assertRaises(ValueError):
+            spec.parse_game_time("The game time is unknown")
+
     def test_reject_wrong_treatment(self):
         run = sample_run()
         run["configuration"]["furnace_misses"] = True

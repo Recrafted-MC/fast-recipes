@@ -24,6 +24,7 @@ def load_module(name, path):
 
 
 fixture = load_module("furnace_fixture", ROOT / "scripts" / "run-furnace-study.py")
+contract = load_module("furnace_aa_spec", ROOT / "scripts" / "furnace-aa-calibration-spec.py")
 from server_baseline import (
     configure_benchmark_world,
     verify_benchmark_world,
@@ -122,10 +123,7 @@ def verify_furnaces(server, name):
 
 
 def game_time(server):
-    reply = server.rcon("time query gametime")
-    match = re.search(r"(-?\d+)\s*$", reply)
-    require(match is not None, f"Cannot parse game time: {reply!r}")
-    return int(match.group(1))
+    return contract.parse_game_time(server.rcon("time query gametime"))
 
 
 def sprint(server, ticks, timeout=240):
@@ -353,8 +351,6 @@ def main():
     inputs = {
         "fast-recipes.jar": sha256(args.mod),
         "lithium.jar": sha256(args.lithium),
-        "server-install.tar.gz": sha256(args.install / "server-install.tar.gz")
-            if (args.install / "server-install.tar.gz").is_file() else None,
         "minecraft-server.jar": sha256(args.install / "minecraft-server.jar"),
         "fabric-server-launch.jar": sha256(args.install / "fabric-server-launch.jar"),
         "packets.json": sha256(args.packets),
