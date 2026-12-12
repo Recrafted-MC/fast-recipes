@@ -1,6 +1,6 @@
 # R-008: Cooking lookup and furnace execution
 
-Status: attribution v2 and composition/input-change count diagnostic passed. Uninstrumented lit-invalid CPU A/A calibration is running; pair 0 is the gated preflight. Both existing cooking cache switches remain independently opt-in. R-007 experimental work is closed. Follow the [experimental design policy](../experimental-design.md).
+Status: attribution v2 and composition/input-change count diagnostics passed. The uninstrumented lit-invalid CPU A/A calibration completed with valid evidence but failed the exploratory 5% resolution screen; the off/on treatment is blocked pending measurement redesign. Both existing cooking cache switches remain independently opt-in. R-007 experimental work is closed. Follow the [experimental design policy](../experimental-design.md).
 
 ## Decision and previous evidence
 
@@ -367,7 +367,7 @@ excluded. No automatic retries, timing or production change.
 
 ## Frozen uninstrumented CPU A/A calibration
 
-Run 49006194994 at 851f43a. The workflow first builds and pins one
+Run 49007498696 at e04ee61. The workflow first builds and pins one
 production Fast Recipes JAR, one Lithium JAR and one official Minecraft
 26.3/Fabric 0.20.1 server installation. It builds no furnace probe JAR
 and rejects a production artifact containing probe classes.
@@ -471,3 +471,56 @@ and upper-bound candidate, not real-world transition prevalence.
 The mutation diagnostic excludes hopper/player transport and
 world-tick costs. No timing measurements were made, no optimization
 was promoted and release defaults remain unchanged.
+
+## A/A calibration outcome
+
+Run 49007498696 at e04ee61 completed successfully in 6m18s. Preparation,
+the gated preflight, all three remaining pair jobs, offline verification,
+summary and CI passed. The four raw pair archives and the summary archive
+were downloaded independently; all five SHA-256 digests matched the
+GitHub artifact records. All eight raw run records matched the summary.
+
+All eight JVMs used identical Fast Recipes, Lithium and fixture hashes,
+identical JVM arguments, Lithium enabled, both furnace cache switches
+disabled, and no probe or counting companion. Every measured sprint
+requested 4,050 ticks and recorded 4,051 actual elapsed ticks, or 388,896
+furnace-ticks per JVM. All eight CPU windows passed their quality gates,
+had zero cgroup throttling, and had server-thread runqueue-wait fractions
+between 0.000016 and 0.000366. All 96 furnaces passed their pre/post state
+checks; players remained at 20 health with zero respawns; server diagnostic
+lists were empty.
+
+| Pair | Second vs. first CPU/tick | Absolute difference |
+| --- | ---: | ---: |
+| 0 | -8.36% | 8.36% |
+| 1 | +11.94% | 11.94% |
+| 2 | -4.08% | 4.08% |
+| 3 | -7.21% | 7.21% |
+
+The median baseline was 523,999 ns per game tick (5,458 ns per
+furnace-tick). Median absolute pair difference was 7.79%, above the
+predeclared exploratory 5% resolution target; maximum absolute pair
+difference was 11.94%. The signed median was -5.65%, with three pairs
+faster on their second JVM and one slower. The A/A resolution screen
+therefore failed. These baseline CPU rates are not a cache speedup
+measurement.
+
+The three post-preflight matrix jobs started concurrently. All four pair
+manifests report the same OS hostname but distinct GitHub runner names.
+Runqueue wait remained very low and cgroup throttling was zero, so this
+does not establish that host contention caused the spread; however,
+shared-host isolation is ambiguous. The common JVM arguments also contain
+`-Dterrarasa.faultInjection=true`, while TerraRasa was not among the
+loaded mods. This flag was constant across all eight runs, but its source
+in shared LabConfig should be traced before another timing campaign.
+
+**Decision:** do not launch the Lithium-plus-negative-cache off/on
+treatment. The current calibration cannot reliably resolve a 5% effect.
+Keep all production defaults unchanged.
+
+Before another calibration, serialize pair jobs, record boot/machine
+identity and CPU-frequency observations, and increase warmup and measured
+window density (candidate: 4,050 warmup ticks and 40,500 measured ticks,
+with a sufficient fuel reserve). Treat that as a separately versioned
+calibration protocol; do not pool it with this A/A result.
+

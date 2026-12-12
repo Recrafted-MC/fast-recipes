@@ -1,0 +1,304 @@
+{
+  "run": 49007498696,
+  "head_sha": "e04ee61eb76981dcd3101633d4bac135693a9a4c",
+  "conclusion": "success",
+  "duration_seconds": 378,
+  "jobs": [
+    {
+      "id": 150738430338,
+      "name": "prepare",
+      "conclusion": "success"
+    },
+    {
+      "id": 150738981984,
+      "name": "preflight / measure",
+      "conclusion": "success"
+    },
+    {
+      "id": 150739736992,
+      "name": "verify-preflight",
+      "conclusion": "success"
+    },
+    {
+      "id": 150739776115,
+      "name": "measure (3) / measure",
+      "conclusion": "success"
+    },
+    {
+      "id": 150739776116,
+      "name": "measure (2) / measure",
+      "conclusion": "success"
+    },
+    {
+      "id": 150739776199,
+      "name": "measure (1) / measure",
+      "conclusion": "success"
+    },
+    {
+      "id": 150740499482,
+      "name": "summarize",
+      "conclusion": "success"
+    },
+    {
+      "id": 49007498695,
+      "name": "CI",
+      "conclusion": "success"
+    }
+  ],
+  "artifact_archives": [
+    {
+      "id": 16630963219,
+      "name": "furnace-aa-pair-0",
+      "sha256": "3f4b6b6a3bb784969fc16f5917e540af650ffe99f85879c74af1de9b63b87bc7",
+      "bytes": 13115
+    },
+    {
+      "id": 16631360617,
+      "name": "furnace-aa-pair-1",
+      "sha256": "f157b7d46ee9d167e81710dd08856e119f387c10851640f03ff570f2c59af69a",
+      "bytes": 13203
+    },
+    {
+      "id": 16630668236,
+      "name": "furnace-aa-pair-2",
+      "sha256": "b6ba20d8701aa9afd57ea8904b48101a1e9ac0f3f3401fb04b551d8fb341a0fc",
+      "bytes": 13172
+    },
+    {
+      "id": 16631501097,
+      "name": "furnace-aa-pair-3",
+      "sha256": "2f89f56c392a30a71520049b257f0554683badd426fa729e2dbcf125f7e23e7b",
+      "bytes": 13181
+    },
+    {
+      "id": 16630973681,
+      "name": "furnace-aa-calibration-summary",
+      "sha256": "6d110e86c2268eff73093507c53aae08b04355c3acf01aba50fbd2a2b7963af1",
+      "bytes": 22397
+    }
+  ],
+  "inputs": {
+    "fast-recipes.jar": "f22bb452b45974bea0369f7fed3eae38ad24b94b0e7b5a9d3e504f1ee042bff9",
+    "lithium.jar": "1105ac94bed633f32e5d79de00139dd2425dca322ba6da74550aceaa889695af",
+    "fixture_sha256": "d6e364f5138d40993ee4e4851e982585036464c3826d283919f47cde1ac933a2"
+  },
+  "configuration": {
+    "lithium": true,
+    "furnace_hits": false,
+    "furnace_misses": false,
+    "lookup": "off",
+    "batch_crafting": false,
+    "probe": false
+  },
+  "shared_jvm_args": [
+    "-Xms1G",
+    "-Xmx4G",
+    "-XX:+UseZGC",
+    "-Dterrarasa.faultInjection=true",
+    "-Dfastrecipes.furnaceHits=false",
+    "-Dfastrecipes.furnaceMisses=false",
+    "-Dfastrecipes.lookup=off",
+    "-Dfastrecipes.batchCrafting=false"
+  ],
+  "independent_raw_archive_audit": {
+    "downloaded_all_four_pair_archives": true,
+    "sha256_matches_github_artifact_digests": true,
+    "all_eight_run_records_inspected": true,
+    "raw_run_records_match_summary": true,
+    "same_fast_recipes_lithium_and_fixture_hashes": true,
+    "same_jvm_arguments_across_all_eight_runs": true,
+    "all_eight_cpu_windows_quality_pass": true,
+    "all_eight_cgroup_throttled_counters_zero": true,
+    "all_furnace_checks_verified_96_before_and_after": true,
+    "all_players_20_health_zero_respawns": true,
+    "all_server_diagnostic_lists_empty": true,
+    "probe_jar_absent": true,
+    "loaded_mods": [
+      "fabricloader",
+      "fast_recipes",
+      "java",
+      "lithium",
+      "minecraft"
+    ],
+    "runner_host_observation": {
+      "hostname": "runnervm5g69j",
+      "runner_names": [
+        "GitHub Actions 1000001732",
+        "GitHub Actions 1000001736",
+        "GitHub Actions 1000001734",
+        "GitHub Actions 1000001735"
+      ],
+      "matrix_pairs_1_to_3_started_concurrently": true,
+      "note": "All pair jobs report the same OS hostname but distinct runner names. Per-thread runqueue wait was low (maximum 0.000366) and cgroup throttling was zero; the hostname alone does not establish whether these were shared-host containers or separate VM instances."
+    },
+    "unexpected_constant_jvm_property": {
+      "property": "-Dterrarasa.faultInjection=true",
+      "present_in_all_eight_runs": true,
+      "terrarasa_mod_loaded": false,
+      "action": "Trace its source in shared LabConfig before the next timing campaign; do not infer that it caused the observed spread."
+    }
+  },
+  "report": {
+    "protocol": "r008-furnace-aa-v1",
+    "valid": true,
+    "errors": {},
+    "summary": {
+      "pairs": 4,
+      "fresh_jvms": 8,
+      "configuration": {
+        "lithium": true,
+        "furnace_hits": false,
+        "furnace_misses": false,
+        "lookup": "off",
+        "batch_crafting": false,
+        "probe": false
+      },
+      "measured_ticks_requested": 4050,
+      "furnaces": 96,
+      "median_cpu_ns_per_game_tick": 523998.71500863985,
+      "median_cpu_ns_per_furnace_tick": 5458.319948006665,
+      "pair_deltas_percent": [
+        -8.364193242098372,
+        11.941771034084514,
+        -4.077972959273568,
+        -7.212113081188787
+      ],
+      "median_signed_pair_delta_percent": -5.645043020231178,
+      "median_absolute_pair_delta_percent": 7.78815316164358,
+      "maximum_absolute_pair_delta_percent": 11.941771034084514,
+      "exploratory_margin_percent": 5,
+      "resolution_screen": false,
+      "interpretation": "A/A calibration only; does not authorize treatment or release changes."
+    },
+    "pairs": [
+      {
+        "pair": 0,
+        "runner": "GitHub Actions 1000001732",
+        "cpu": 3,
+        "second_vs_first_percent": -8.364193242098372,
+        "runs": [
+          {
+            "replicate": 0,
+            "elapsed_ticks": 4051,
+            "furnace_ticks": 388896,
+            "cpu_ns": 2406171512,
+            "wall_ns": 2505497006,
+            "cpu_ns_per_game_tick": 593969.7635151815,
+            "cpu_ns_per_furnace_tick": 6187.185036616474,
+            "runqueue_wait_fraction": 0.00036581261420022093,
+            "cgroup_throttled": 0,
+            "quality_pass": true
+          },
+          {
+            "replicate": 1,
+            "elapsed_ticks": 4051,
+            "furnace_ticks": 388896,
+            "cpu_ns": 2204914677,
+            "wall_ns": 2404276716,
+            "cpu_ns_per_game_tick": 544288.984695137,
+            "cpu_ns_per_furnace_tick": 5669.6769239076775,
+            "runqueue_wait_fraction": 0.000048825809197391535,
+            "cgroup_throttled": 0,
+            "quality_pass": true
+          }
+        ]
+      },
+      {
+        "pair": 1,
+        "runner": "GitHub Actions 1000001736",
+        "cpu": 3,
+        "second_vs_first_percent": 11.941771034084514,
+        "runs": [
+          {
+            "replicate": 0,
+            "elapsed_ticks": 4051,
+            "furnace_ticks": 388896,
+            "cpu_ns": 1822843156,
+            "wall_ns": 2008065992,
+            "cpu_ns_per_game_tick": 449973.6252777092,
+            "cpu_ns_per_furnace_tick": 4687.225263309471,
+            "runqueue_wait_fraction": 0.0000828219886653064,
+            "cgroup_throttled": 0,
+            "quality_pass": true
+          },
+          {
+            "replicate": 1,
+            "elapsed_ticks": 4051,
+            "furnace_ticks": 388896,
+            "cpu_ns": 2040522912,
+            "wall_ns": 2209684472,
+            "cpu_ns_per_game_tick": 503708.4453221427,
+            "cpu_ns_per_furnace_tick": 5246.962972105653,
+            "runqueue_wait_fraction": 0.000016294577242809552,
+            "cgroup_throttled": 0,
+            "quality_pass": true
+          }
+        ]
+      },
+      {
+        "pair": 2,
+        "runner": "GitHub Actions 1000001734",
+        "cpu": 3,
+        "second_vs_first_percent": -4.077972959273568,
+        "runs": [
+          {
+            "replicate": 0,
+            "elapsed_ticks": 4051,
+            "furnace_ticks": 388896,
+            "cpu_ns": 2690743688,
+            "wall_ns": 2904472177,
+            "cpu_ns_per_game_tick": 664217.1532954826,
+            "cpu_ns_per_furnace_tick": 6918.928680161277,
+            "runqueue_wait_fraction": 0.00003941765971991253,
+            "cgroup_throttled": 0,
+            "quality_pass": true
+          },
+          {
+            "replicate": 1,
+            "elapsed_ticks": 4051,
+            "furnace_ticks": 388896,
+            "cpu_ns": 2581015888,
+            "wall_ns": 2710871041,
+            "cpu_ns_per_game_tick": 637130.5573932362,
+            "cpu_ns_per_furnace_tick": 6636.776639512877,
+            "runqueue_wait_fraction": 0.00006406562879216759,
+            "cgroup_throttled": 0,
+            "quality_pass": true
+          }
+        ]
+      },
+      {
+        "pair": 3,
+        "runner": "GitHub Actions 1000001735",
+        "cpu": 3,
+        "second_vs_first_percent": -7.212113081188787,
+        "runs": [
+          {
+            "replicate": 0,
+            "elapsed_ticks": 4051,
+            "furnace_ticks": 388896,
+            "cpu_ns": 1835124429,
+            "wall_ns": 2005311441,
+            "cpu_ns_per_game_tick": 453005.28980498645,
+            "cpu_ns_per_furnace_tick": 4718.805102135275,
+            "runqueue_wait_fraction": 0.00014254821135559895,
+            "cgroup_throttled": 0,
+            "quality_pass": true
+          },
+          {
+            "replicate": 1,
+            "elapsed_ticks": 4051,
+            "furnace_ticks": 388896,
+            "cpu_ns": 1702773180,
+            "wall_ns": 1809169542,
+            "cpu_ns_per_game_tick": 420334.03604048386,
+            "cpu_ns_per_furnace_tick": 4378.479542088373,
+            "runqueue_wait_fraction": 0.000029519208299648936,
+            "cgroup_throttled": 0,
+            "quality_pass": true
+          }
+        ]
+      }
+    ]
+  }
+}
