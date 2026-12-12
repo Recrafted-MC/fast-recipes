@@ -1,8 +1,6 @@
 # R-008: Cooking lookup and furnace execution
 
-Status: attribution v2 passed; composition/input-change count diagnostic implemented and launched. Both
-existing cooking cache switches remain independently opt-in. R-007
-experimental work is closed. Follow the [experimental design policy](../experimental-design.md).
+Status: attribution v2 and composition/input-change count diagnostic passed. Uninstrumented lit-invalid CPU A/A calibration is running; pair 0 is the gated preflight. Both existing cooking cache switches remain independently opt-in. R-007 experimental work is closed. Follow the [experimental design policy](../experimental-design.md).
 
 ## Decision and previous evidence
 
@@ -367,49 +365,56 @@ windows (116,640 nominal scheduled furnace-ticks plus verified leading
 ticks), 96 mutation rounds (9,216 actual setItem calls), setup
 excluded. No automatic retries, timing or production change.
 
-## Next stage: bounded timing decision
+## Frozen uninstrumented CPU A/A calibration
 
-## Next stage: bounded timing decision
+Run 49006194994 at 851f43a. The workflow first builds and pins one
+production Fast Recipes JAR, one Lithium JAR and one official Minecraft
+26.3/Fabric 0.20.1 server installation. It builds no furnace probe JAR
+and rejects a production artifact containing probe classes.
 
-Composition is verified: misses-only caching removes every measured
-general recipe search in the lit-invalid fixture alongside Lithium,
-without changing the 38,976 furnace-ticks. A timed comparison is now
-justified, but only for that narrow workload.
+The calibration uses the baseline configuration that will serve as the
+control in a later treatment: Lithium present, furnace hits disabled,
+furnace misses disabled, general lookup and batching disabled. There
+are four independent same-runner pairs. Each pair starts two fresh
+server JVMs sequentially on one GitHub runner, using the same build,
+server installation, CPU core, worker affinity and fixture. Pair 0 is
+the preflight; only a valid preflight releases pairs 1–3. No automatic
+retries are allowed.
 
-Before timing, retain the mutation results below as a separate
-candidate screen. Same-item count changes do no lookup. Distinct
-valid alternation forces general recipe searches even with misses-only
-caching. Distinct invalid alternation is reduced to one cold search
-across 768 mutations because bedrock was prewarmed by the preceding
-lit-invalid window and barrier is shared across the 96 furnaces.
-Mixed alternation retains vanilla's successful sand hint after a
-bedrock miss; misses-only caching eliminates the bedrock searches.
-Positive caching has a count-level opportunity only in distinct
-valid alternation; it has not yet been enabled or tested in this
-campaign.
+Each fresh JVM uses 96 real furnaces. They are preheated with raw iron
+and two coal blocks; after the preheat sprint, one coal block remains
+in each furnace. The input is then changed to bedrock outside the
+timed window. A 405-tick lit-invalid warmup precedes one 4,050-tick
+measured sprint. The fuel reserve is deliberately much larger than
+warmup plus measurement. No furnace probe, counting companion, Java
+timer or JFR recording is present in the timed server; CPU and wall
+time come from the external Linux server-thread schedstat window.
 
-Next: first measure lit-invalid with uninstrumented matched JVMs.
-Do not use the count companion or infer CPU savings from lookup
-counts. Separate setup from sprint, verify actual elapsed ticks and
-all furnace state, retain raw JFR/CPU evidence, use the same pinned
-build and balanced fresh-JVM A/A calibration before treatment. Only
-proceed to off/on timing if A/A variance and achievable effect size
-make the test informative. Keep the initial comparison narrow:
-Lithium off/on is not the treatment; Lithium is present in both arms,
-and only furnace miss caching changes. Use a maximum four independent
-same-runner pairs for calibration and a separately justified
-confirmatory screen. Do not pool unrelated hosted runners or turn
-a count result into a release decision.
+Vanilla-command checks verify all 96 positions before and after the
+measured sprint: lit furnace, bedrock x2 input, one coal block in the
+fuel slot, empty output, zero cooking progress, default 200-tick cook
+duration and positive remaining burn time. The actual game-time
+difference is recorded and must be exactly 4,050 or 4,051 ticks; the
+latter permits the single leading ordinary tick observed in the
+count-only sprint attribution. CPU is normalized by actual elapsed
+game ticks and by 96 times actual elapsed ticks. Host quality, quiet
+core, thread affinity, cgroup throttling, player survival and world
+state are checked independently.
 
-A separate positive-cache count screen may follow, restricted to
-distinct valid transitions and a same-item control. It should enable
-hits only, preserve misses off, and verify that cache hits replace
-general map searches without changing recipe results. If that works,
-decide whether real-world input-transition frequency justifies a
-separate timing experiment. Forced alternation is a mechanism test,
-not evidence of gameplay prevalence.
+The summary reports each pair's second-versus-first CPU delta, the
+median and maximum absolute pair delta, and the median baseline CPU
+rate. The 5% value is an exploratory resolution target borrowed from
+R-007M methodology, not a release threshold. This calibration does
+not authorize a treatment. If the A/A spread is too large relative to
+the effect we care about, increase measurement density or stop rather
+than interpreting a noisy off/on comparison.
 
-No production source or release default changes from this campaign.
+Only after reviewing all four pairs should a separate treatment be
+designed. Lithium remains enabled in both treatment arms; only
+furnace miss caching changes. No positive-cache experiment is mixed
+into this timing campaign. Forced valid-input alternation remains a
+separate mechanism/prevalence question. No production source or
+release default changes from the A/A calibration.
 
 ## Completed composition and input-change attribution
 
