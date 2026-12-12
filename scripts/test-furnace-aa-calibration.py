@@ -67,7 +67,7 @@ def sample_run(pair=0, replicate=0, hostname="runner-a", cpu_ns=4050000000):
     }
     server_audit = {
         "source_path": "/workspace/mc-tooling/mc-testkit/mc_testkit/server.py",
-        "source_sha256": "f" * 64, "source_matches": [],
+        "source_sha256": "f" * 64, "source_matches": [{"source": "jvmOptions", "line": 6, "text": "f\"-D{FAULT_INJECTION_PROPERTY}=true\", *self.jvm_args]"}],
         "constructor_source": "def __init__(self): ...",
         "jvm_options_source": "def jvmOptions(self): ...",
         "start_source": "def start(self): self.jvmOptions()",
