@@ -1,0 +1,160 @@
+name: R-008 furnace intensity and duration feasibility
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/furnace-intensity-feasibility.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: furnace-aa-calibration-v3
+  cancel-in-progress: false
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: fast-recipes
+    env:
+      MC_TOOLING_SHA: b8f6dac58bfc32b828037e302e8ff5a96e09bcdb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: fast-recipes
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Recrafted-MC/mc-tooling
+          token: ${{ secrets.MC_TOOLING_TOKEN }}
+          ref: b8f6dac58bfc32b828037e302e8ff5a96e09bcdb
+          path: mc-tooling
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Test feasibility, fixture and frozen calibration contracts
+        run: |
+          python3 -m py_compile scripts/run-furnace-aa-calibration.py scripts/furnace_aa_affinity.py scripts/check-furnace-aa-v3-recovery.py
+          python3 scripts/test-furnace-aa-calibration.py
+          python3 scripts/test-furnace-aa-affinity.py
+          python3 -m py_compile scripts/run-furnace-intensity-feasibility.py
+          python3 scripts/run-furnace-intensity-feasibility.py test
+          python3 scripts/run-furnace-intensity-feasibility.py fixture-test
+      - name: Fetch exact original artifact ZIPs and validate preserved pairs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/source prepared results/hosted
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          from zipfile import ZipFile
+          source = json.loads(Path("docs/research/evidence/r008-furnace-aa-v3-recovery-source.json").read_text())
+          for name, info in source["archives"].items():
+              path = Path("evidence/source") / (name + ".zip")
+              url = f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/actions/artifacts/{info['id']}/zip"
+              subprocess.run(["curl", "--fail", "--location", "--retry", "2",
+                              "--header", "Authorization: Bearer " + os.environ["GH_TOKEN"],
+                              "--output", str(path), url], check=True)
+          PY
+          python3 scripts/check-furnace-aa-v3-recovery.py evidence/source results/hosted/source-validation.json
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          with ZipFile("evidence/source/furnace-aa-v3-build.zip") as z:
+              z.extractall("prepared")
+          PY
+      - name: Verify shared production build
+        run: |
+          cd prepared
+          sha256sum -c SHA256SUMS
+      - name: Unpack identical shared server installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results/hosted run/smoke-install run/fixtures
+          tar -xzf prepared/server-install.tar.gz -C run/smoke-install
+          printf 'serverJar=%s\n' "$PWD/run/smoke-install/minecraft-server.jar" > run/smoke-install/fabric-server-launcher.properties
+          test -s run/smoke-install/reports/reports/packets.json
+          test -s run/smoke-install/reports/reports/registries.json
+          sha256sum prepared/server-install.tar.gz run/smoke-install/minecraft-server.jar run/smoke-install/fabric-server-launch.jar run/smoke-install/reports/reports/packets.json run/smoke-install/reports/reports/registries.json > results/hosted/install-sha256.txt
+          cp prepared/fast-recipes.jar prepared/lithium.jar run/fixtures/
+      - name: Qualify exposed CPU topology
+        shell: bash
+        run: |
+          set -euo pipefail
+          { uname -a; lscpu || true; grep Cpus_allowed_list /proc/self/status || true; java -version; python3 --version; git -C ../mc-tooling rev-parse HEAD; } 2>&1 | tee results/hosted/host.txt
+          PYTHONPATH=../mc-tooling/mc-lab python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from mc_lab.host import cpu_thread_siblings, cpu_pressure_some_avg10
+          allowed = os.sched_getaffinity(0)
+          choices = [(cpu, cpu_thread_siblings(cpu)) for cpu in sorted(allowed)]
+          if cpu_pressure_some_avg10() is None:
+              raise SystemExit('CPU pressure is not observable')
+          eligible = [(cpu, siblings) for cpu, siblings in choices if len(siblings) == 2 and len(allowed - set(siblings)) >= 2]
+          if not eligible:
+              raise SystemExit('No supported exposed CPU topology')
+          cpu, siblings = max(eligible, key=lambda x: (len(x[1]), x[0]))
+          print(f'Selected CPU {cpu}, exposed siblings {siblings}', flush=True)
+          with open(os.environ['GITHUB_ENV'], 'a') as out:
+              print(f'BENCHMARK_CPU={cpu}', file=out)
+          PY
+      - name: Run eight fresh JVMs in counterbalanced order on one runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MC_LAB_CPUS=$(PYTHONPATH=../mc-tooling/mc-lab python3 - "$BENCHMARK_CPU" <<'PY'
+          import sys, os
+          from mc_lab.host import cpu_thread_siblings
+          print(','.join(f'{cpu}-{cpu}' for cpu in sorted(os.sched_getaffinity(0) - set(cpu_thread_siblings(int(sys.argv[1]))))))
+          PY
+          )
+          python3 scripts/check-hosted-cgroup.py results/hosted/cgroup-before.json
+          taskset -pc "$MC_LAB_CPUS" "$BASHPID"
+          python3 - <<'PY'
+          import os
+          expected = set()
+          for part in os.environ['MC_LAB_CPUS'].split(','):
+              bounds = [int(x) for x in part.split('-')]
+              expected.update(range(bounds[0], bounds[-1] + 1))
+          if os.sched_getaffinity(0) != expected:
+              raise SystemExit(f'Controller affinity mismatch: {sorted(os.sched_getaffinity(0))} != {sorted(expected)}')
+          PY
+          status=0
+          python3 scripts/run-furnace-intensity-feasibility.py run --install run/smoke-install --packets run/smoke-install/reports/reports/packets.json --mod prepared/fast-recipes.jar --lithium prepared/lithium.jar --cpu "$BENCHMARK_CPU" --output results/furnace-intensity-v1 --accept-eula 2>&1 | tee results/hosted/intensity.log || status=$?
+          python3 scripts/check-hosted-cgroup.py results/hosted/cgroup-after.json --compare results/hosted/cgroup-before.json
+          exit "$status"
+      - name: Independently verify and summarize feasibility evidence
+        if: always()
+        run: |
+          mkdir -p results/hosted
+          python3 scripts/run-furnace-intensity-feasibility.py verify results/furnace-intensity-v1 results/hosted/intensity-summary.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: furnace-intensity-v1-evidence
+          path: fast-recipes/results/furnace-intensity-v1/
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: furnace-intensity-v1-summary
+          path: fast-recipes/results/hosted/
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: furnace-intensity-v1-console
+          path: fast-recipes/run/smoke-install/sessions/*/console.log
+          retention-days: 30

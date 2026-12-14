@@ -821,3 +821,50 @@ measurement design before a separately versioned calibration, including
 workload intensity, per-window duration, fresh-JVM variation and
 controlled-host feasibility. These are review candidates, not approved
 new protocol parameters.
+
+### Intensity and duration feasibility v1 (2026-12-14)
+
+Protocol `r008-furnace-intensity-v1` is a separate diagnostic study,
+not v4 calibration, not another v3 recovery and not a cache treatment.
+Reuse the exact archived v3 production build and tooling, with Lithium
+enabled, both furnace caches disabled, lookup and batching disabled,
+and no companion probe. Revalidate the original v3 evidence before
+running. One hosted runner/core executes eight fresh JVMs: first block
+96, 384, 192, 768 furnaces; second block 768, 192, 384, 96. The reverse
+order counterbalances linear order drift, not arbitrary time effects.
+The 96 fixture is byte-identical to v3; larger populations stack
+identical 96-furnace layers two blocks apart inside the same chunk
+(x=2..13, z=2..9, y=200..214). Every furnace must be verified; no
+extra forced chunks or recipes. Reuse delayed server pinning, untimed
+worker normalization, strict boundary audits, quiet-core and host
+quality checks, and the 3% three-consecutive-probe gate (max eight).
+
+Each stable JVM requests eight primary windows of 10,125 ticks,
+with the existing 4,050-tick warmup and verified 2,000-tick fuel
+recharge between windows. This yields 81,000 requested primary ticks.
+Do not extend a single lit-invalid sprint beyond its fuel budget.
+Compute disjoint groups of 1/2/4 windows from raw CPU sums divided by
+actual tick sums (8/4/2 group observations), and fixed prefixes of
+1/2/4/8 windows for descriptive same-host fresh-JVM differences.
+These are segmented effective durations, not continuous windows.
+The 5% raw-window stationarity threshold is retained over all eight
+windows; the larger window count makes that screen more stringent
+than v3. A stationarity rejection retains diagnostic progress but
+never becomes an accepted run. A stability rejection is also retained;
+continue the fixed schedule without retry for these two gate outcomes.
+Unexpected infrastructure/fixture failures stop the campaign.
+Independent post-run verification checks raw timing/affinity evidence,
+accepted-run contracts, session identity and identical input hashes.
+Any incomplete schedule is reported rather than filled with retries.
+
+Report accepted counts, per-window and grouped relative ranges,
+measured CPU seconds, and signed same-population fresh-JVM differences
+at the fixed prefixes only when both JVMs pass. Rejected windows remain
+diagnostic only. Population scaling is total server-thread CPU, not
+isolated furnace CPU; no slope or apparent repeatability establishes
+a treatment effect. A single runner and two JVMs per density are
+insufficient for a new 5% resolution qualification. The longer groups
+share underlying windows and are not independent experiments. Decide
+on any new calibration protocol only after reviewing these results.
+Do not change production defaults or authorize the negative-cache
+treatment.
