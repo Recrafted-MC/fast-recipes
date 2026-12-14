@@ -1,6 +1,6 @@
 # R-008: Cooking lookup and furnace execution
 
-Status: attribution v2 and composition/input-change count diagnostics passed. A/A v1 and v2 both failed the exploratory 5% resolution screen; v2 also exposed severe within-JVM warmup drift. A stability-gated v3 calibration is the next research step; the off/on treatment remains blocked. Both existing cooking cache switches remain independently opt-in. R-007 experimental work is closed. Follow the [experimental design policy](../experimental-design.md).
+Status: attribution v2 and composition/input-change count diagnostics passed. A/A v1 and v2 both failed the exploratory 5% resolution screen; v2 also exposed severe within-JVM warmup drift. V3 passed stability/stationarity for six JVMs but lost pair 2 to worker affinity; one bounded pair-2 recovery is authorized; the off/on treatment remains blocked. Both existing cooking cache switches remain independently opt-in. R-007 experimental work is closed. Follow the [experimental design policy](../experimental-design.md).
 
 ## Decision and previous evidence
 
@@ -710,3 +710,63 @@ test's expected rejection did not occur. The fixture now updates the
 process command line as well; the verifier has not been weakened. This
 attempt also stopped in `prepare`, before preflight or Minecraft
 measurement, and produced no measurement artifacts.
+
+
+### V3 partial outcome and one-pair recovery
+
+Run [49017945172](https://github.com/Recrafted-MC/fast-recipes/actions/runs/49017945172)
+at `14b628d1949bce43b1ca1f6c9d152e99f6596186` passed CI, preflight and
+pairs 0, 1 and 3. Pair 2 stopped during its first JVM's second stability
+probe: `IO-Worker-8` had affinity [3], outside worker CPUs [0,1].
+One stability probe was archived, no primary measurement and no
+completed JVM. The original summary correctly rejected the incomplete
+four-pair campaign. The failure is an infrastructure isolation failure,
+not a stationarity or treatment result. The specific thread creator is
+not proven; inheritance of the pinned server thread's affinity is a
+plausible mechanism.
+
+The three successful pair ZIPs, failed pair ZIP and summary ZIP were
+downloaded and their SHA-256 digests matched the original artifact
+records. All six raw run records match the original summary exactly.
+All six reached the 3% stability gate in five or six probes and
+passed the 5% primary stationarity gate.
+
+| Pair | First CPU ns/tick | Second CPU ns/tick | Signed A/A difference |
+| --- | ---: | ---: | ---: |
+| 0 | 248885 | 225937 | -9.2206% |
+| 1 | 227089 | 227275 | +0.0819% |
+| 3 | 139677 | 146831 | +5.1219% |
+
+The three-pair provisional median absolute difference is 5.1219%.
+It is not the frozen four-pair decision. Preserve all three successful
+pairs without selection; never replace valid data to improve resolution.
+
+The one authorized recovery uses the exact original build ZIP and
+pinned tooling, not a new build. The recovery workflow first verifies
+the original ZIP digests and revalidates the three completed pairs,
+including raw affinity snapshots and cgroup counters. It then runs
+only pair 2 on one runner, at most two fresh JVMs, using the original
+workload, probe cap, window count, clock, gates and estimator. Delay
+the server pin until the world/client/furnace initialization and initial
+preheat are complete, then normalize non-server JVM worker affinity
+only at untimed boundaries (initialization and before each probe or
+primary window). Record pre-repair snapshots and every repair, and
+retain the strict post-window audit: a worker appearing on the measured
+CPU during a window causes rejection, not retroactive repair. Boundary
+snapshots cannot prove absence of short-lived threads within a window.
+The live Linux-thread regression test exercises inherited affinity.
+
+This is an explicitly labeled infrastructure recovery of v3, not an
+unmodified replay: initialization pin timing and untimed repairs differ,
+but the measured workload and frozen acceptance criteria do not.
+The recovery verifier requires original input/fixture hashes, unchanged
+JVM arguments, distinct sessions and runner boot IDs, the same original
+three pairs and exactly one new pair 2. No threshold changes, pooling
+with v1/v2, or retry of valid inconclusive data. If the replacement
+fails, stop and review. If the four-pair median exceeds 5%, stop the
+calibration without automatic expansion. Even a passing screen only
+supports a separate treatment design; no cache defaults change.
+The original complete-campaign workflow is now manual-only, so this
+harness repair cannot accidentally launch another four-pair campaign.
+
+Source provenance: [r008-furnace-aa-v3-recovery-source.json](evidence/r008-furnace-aa-v3-recovery-source.json).

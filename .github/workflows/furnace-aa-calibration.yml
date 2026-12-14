@@ -1,15 +1,6 @@
 name: R-008 furnace lit-invalid A/A v3 calibration
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/furnace-aa-calibration.yml'
-      - '.github/workflows/furnace-aa-calibration-jvm.yml'
-      - 'scripts/run-furnace-aa-calibration.py'
-      - 'scripts/furnace-aa-calibration-spec.py'
-      - 'scripts/check-furnace-aa-calibration.py'
-      - 'scripts/test-furnace-aa-calibration.py'
 permissions:
   contents: read
 concurrency:

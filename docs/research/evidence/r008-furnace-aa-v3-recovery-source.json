@@ -1,0 +1,49 @@
+{
+  "run_id": 49017945172,
+  "head_sha": "14b628d1949bce43b1ca1f6c9d152e99f6596186",
+  "archives": {
+    "furnace-aa-v3-pair-0": {
+      "id": 16635906696,
+      "sha256": "ad8b3c0e8a19141024cbd22702ea545a1be0dad3bf6a50312cfdb070f77c6dec"
+    },
+    "furnace-aa-v3-pair-1": {
+      "id": 16636315172,
+      "sha256": "cd6c33b24cecf11eff6ac117c61f7ad5a45b72789e867d45d9b86b4a0273d83a"
+    },
+    "furnace-aa-v3-pair-2": {
+      "id": 16634984684,
+      "sha256": "ae16801986b049aabd20e0e52eda941103f79e27365245ecb83d9892b341804e"
+    },
+    "furnace-aa-v3-pair-3": {
+      "id": 16635393763,
+      "sha256": "8648c9840d3ad309f7a79fbe1267ab7f5628599c16df1d32587a1b24cd6f8a7f"
+    },
+    "furnace-aa-v3-calibration-summary": {
+      "id": 16636130769,
+      "sha256": "ff45b5497b7fd6ba8276526e44211613bb84564f6010b67e252b9efdd1646316"
+    },
+    "furnace-aa-v3-build": {
+      "id": 16635960114,
+      "sha256": "839b3bd25cc01ba3a2b501d5e9da8c414ed217acf4b6caa87599b3a2ce7a4eba"
+    }
+  },
+  "inputs": {
+    "fast-recipes.jar": "f22bb452b45974bea0369f7fed3eae38ad24b94b0e7b5a9d3e504f1ee042bff9",
+    "lithium.jar": "1105ac94bed633f32e5d79de00139dd2425dca322ba6da74550aceaa889695af",
+    "minecraft-server.jar": "d052f14d7a173734fba553711e5b570162e2f2a313267ee31a21b975a679be64",
+    "fabric-server-launch.jar": "6f67a36e77292800c401edabd5986de6500a1b5f732efd0abd70d6b57b381090",
+    "packets.json": "2f0486311f18b7d3ec232028f3bff82c657d2f0240d2d65a3df40408db926886"
+  },
+  "fixture_sha256": "f0b393b86f1c93a7884879be1c4e338bc2bd4513e99f330b2f5221b87cc4d055",
+  "tooling_sha": "b8f6dac58bfc32b828037e302e8ff5a96e09bcdb",
+  "original_deltas_percent": {
+    "0": -9.220596373239987,
+    "1": 0.08186016845894706,
+    "3": 5.121936056409648
+  },
+  "failed_pair": 2,
+  "failed_completed_jvms": 0,
+  "failed_completed_probes": 1,
+  "recovery_cap_pairs": 1,
+  "policy": "r008-v3-pair2-untimed-worker-normalization-v1"
+}

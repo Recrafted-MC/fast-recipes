@@ -37,6 +37,7 @@ from server_baseline import (
     benchmark_player_state,
 )
 from focused_environment import task_snapshot, audit
+from furnace_aa_affinity import normalize_workers
 from mc_lab.host import cpu_thread_siblings, wait_for_quiet_cpu_core, snapshot_host
 
 PROTOCOL = "r008-furnace-aa-v3"
@@ -444,8 +445,12 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
         server.wait_for_log(r"Loading Minecraft 26\.3 with Fabric Loader 0\.20\.1", 30)
         thread = fixture.ServerThread.of(server.pid)
         require(set(os.sched_getaffinity(thread.pid)) == workers, "JVM worker affinity changed")
-        os.sched_setaffinity(thread.tid, {cpu})
-        require(set(os.sched_getaffinity(thread.tid)) == {cpu}, "Server-thread pinning failed")
+        if not args.recover_affinity:
+            os.sched_setaffinity(thread.tid, {cpu})
+            require(set(os.sched_getaffinity(thread.tid)) == {cpu}, "Server-thread pinning failed")
+        else:
+            require(set(os.sched_getaffinity(thread.tid)) <= workers,
+                    "Server thread was not on worker CPUs during initialization")
         result.update(pid=thread.pid, tid=thread.tid,
                       affinity={"server_thread": [cpu], "jvm_leader": sorted(workers)})
 
@@ -473,12 +478,35 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
         function(server, "load_invalid")
         invalid_before_warmup = verify_furnaces(server, "check_invalid")
 
-        def audit_tasks():
+        recovery_records = []
+        if args.recover_affinity:
+            # World, client, chunks and preheat are initialized before isolating
+            # the server thread. No timed probe has started.
+            os.sched_setaffinity(thread.tid, {cpu})
+            require(set(os.sched_getaffinity(thread.tid)) == {cpu}, "Server-thread pinning failed")
+            result["affinity_recovery"] = recovery_records
+
+        def audit_tasks(phase=None, index=None, repair=False):
             controller = task_snapshot(os.getpid())
-            jvm = task_snapshot(thread.pid)
+            if args.recover_affinity and repair:
+                record = normalize_workers(thread.pid, thread.tid, workers, task_snapshot)
+                record.update(phase=phase, index=index)
+                recovery_records.append(record)
+                save(output / f"affinity-recovery-{replicate}.json", recovery_records)
+                jvm = record["after"]
+            else:
+                jvm = task_snapshot(thread.pid)
             errors = audit(controller, jvm, thread.tid, cpu, physical, workers)
+            if errors:
+                save(output / f"affinity-failure-{replicate}.json", {
+                    "phase": phase, "index": index, "repair": repair,
+                    "controller": controller, "jvm": jvm, "violations": errors,
+                })
             require(not errors, "Affinity violations: " + json.dumps(errors))
             return {"controller": controller, "jvm": jvm, "violations": errors}
+
+        if args.recover_affinity:
+            audit_tasks("initialization", -1, repair=True)
 
         def relative_range_percent(values):
             center = median(values)
@@ -500,7 +528,7 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
 
         def cpu_window(index, phase):
             measured_start = game_time(server)
-            tasks_before = audit_tasks()
+            tasks_before = audit_tasks(phase, index, repair=args.recover_affinity)
             frequency_samples = [cpu_frequency_observation(cpu)]
             frequency_stop = threading.Event()
             frequency_thread = threading.Thread(
@@ -517,7 +545,8 @@ def run_one(args, lab_options, lab_audit, packets, pair, replicate, cpu, physica
             require(not frequency_thread.is_alive(), "CPU-frequency sampler did not stop")
             require(any(sample["frequency_khz"] is not None for sample in frequency_samples),
                     f"No CPU-frequency telemetry available in {phase} window {index}")
-            tasks_after = audit_tasks()
+            # Never repair a completed timed window. Fail if a worker escaped.
+            tasks_after = audit_tasks(phase, index)
             measured_end = game_time(server)
             elapsed_ticks = measured_end - measured_start
             require(elapsed_ticks in (MEASURE_SEGMENT_TICKS, MEASURE_SEGMENT_TICKS + 1),
@@ -755,7 +784,10 @@ def main():
     parser.add_argument("--pair", type=int, choices=range(4), required=True)
     parser.add_argument("--cpu", type=int, required=True)
     parser.add_argument("--accept-eula", action="store_true", required=True)
+    parser.add_argument("--recover-affinity", action="store_true",
+                        help="Authorized pair-2-only recovery; no timed-window repairs")
     args = parser.parse_args()
+    require(not args.recover_affinity or args.pair == 2, "Recovery is restricted to pair 2")
 
     args.install = args.install.resolve()
     args.output = args.output.resolve()
@@ -806,6 +838,8 @@ def main():
         "lab_config_audit": lab_audit,
         "max_wait_fraction": MAX_WAIT_FRACTION,
     }
+    if args.recover_affinity:
+        manifest["affinity_recovery"] = "r008-v3-pair2-untimed-worker-normalization-v1"
     save(args.output / "manifest.json", manifest)
 
     runs = []

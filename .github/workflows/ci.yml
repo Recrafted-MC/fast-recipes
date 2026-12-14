@@ -55,3 +55,6 @@ jobs:
       - run: python3 scripts/test-furnace-attribution.py
       - run: python3 -m py_compile scripts/run-furnace-composition.py scripts/check-furnace-composition.py scripts/furnace-composition-spec.py
       - run: python3 scripts/test-furnace-composition.py
+      - run: python3 -m py_compile scripts/run-furnace-aa-calibration.py scripts/furnace_aa_affinity.py scripts/check-furnace-aa-v3-recovery.py
+      - run: python3 scripts/test-furnace-aa-calibration.py
+      - run: python3 scripts/test-furnace-aa-affinity.py
