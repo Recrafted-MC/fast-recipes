@@ -770,3 +770,54 @@ The original complete-campaign workflow is now manual-only, so this
 harness repair cannot accidentally launch another four-pair campaign.
 
 Source provenance: [r008-furnace-aa-v3-recovery-source.json](evidence/r008-furnace-aa-v3-recovery-source.json).
+
+### V3 targeted recovery outcome (2026-12-14)
+
+Run [49397242734](https://github.com/Recrafted-MC/fast-recipes/actions/runs/49397242734)
+at `6db5b0c78bc94d038aad69da706b65a5ad475354` passed recovery regression
+tests, frozen contracts, source artifact verification, shared installation
+verification and host topology qualification. Measurement failed with
+`Primary measurement windows are non-stationary: 5.144%`; the combined
+verifier reported `source_valid: true` but no completed replacement
+run-1.json. The original three pairs remain valid.
+
+The [replacement archive](https://github.com/Recrafted-MC/fast-recipes/actions/runs/49397242734/artifacts/16813220326)
+was independently downloaded and its SHA-256
+`641ab28dbe1bdf6c7a53da5f39eca6a94a300b26ca07c27c9f0ff008fed962b0`
+matched the GitHub artifact digest. Both measurement-progress records
+contain four windows (40,504 actual ticks per JVM). Only run-0.json
+exists as a completed run; the second record is diagnostic only.
+
+| Replicate | Probes | Accepted probe range | Primary range | Primary CPU ns/tick |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | 6 | 1.7215% | 1.3987% | 271866.20 |
+| 1 (rejected) | 6 | 1.8916% | 5.1441% | 264741.68 (diagnostic only) |
+
+Primary window CPU ns/game tick:
+
+| Replicate | W1 | W2 | W3 | W4 |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | 273772.06 | 270762.34 | 272960.98 | 269969.42 |
+| 1 (rejected) | 263583.10 | 272983.81 | 259441.00 | 262958.82 |
+
+The AMD EPYC 7763 recovery host recorded no affinity violations at any
+of the 20 probe/primary window boundaries, no worker affinity repairs
+across the 22 untimed normalization records, no cgroup throttling events,
+and maximum runqueue-wait fraction 0.0007963. Every window verified all
+96 furnaces and the required fuel-slot state. Primary frequency medians
+in the rejected JVM were 3242806, 3244099.5, 3243577.5 and 3243848.5 kHz
+(`proc_cpuinfo_mhz`); this limited telemetry does not establish the
+cause of the fluctuation. Unlike v2, the rejected windows do not show a
+large monotonic warmup decline. No affinity escape was observed, but
+the original thread-creation mechanism remains unproven and boundary
+audits do not establish continuous isolation.
+
+**Decision:** Stop under the predeclared one-recovery policy. V3 remains
+incomplete (three valid pairs), with the 5.1219% provisional median
+absolute A/A difference unchanged. Do not pool the rejected run,
+retry pair 2 again, relax stationarity after observing the result, or
+authorize the treatment. No production defaults change. Review the
+measurement design before a separately versioned calibration, including
+workload intensity, per-window duration, fresh-JVM variation and
+controlled-host feasibility. These are review candidates, not approved
+new protocol parameters.
