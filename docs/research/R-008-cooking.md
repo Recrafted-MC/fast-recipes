@@ -1,6 +1,6 @@
 # R-008: Cooking lookup and furnace execution
 
-Status: attribution v2 and composition/input-change count diagnostics passed. A/A v1 and v2 both failed the exploratory 5% resolution screen; v2 also exposed severe within-JVM warmup drift. V3 passed stability/stationarity for six JVMs but lost pair 2 to worker affinity; one bounded pair-2 recovery is authorized; the off/on treatment remains blocked. Both existing cooking cache switches remain independently opt-in. R-007 experimental work is closed. Follow the [experimental design policy](../experimental-design.md).
+Status: attribution v2 and composition/input-change count diagnostics passed. A/A v1 and v2 both failed the exploratory 5% resolution screen; v2 also exposed severe within-JVM warmup drift. V3 passed stability/stationarity for six JVMs but lost pair 2 to worker affinity; its sole bounded recovery was rejected for stationarity. Intensity feasibility v1 failed a cumulative fuel-depletion fixture check; v2 corrects the fixture and retains the diagnostic schedule. The off/on treatment remains blocked. Both existing cooking cache switches remain independently opt-in. R-007 experimental work is closed. Follow the [experimental design policy](../experimental-design.md).
 
 ## Decision and previous evidence
 
@@ -868,3 +868,74 @@ share underlying windows and are not independent experiments. Decide
 on any new calibration protocol only after reviewing these results.
 Do not change production defaults or authorize the negative-cache
 treatment.
+
+
+### Intensity v1 fixture failure (2026-12-17)
+
+Run [49417165151](https://github.com/Recrafted-MC/fast-recipes/actions/runs/49417165151)
+at `20f9e572053dccb65e9c5635951cb8970ed0dca3` passed the source/build,
+topology and static fixture checks, then failed in the first 96-furnace
+JVM at the fifth primary window: all furnaces failed the lit-invalid
+check, with sample NBT showing zero remaining burn ticks and one coal
+block still in the unused fuel slot. Seven stability probes had
+converged (last-three range 0.8799%); four primary windows completed
+with rates 158217.70, 157738.99, 158636.07 and 156935.84 ns/game tick
+(relative range 1.0762%, weighted rate 157882.15 ns/tick). These are
+partial diagnostic observations only. Zero JVMs were accepted; no
+other populations ran. The eleven completed windows passed CPU quality
+and affinity boundary checks.
+
+The measured cycle used 4,051 + 10,126 + 2,001 = 16,178 actual ticks,
+178 more than one coal block's 16,000-tick burn. Replacing the fuel slot
+did not reset the already-burning fuel; the next block ignited when the
+previous burn expired during the valid-input recharge. Burn therefore
+declined by approximately 178 ticks per completed cycle, explaining the
+failure after seven probes and four primary windows. This was a fixture
+design error, not evidence against longer measurement or a performance
+effect. The verified evidence archive
+[16820996231](https://github.com/Recrafted-MC/fast-recipes/actions/runs/49417165151/artifacts/16820996231)
+has SHA-256 `879ddac64b74120a93895640525b92813542a7093d8bedfe510008f88b43d773`;
+the summary archive
+[16822005366](https://github.com/Recrafted-MC/fast-recipes/actions/runs/49417165151/artifacts/16822005366)
+has SHA-256 `ced3587e152963ea676adbee5008101048a5c95c6ef99d405fe930071a414257`.
+
+### Intensity and duration feasibility v2 (2026-12-17)
+
+Use the same fixed eight-cell schedule, population geometry, pinned
+build/tooling, warmup and primary durations, adaptive probe policy,
+quality gates and analysis as v1, with a separately versioned fuel
+fixture. Preserve v1 and v3 source unchanged. Outside all measured
+windows, while ticks are frozen, set each existing furnace's
+`lit_time_remaining` to zero, load valid raw iron and two coal blocks,
+and verify the reset against every block entity. Sprint for 20 ticks
+(allow the same one-tick elapsed tolerance as the original harness)
+to ignite normally, then restore invalid bedrock input and clear output.
+Before initial warmup and after every recharge independently require
+all furnaces to be lit with the original invalid-input/empty-output
+state, cooking progress zero, one spare coal block, 16,000 total burn
+ticks and 15,970–16,000 remaining burn ticks. The worst-case warmup plus
+primary window consumes 14,177 ticks, leaving at least 1,793 ticks
+of verified margin. Retain the existing positive-burn checks after
+warmup and primary windows. No fuel modifications enter the CPU
+sampling interval.
+
+Archive the reset/ready checkpoints and game ticks for every cycle;
+independently verify their count, ordering, elapsed tick bounds and
+fixture hashes. The 96-furnace *unmodified* base datapack must retain
+its original v3 digest; the final corrected datapack deliberately
+differs. Reconstruct all final fixture digests during offline validation.
+Before the fixed campaign, run a distinct, unmeasured 96-furnace
+fresh-JVM smoke on worker CPUs using the shared archived build:
+16 full warmup/measurement-length cycles (eight possible probes plus
+eight primary windows), 15 resets, with full fuel/state checks and
+world/player restoration. Abort before any measured cell if this fails.
+The smoke is fixture evidence, not a ninth timing observation. Retain
+the same per-JVM quiet-core gate and full campaign host-quality gates.
+
+Only the two predeclared performance-gate rejection types may continue
+the schedule; infrastructure/fixture failures stop it. Do not retry
+valid inconclusive data, mix v1/v3 measurements with v2, qualify a new
+A/A calibration, authorize treatment, or change production defaults.
+The shorter, deterministic recharge may affect untimed JVM history, so
+the new data are descriptive within v2 rather than a paired comparison
+with the original pilot.
